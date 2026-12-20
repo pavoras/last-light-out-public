@@ -3,11 +3,13 @@
   "description": "F1: recoverability of long dips from the Gaia DR4 sampling alone (PLAN.md v0.2)",
   "_notes": [
     "beta bands: equal-area (edges asin(k/5): 0, 11.5, 23.6, 36.9, 53.1, 90 deg); longitude bins of 60 deg in barycentric mean ecliptic J2000; hemispheres balanced 75/75.",
-    "cone query sorted by random_index; if the 50,000-row cap is hit, the sample is the first 50,000 by random_index and the density comes from an extra COUNT query.",
-    "density = all gaia_source sources with G<=20.5 in the cone (held-out included) per deg2; density classes split at 5,000 and 30,000 per deg2 (provisional).",
+    "each position is the HEALPix level-8 nested cell (nside 256, 0.05246 deg2) containing a random centre; a centre whose cell is held out or already used is drawn again from the same generator (deterministic). Held-out cells are never queried.",
+    "one TAP query per cell: source_id BETWEEN cell*2**43 AND (cell+1)*2**43-1 AND G<=g_max, sorted by random_index; if the 50,000-row cap is hit, the sample is the first 50,000 by random_index and the count comes from an extra COUNT query. Responses are cached under a hash of (cell, query text).",
+    "density = gaia_source sources with G<=20.5 in the cell per deg2 (cell area); density classes split at 5,000 and 30,000 per deg2 (provisional).",
     "magnitude bins right-closed: G<=15, 15<G<=17, 17<G<=19, 19<G<=20.5; target G<=19 = bins 0-2. Per position 5 per bin, shortfall redistributed round-robin.",
-    "usable transit: finite g_obs_time and g_valid (g_flux present); no per-transit flag filtering (flag semantics not yet documented).",
-    "visit gap: same visit if gap < 2 d. Triangular in-dip = central half (depth > peak/2). Outside visit = transit before s or at/after s + D (full event extent). Faint loss uses each source's own G and the depth at the transit.",
+    "usable transit: finite g_obs_time inside the mission window (rows outside are dropped before visit grouping and counted) and g_valid (g_flux present); require_g_valid with no g_valid column is an error. No per-transit flag filtering (flag semantics not yet documented).",
+    "visit gap: same visit if gap < 2 d. Triangular in-dip = central half (depth > peak/2). Outside visit = a visit all of whose transits are before s or at/after s + D (full event extent); a visit straddling an edge is not outside. Faint loss uses each source's own G and the depth at the transit.",
+    "verdict only if every planned fetch batch is complete (plan.json) and, with a weights file, every weighted stratum has sources with epochs; otherwise abort, or with --allow-partial / --allow-missing-strata a PARTIAL (no verdict) / PROVISIONAL result.",
     "time_system auto: g_obs_time is converted to JD with the one convention (Gaia JD-2455197.5, MJD, JD) under which >=99% of times fall within the mission window +-30 d; the FIELD unit/description is recorded by f1_fetch in votable_meta.json.",
     "sources listed but without epoch rows count as zero recoverability (missing_sources_count_as_zero).",
     "weights_file null = EQUAL weights over (beta band, magnitude bin, density class) strata with data: verdict is PROVISIONAL until population weights from TAP counts are supplied."
@@ -18,7 +20,7 @@
     "n_lon_bins": 6,
     "n_per_cell": 5,
     "seed": 20261220,
-    "cone_radius_deg": 0.3,
+    "healpix_level": 8,
     "g_max": 20.5,
     "mag_bin_edges": [15.0, 17.0, 19.0, 20.5],
     "n_per_position": 20

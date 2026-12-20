@@ -180,3 +180,85 @@ def test_array_in_transit_layout():
     assert layout == "array_in_transit"
     assert df["g_valid"].tolist() == [False, True]
     assert df["g_obs_time"].tolist() == pytest.approx([1.0001, 5.0001])
+
+
+def votable_bytes(t, fmt="binary2"):
+    vot = from_table(t)
+    vot.get_first_table().format = fmt
+    buf = io.BytesIO()
+    writeto(vot, buf)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("fmt", ["binary2", "tabledata"])
+def test_reduce_votable_bytes_array_in_transit(fmt):
+    # one row per transit, fixed-size arrays per band (arraysize="2" in the VOTable)
+    t = Table()
+    t["source_id"] = np.array([11, 11, 12], dtype=np.int64)
+    t["transit_id"] = np.array([1, 2, 3], dtype=np.int64)
+    t["g_obs_time"] = np.array([[1.0, 1.0002], [5.0, 5.0002], [9.0, np.nan]])
+    t["g_flux"] = np.array([[np.nan, np.nan], [SENTINEL, np.nan], [SENTINEL, SENTINEL]])
+    t["g_mag"] = np.full((3, 2), SENTINEL)
+    t["g_flux_error"] = np.full((3, 2), SENTINEL)
+    t["transit_acq_flags"] = np.array([[0, 1], [2, 3], [4, 5]], dtype=np.int16)
+    content = votable_bytes(t, fmt)
+    assert b'arraysize="2"' in content
+    df, meta = reduce_votable(content)
+    assert meta["layout"] == "array_in_transit"
+    assert list(df.columns) == ["source_id", "transit_id", "g_obs_time", "transit_acq_flags", "g_valid"]
+    assert df["source_id"].tolist() == [11, 11, 12]
+    assert df["g_valid"].tolist() == [False, True, True]
+    assert df["g_obs_time"].tolist() == pytest.approx([1.0001, 5.0001, 9.0])
+    assert df["transit_acq_flags"].tolist() == [[0, 1], [2, 3], [4, 5]]
+    assert meta["tables"][0]["columns"] == list(t.colnames)
+
+
+def test_reduce_votable_bytes_array_per_source():
+    # one row per source, variable-length arrays (arraysize="*") of transits
+    t = Table()
+    t["source_id"] = np.array([11, 12], dtype=np.int64)
+    cells = {  # astropy writes variable-length cells from masked arrays
+        "transit_id": ([1, 2, 3], [4], np.int64),
+        "g_obs_time": ([1.0, 2.0, 3.0], [4.0], float),
+        "g_flux": ([SENTINEL, np.nan, SENTINEL], [SENTINEL], float),
+        "g_mag": ([SENTINEL] * 3, [SENTINEL], float),
+        "transit_acq_flags": ([0, 1, 0], [2], np.int16),
+    }
+    for name, (a, b, dt) in cells.items():
+        col = np.empty(2, dtype=object)
+        col[0] = np.ma.array(a, dtype=dt, mask=np.zeros(len(a), bool))
+        col[1] = np.ma.array(b, dtype=dt, mask=np.zeros(len(b), bool))
+        t[name] = col
+    content = votable_bytes(t)
+    assert b'arraysize="*"' in content
+    df, meta = reduce_votable(content)
+    assert meta["layout"] == "array_per_source"
+    assert df["source_id"].tolist() == [11, 11, 11, 12]
+    assert df["transit_id"].tolist() == [1, 2, 3, 4]
+    assert df["g_obs_time"].tolist() == [1.0, 2.0, 3.0, 4.0]
+    assert df["g_valid"].tolist() == [True, False, True, True]
+    assert df["transit_acq_flags"].tolist() == [0, 1, 0, 2]
+    assert "g_flux" not in df and "g_mag" not in df
+
+
+def test_votable_without_g_flux_has_no_g_valid():
+    t = Table()
+    t["source_id"] = np.array([11, 12], dtype=np.int64)
+    t["transit_id"] = np.array([1, 2], dtype=np.int64)
+    t["g_obs_time"] = np.array([1.0, 2.0])
+    df, meta = reduce_votable(votable_bytes(t))
+    assert "g_valid" not in df.columns and meta["layout"] == "scalar"
+
+
+def test_column_names_recorded(tmp_path):
+    ids = make_ids(60)
+    out = tmp_path / "fetch"
+    run_fetch(write_list(tmp_path, ids), str(out), fetch_fn=FakeFetch(), log=lambda *a: None)
+    names = sorted(["solution_id", "source_id", "transit_id", "g_n_obs", "g_obs_time", "g_flux",
+                    "g_flux_error", "g_flux_over_error", "g_mag", "bp_flux", "rp_mag",
+                    "transit_acq_flags", "transit_proc_flags", "phot_ccd_proc_flags"])
+    meta = json.loads((out / "votable_meta.json").read_text())
+    assert meta["columns_received"] == names
+    for k in range(2):
+        b = json.loads((out / "batches" / f"batch_{k:05d}.json").read_text())
+        assert b["columns_received"] == names and b["g_valid_present"] is True

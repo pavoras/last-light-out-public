@@ -9,8 +9,11 @@ Definitions (PLAN.md, with the choices the plan leaves open stated here):
   - triangular: depth(t) = peak * (1 - |t - c| / (D/2)), c = s + D/2; in dip only where
     depth > peak/2, i.e. s + D/4 < t < s + 3D/4 (boundary measure zero);
   - in-dip visit: a visit with >= 1 in-dip transit that is not lost;
-  - visit before / after: a transit at t < s / t >= s + D (full event extent, both shapes);
+  - visit before / after: a visit all of whose transits are at t < s / t >= s + D (full
+    event extent, both shapes); a visit straddling an edge is not outside;
     "outside" = before or after; "both" = before and after;
+  - transits outside the mission window [mission_start, mission_end] are dropped before
+    visits are formed;
   - faint loss: an in-dip transit is lost if G + depth(t) > faint_limit (20.7), using the
     source's own G (its magnitude bin is the reporting stratum).
 """
@@ -111,9 +114,19 @@ def simulate(t_sorted, visit_ids, starts, duration: float, shape: str, *, G: flo
         raise ValueError("source G must be finite")
     vstart = np.flatnonzero(np.r_[True, np.diff(visit_ids) != 0])
     n_in = np.logical_or.reduceat(M, vstart, axis=1).sum(axis=1)
-    before = t[0] < starts
-    after = t[-1] >= starts + duration
+    # a visit is outside only if all its transits are outside the event extent [s, s+D):
+    # some visit lies wholly before s  <=> the first visit ends before s;
+    # some visit lies wholly after     <=> the last visit starts at or after s + D
+    vend = np.r_[vstart[1:] - 1, t.size - 1]
+    before = t[vend[0]] < starts
+    after = t[vstart[-1]] >= starts + duration
     return n_in.astype(np.int64), before, after
+
+
+def in_window_mask(times, time_offset_jd: float, start_jd: float, end_jd: float) -> np.ndarray:
+    """True where a finite time, converted to JD, lies inside [start_jd, end_jd]."""
+    jd = np.asarray(times, dtype=float) + time_offset_jd
+    return np.isfinite(jd) & (jd >= start_jd) & (jd <= end_jd)
 
 
 def draw_starts(rng, n: int, duration: float, start: float, end: float) -> np.ndarray:
@@ -146,7 +159,9 @@ def run_recovery(epochs: pd.DataFrame, sources: pd.DataFrame, *, start_jd: float
                  depth: float, faint_limit: float, visit_gap: float, ks=(1, 2, 3),
                  missing_as_zero: bool = True) -> "pd.DataFrame":
     """Per source x event x k fractions. ``epochs`` columns: source_id, g_obs_time
-    (already filtered to usable transits). Times are converted to JD with time_offset_jd."""
+    (already filtered to usable transits). Times are converted to JD with time_offset_jd;
+    times outside [start_jd, end_jd] are dropped before visits are formed (callers that
+    report the count use ``in_window_mask`` first)."""
     import pandas as pd
     evs = events(durations, shapes)
     grouped = {sid: g["g_obs_time"].to_numpy(float) for sid, g in epochs.groupby("source_id")}
@@ -156,7 +171,11 @@ def run_recovery(epochs: pd.DataFrame, sources: pd.DataFrame, *, start_jd: float
         t = grouped.get(sid)
         if t is None and not missing_as_zero:
             continue
-        t = np.sort(t[np.isfinite(t)]) + time_offset_jd if t is not None else np.zeros(0)
+        if t is not None:
+            t = t[np.isfinite(t)] + time_offset_jd
+            t = np.sort(t[(t >= start_jd) & (t <= end_jd)])
+        else:
+            t = np.zeros(0)
         vid = group_visits(t, visit_gap)
         starts = [draw_starts(source_rng(seed, sid, i), n_starts, D, start_jd, end_jd)
                   for i, (D, _) in enumerate(evs)]
@@ -187,10 +206,37 @@ def stratum_key(band, mag, dens) -> str:
     return f"b{int(band)}|m{int(mag)}|d{int(dens)}"
 
 
+def _target_weights(weights: dict, target_bins) -> dict:
+    tb = {int(b) for b in target_bins}
+    out = {}
+    for s, v in weights.items():
+        parts = s.split("|")
+        if len(parts) != 3 or not (parts[0][:1], parts[1][:1], parts[2][:1]) == ("b", "m", "d"):
+            raise ValueError(f"weight key {s!r} is not of the form b<band>|m<mag>|d<density>")
+        if float(v) < 0 or not np.isfinite(float(v)):
+            raise ValueError(f"weight for {s!r} must be finite and >= 0")
+        if int(parts[1][1:]) in tb:
+            out[s] = float(v)
+    return out
+
+
+def missing_strata(res, weights: dict, target_bins) -> list[str]:
+    """Strata (in the target magnitude bins) that carry weight > 0 but have no source with
+    epoch data in ``res`` (a stratum made only of sources without epochs counts as
+    missing)."""
+    r = res[res["mag_bin"].isin(list(target_bins))]
+    if "has_epochs" in r.columns:
+        r = r[r["has_epochs"].astype(bool)]
+    have = {stratum_key(b, m, d) for b, m, d in zip(r.beta_band, r.mag_bin, r.density_class)}
+    return sorted(s for s, v in _target_weights(weights, target_bins).items()
+                  if v > 0 and s not in have)
+
+
 def weighted(res, weights: dict | None, target_bins, stat: str = "frac_out"):
     """Population-weighted mean over strata (beta_band, mag_bin, density_class) restricted
     to target magnitude bins. weights None -> equal weight for every stratum with data.
-    Strata with weight but no data are dropped and reported via 'weight_coverage'."""
+    Strata with weight but no data are dropped here and reported via 'weight_coverage';
+    callers must check ``missing_strata`` first and refuse (or label) an incomplete run."""
     import pandas as pd
     r = res[res["mag_bin"].isin(list(target_bins))].copy()
     r["stratum"] = [stratum_key(b, m, d) for b, m, d in zip(r.beta_band, r.mag_bin, r.density_class)]
@@ -201,7 +247,7 @@ def weighted(res, weights: dict | None, target_bins, stat: str = "frac_out"):
             w = np.ones(len(g))
             cov = 1.0
         else:
-            tw = {s: v for s, v in weights.items() if int(s.split("|")[1][1:]) in set(target_bins)}
+            tw = _target_weights(weights, target_bins)
             w = np.array([tw.get(s, 0.0) for s in g["stratum"]], dtype=float)
             cov = float(w.sum() / sum(tw.values())) if sum(tw.values()) > 0 else 0.0
         val = float(np.sum(w * g[stat].to_numpy()) / w.sum()) if w.sum() > 0 else np.nan

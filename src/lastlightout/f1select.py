@@ -1,7 +1,11 @@
 """F1 source selection (PLAN.md v0.2, F1; ledger T001): grid, queries, picking.
 
+Each position is one HEALPix level-8 (nested) cell that is not held out. The archive is
+asked only for source_ids inside that cell (source_id BETWEEN cell*2**43 AND
+(cell+1)*2**43 - 1), so held-out sources are never requested.
+
 Network calls are not made here; the caller passes a query function.
-Hold-out membership is decided only by ``lastlightout.holdout.is_held_out``.
+Hold-out membership is decided only by ``lastlightout.holdout``.
 """
 from __future__ import annotations
 
@@ -10,12 +14,15 @@ import math
 
 import numpy as np
 
-from .holdout import is_held_out
+from .holdout import CELL_SHIFT, N_CELLS_L8, cell_is_held_out, is_held_out
+from .hpx import CELL_AREA_DEG2_L8, cell8_of_radec
 
 # pandas (and astropy for the coordinate transform) are imported inside the functions
 # that need them, so the numpy-only helpers work without them.
 
 MAG_BIN_LABELS = ["G<=15", "15<G<=17", "17<G<=19", "19<G<=20.5"]
+CELL_AREA_DEG2 = CELL_AREA_DEG2_L8
+MAX_REDRAWS = 1000
 
 
 # ------------------------------------------------------------------------- grid
@@ -35,15 +42,19 @@ def beta_band_edges(n_bands: int, scheme: str = "equal_area") -> np.ndarray:
 
 def make_grid(n_bands: int = 5, n_lon_bins: int = 6, n_per_cell: int = 5, seed: int = 0,
               band_scheme: str = "equal_area"):
-    """Random positions, uniform on the sphere within each (|beta| band, lambda bin) cell.
+    """Random positions, uniform on the sphere within each (|beta| band, lambda bin) grid
+    cell, each tied to the HEALPix level-8 cell that contains it.
 
-    Hemispheres are balanced: per cell ceil(n/2) north if (band + lon_bin) is even,
+    Hemispheres are balanced: per grid cell ceil(n/2) north if (band + lon_bin) is even,
     else floor(n/2) north; the assignment order is shuffled.
+    A centre whose level-8 cell is held out, or already used by an earlier position, is
+    drawn again from the same generator (same band, longitude bin and hemisphere), so
+    the grid is deterministic for a given seed. ``n_redraws`` counts the redraws.
     """
     import pandas as pd
     rng = np.random.default_rng(seed)
     edges = beta_band_edges(n_bands, band_scheme)
-    rows = []
+    rows, used = [], set()
     pid = 0
     for b in range(n_bands):
         s_lo, s_hi = math.sin(math.radians(edges[b])), math.sin(math.radians(edges[b + 1]))
@@ -52,17 +63,24 @@ def make_grid(n_bands: int = 5, n_lon_bins: int = 6, n_per_cell: int = 5, seed: 
             signs = np.array([1] * n_north + [-1] * (n_per_cell - n_north))
             rng.shuffle(signs)
             for j in range(n_per_cell):
-                u = rng.uniform(s_lo, s_hi)
-                beta = signs[j] * math.degrees(math.asin(u))
-                lam = rng.uniform(l * 360.0 / n_lon_bins, (l + 1) * 360.0 / n_lon_bins)
+                for redraw in range(MAX_REDRAWS):
+                    u = rng.uniform(s_lo, s_hi)
+                    beta = signs[j] * math.degrees(math.asin(u))
+                    lam = rng.uniform(l * 360.0 / n_lon_bins, (l + 1) * 360.0 / n_lon_bins)
+                    ra, dec = ecliptic_to_icrs([lam], [beta])
+                    ra, dec = float(ra[0]), float(dec[0])
+                    cell = cell8_of_radec(ra, dec)
+                    if cell not in used and not cell_is_held_out(cell):
+                        break
+                else:
+                    raise RuntimeError("no usable level-8 cell found")
+                used.add(cell)
                 rows.append(dict(pos_id=pid, beta_band=b, lon_bin=l,
                                  hemisphere="N" if signs[j] > 0 else "S",
-                                 ecl_lon=lam, ecl_lat=beta))
+                                 ecl_lon=lam, ecl_lat=beta, ra=ra, dec=dec,
+                                 cell=int(cell), n_redraws=redraw))
                 pid += 1
-    df = pd.DataFrame(rows)
-    ra, dec = ecliptic_to_icrs(df.ecl_lon.to_numpy(), df.ecl_lat.to_numpy())
-    df["ra"], df["dec"] = ra, dec
-    return df
+    return pd.DataFrame(rows)
 
 
 def ecliptic_to_icrs(lon_deg, lat_deg):
@@ -73,23 +91,48 @@ def ecliptic_to_icrs(lon_deg, lat_deg):
     return c.ra.deg, c.dec.deg
 
 
-def cap_area_deg2(radius_deg: float) -> float:
-    return 2 * math.pi * (1 - math.cos(math.radians(radius_deg))) * (180 / math.pi) ** 2
-
-
 # ---------------------------------------------------------------------- queries
-def _where(ra: float, dec: float, radius: float, g_max: float) -> str:
-    return (f"1 = CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', {ra:.6f}, {dec:.6f}, {radius:g})) "
-            f"AND phot_g_mean_mag <= {g_max:g}")
+SELECT_COLS = ["source_id", "phot_g_mean_mag", "random_index"]
+COUNT_COLS = ["n"]
 
 
-def cone_query(ra: float, dec: float, radius: float, g_max: float) -> str:
-    return ("SELECT source_id, phot_g_mean_mag, random_index FROM gaiadr4.gaia_source "
-            f"WHERE {_where(ra, dec, radius, g_max)} ORDER BY random_index")
+def cell_id_range(cell: int) -> tuple[int, int]:
+    """Inclusive source_id range of a level-8 cell."""
+    cell = int(cell)
+    if not 0 <= cell < N_CELLS_L8:
+        raise ValueError(f"cell {cell} out of range")
+    return cell * CELL_SHIFT, (cell + 1) * CELL_SHIFT - 1
 
 
-def count_query(ra: float, dec: float, radius: float, g_max: float) -> str:
-    return f"SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE {_where(ra, dec, radius, g_max)}"
+def _cell_where(cell: int, g_max: float) -> str:
+    """WHERE clause for one level-8 cell. Held-out cells are refused: never queried."""
+    if cell_is_held_out(cell):
+        raise ValueError(f"cell {cell} is held out; it must not be queried")
+    lo, hi = cell_id_range(cell)
+    return f"source_id BETWEEN {lo} AND {hi} AND phot_g_mean_mag <= {g_max:g}"
+
+
+def cell_query(cell: int, g_max: float) -> str:
+    return (f"SELECT {', '.join(SELECT_COLS)} FROM gaiadr4.gaia_source "
+            f"WHERE {_cell_where(cell, g_max)} ORDER BY random_index")
+
+
+def cell_count_query(cell: int, g_max: float) -> str:
+    return f"SELECT COUNT(*) AS n FROM gaiadr4.gaia_source WHERE {_cell_where(cell, g_max)}"
+
+
+def check_cell_response(df, cell: int) -> None:
+    """Raise unless every returned source lies in ``cell`` and none is held out.
+    Applied to every TAP response before anything from it is written."""
+    sid = df["source_id"].to_numpy()
+    if len(sid) and sid.dtype.kind not in "iu":
+        raise AssertionError(f"source_id column is not integer ({sid.dtype})")
+    sid = sid.astype(np.int64)
+    if len(sid) and is_held_out(sid).any():
+        raise AssertionError("TAP response contains held-out sources")
+    lo, hi = cell_id_range(cell)
+    if len(sid) and ((sid < lo) | (sid > hi)).any():
+        raise AssertionError(f"TAP response contains sources outside cell {cell}")
 
 
 # ---------------------------------------------------------------------- picking
@@ -117,16 +160,16 @@ def allocate(available, total: int) -> np.ndarray:
     return take
 
 
-def pick_position(cone, mag_edges, n_per_pos: int, rng):
-    """From one cone result (DataFrame: source_id, phot_g_mean_mag), drop held-out sources
-    and pick up to n_per_pos spread over magnitude bins. Returns (picked, counts)."""
+def pick_position(cell_df, mag_edges, n_per_pos: int, rng):
+    """From one cell result (DataFrame: source_id, phot_g_mean_mag) pick up to n_per_pos
+    sources spread over magnitude bins. Returns (picked, counts).
+    Held-out sources cannot be present (only non-held-out cells are queried); if any
+    are, this raises."""
     import pandas as pd
-    if "source_id" not in cone.columns:          # empty response without header
-        cone = pd.DataFrame({"source_id": pd.Series([], dtype="int64"),
-                             "phot_g_mean_mag": pd.Series([], dtype=float)})
-    sid = cone["source_id"].to_numpy(dtype=np.int64)
-    held = is_held_out(sid) if len(sid) else np.zeros(0, bool)
-    ok = cone.loc[~held].copy()
+    sid = cell_df["source_id"].to_numpy(dtype=np.int64)
+    if len(sid) and is_held_out(sid).any():
+        raise AssertionError("held-out sources in a cell result")
+    ok = cell_df.copy()
     ok["mag_bin"] = mag_bin(ok["phot_g_mean_mag"].to_numpy(), mag_edges)
     ok = ok[ok["mag_bin"] >= 0]
     avail = np.array([(ok["mag_bin"] == i).sum() for i in range(len(mag_edges))])
@@ -138,8 +181,7 @@ def pick_position(cone, mag_edges, n_per_pos: int, rng):
             idx = rng.choice(len(sub), size=k, replace=False)
             parts.append(sub.iloc[np.sort(idx)])
     picked = pd.concat(parts) if parts else ok.iloc[0:0]
-    counts = dict(n_cone=len(cone), n_held_out=int(held.sum()), n_eligible=len(ok),
-                  n_picked=len(picked))
+    counts = dict(n_returned=len(cell_df), n_eligible=len(ok), n_picked=len(picked))
     return picked, counts
 
 

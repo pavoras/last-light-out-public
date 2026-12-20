@@ -29,15 +29,23 @@ def load_cfg():
 
 def test_grid():
     _need("pandas", "astropy")
-    g = fs.make_grid(5, 6, 5, seed=1)
+    from lastlightout.holdout import cell_is_held_out
+    from lastlightout.hpx import ang2pix_nest_numpy
+    g = fs.make_grid(5, 6, 5, seed=load_cfg()["select"]["seed"])
     assert len(g) == 150
     assert (g.groupby(["beta_band", "lon_bin"]).size() == 5).all()
     assert (g.hemisphere == "N").sum() == 75
+    assert (np.sign(g.ecl_lat) == np.where(g.hemisphere == "N", 1, -1)).all()
     edges = fs.beta_band_edges(5)
     ab = g.ecl_lat.abs().to_numpy()
     assert ((ab >= edges[g.beta_band]) & (ab <= edges[g.beta_band + 1])).all()
     assert ((g.ecl_lon >= g.lon_bin * 60) & (g.ecl_lon <= (g.lon_bin + 1) * 60)).all()
-    assert g.equals(fs.make_grid(5, 6, 5, seed=1))
+    # every centre lies in its level-8 cell; cells distinct and none held out
+    assert np.array_equal(ang2pix_nest_numpy(256, g.ra.to_numpy(), g.dec.to_numpy()), g.cell.to_numpy())
+    assert g.cell.is_unique
+    assert not any(cell_is_held_out(c) for c in g.cell)
+    assert g.n_redraws.sum() > 0          # about 20 % of first draws are held out
+    assert g.equals(fs.make_grid(5, 6, 5, seed=load_cfg()["select"]["seed"]))
     # ecliptic pole -> ICRS (RA 270, Dec 66.56)
     ra, dec = fs.ecliptic_to_icrs([0.0], [90.0])
     assert ra[0] == pytest.approx(270, abs=0.01) and dec[0] == pytest.approx(66.56, abs=0.01)
@@ -56,54 +64,147 @@ def test_mag_bins_and_allocation():
     assert fs.allocate([0, 0, 2, 1], 20).tolist() == [0, 0, 2, 1]
 
 
-def fake_cone(n, rng):
+BETWEEN = re.compile(r"source_id BETWEEN (\d+) AND (\d+)")
+HELD_CELL, OK_CELL = 7, 8                     # see test_holdout
+
+
+def fake_cell(lo, hi, n, rng, extra_ids=()):
     import pandas as pd
-    cells = rng.integers(0, 786432, size=n)
-    sid = cells * SHIFT + rng.integers(0, SHIFT, size=n)
+    sid = np.r_[rng.integers(lo, hi + 1, size=n, dtype=np.int64), np.array(extra_ids, np.int64)]
     return pd.DataFrame({"source_id": sid.astype(np.int64),
-                         "phot_g_mean_mag": rng.uniform(8, 20.5, size=n),
-                         "random_index": np.arange(n)})
+                         "phot_g_mean_mag": rng.uniform(8, 20.5, size=len(sid)),
+                         "random_index": np.arange(len(sid))})
 
 
-def test_pick_position_excludes_held_out():
+def csv_bytes(df):
+    buf = io.StringIO()
+    df.to_csv(buf, index=False)
+    return buf.getvalue().encode()
+
+
+class FakeTap:
+    """Answers per-cell queries with sources inside the queried id range."""
+
+    def __init__(self, seed=5, first_capped=True, extra_ids=(), bad_first=0):
+        self.rng = np.random.default_rng(seed)
+        self.issued, self.first_capped = [], first_capped
+        self.extra_ids, self.bad_first = list(extra_ids), bad_first
+
+    def __call__(self, q):
+        self.issued.append(q)
+        if len(self.issued) <= self.bad_first:            # error page with HTTP 200
+            return archive.Response("POST tap " + q, 200, b"<html>busy</html>", {})
+        if q.startswith("SELECT COUNT"):
+            return archive.Response("POST tap " + q, 200, b"n\n123456\n", {})
+        lo, hi = map(int, BETWEEN.search(q).groups())
+        n = 50_000 if (self.first_capped and len(self.issued) == 1) else int(self.rng.integers(30, 400))
+        df = fake_cell(lo, hi, n, self.rng, self.extra_ids)
+        return archive.Response("POST tap " + q, 200, csv_bytes(df), {"Last-Modified": ""})
+
+
+ID_TOKEN = re.compile(r"(?<![0-9A-Za-z.])\d{1,19}(?![0-9A-Za-z.])")
+
+
+def held_out_ids_written(root):
+    """Every integer in every file under root (text: standalone digit runs; Parquet:
+    all integer columns) that is a valid source_id in a held-out cell."""
+    import pandas as pd
+    limit = 786432 * SHIFT
+    found = []
+    for d, _, files in os.walk(root):
+        for name in files:
+            p = os.path.join(d, name)
+            if name.endswith(".parquet"):
+                df = pd.read_parquet(p)
+                vals = [v for c in df.columns if df[c].dtype.kind in "iu"
+                        for v in df[c].to_numpy(np.int64).tolist()]
+            else:
+                text = open(p, encoding="utf-8", errors="replace").read()
+                vals = [int(m.group()) for m in ID_TOKEN.finditer(text)]
+            found += [(name, v) for v in vals if 0 <= v < limit and is_held_out(v)]
+    return found
+
+
+def test_cell_queries():
+    lo, hi = fs.cell_id_range(OK_CELL)
+    assert (lo, hi) == (OK_CELL * SHIFT, (OK_CELL + 1) * SHIFT - 1)
+    q = fs.cell_query(OK_CELL, 20.5)
+    assert f"source_id BETWEEN {lo} AND {hi} AND phot_g_mean_mag <= 20.5" in q
+    assert q.endswith("ORDER BY random_index")
+    assert fs.cell_count_query(OK_CELL, 20.5).startswith("SELECT COUNT(*) AS n FROM gaiadr4.gaia_source")
+    with pytest.raises(ValueError):
+        fs.cell_query(HELD_CELL, 20.5)
+    with pytest.raises(ValueError):
+        fs.cell_count_query(HELD_CELL, 20.5)
+
+
+def test_pick_position_spreads_and_refuses_held_out():
     _need("pandas")
     rng = np.random.default_rng(0)
-    cone = fake_cone(2000, rng)
-    picked, c = fs.pick_position(cone, [15, 17, 19, 20.5], 20, np.random.default_rng(1))
-    assert len(picked) == 20 and c["n_cone"] == 2000
-    assert not is_held_out(picked.source_id.to_numpy()).any()
-    assert c["n_held_out"] == int(is_held_out(cone.source_id.to_numpy()).sum())
+    lo, hi = fs.cell_id_range(OK_CELL)
+    cell = fake_cell(lo, hi, 2000, rng)
+    picked, c = fs.pick_position(cell, [15, 17, 19, 20.5], 20, np.random.default_rng(1))
+    assert len(picked) == 20 and c["n_returned"] == 2000
     assert picked.mag_bin.value_counts().to_dict() == {0: 5, 1: 5, 2: 5, 3: 5}
+    bad = fake_cell(lo, hi, 10, rng, extra_ids=[HELD_CELL * SHIFT + 3])
+    with pytest.raises(AssertionError):
+        fs.pick_position(bad, [15, 17, 19, 20.5], 20, rng)
+
+
+def test_check_cell_response():
+    pd = _need("pandas")
+    lo, hi = fs.cell_id_range(OK_CELL)
+    fs.check_cell_response(pd.DataFrame({"source_id": np.array([lo, hi], np.int64)}), OK_CELL)
+    fs.check_cell_response(pd.DataFrame({"source_id": pd.Series([], dtype="int64")}), OK_CELL)
+    for ids in ([lo, HELD_CELL * SHIFT], [lo, hi + 1]):
+        with pytest.raises(AssertionError):
+            fs.check_cell_response(pd.DataFrame({"source_id": np.array(ids, np.int64)}), OK_CELL)
+
+
+def small_cfg(n_per_cell=1):
+    cfg = load_cfg()
+    cfg["select"]["n_per_cell"] = n_per_cell          # 30 positions
+    return cfg
+
+
+def read_qlog(out):
+    import pandas as pd
+    return pd.read_csv(os.path.join(out, "queries.tsv"), sep="\t")
 
 
 def test_select_run_with_fake_tap(tmp_path):
     pd = _need("pandas", "astropy", "pyarrow")
-    cfg = load_cfg()
-    cfg["select"]["n_per_cell"] = 1                   # 30 positions
+    cfg = small_cfg()
     import f1_select
-    rng = np.random.default_rng(5)
-    issued = []
-
-    def fake_query(q):
-        issued.append(q)
-        if q.startswith("SELECT COUNT"):
-            return archive.Response("POST tap " + q, 200, b"n\n123456\n", {})
-        n = 50_000 if len(issued) == 1 else int(rng.integers(30, 400))
-        buf = io.StringIO()
-        fake_cone(n, rng).to_csv(buf, index=False)
-        return archive.Response("POST tap " + q, 200, buf.getvalue().encode(), {"Last-Modified": ""})
-
+    tap = FakeTap()
     out = str(tmp_path / "sel")
-    res = f1_select.run(out, cfg, query_fn=fake_query)
+    res = f1_select.run(out, cfg, query_fn=tap)
     src = pd.read_parquet(os.path.join(out, "sources.parquet"))
-    assert list(src.columns) == ["source_id", "pos_id", "beta_band", "lon_bin", "hemisphere",
-                                 "mag_bin", "G", "n_cone", "density_deg2", "capped"]
+    pos = pd.read_parquet(os.path.join(out, "positions.parquet"))
+    assert list(src.columns) == ["source_id", "pos_id", "cell", "beta_band", "lon_bin", "hemisphere",
+                                 "mag_bin", "G", "n_cell", "density_deg2", "capped"]
     assert not is_held_out(src.source_id.to_numpy()).any()
-    assert src[src.pos_id == 0].n_cone.iloc[0] == 123456 and src[src.pos_id == 0].capped.all()
-    assert len(issued) == 31
-    assert "ORDER BY random_index" in issued[0] and "phot_g_mean_mag <= 20.5" in issued[0]
-    man = open(os.path.join(out, "MANIFEST.tsv")).read().splitlines()
-    assert len(man) == 32
+    assert (src.source_id.to_numpy() // SHIFT == src.cell.to_numpy()).all()
+    p0 = src[src.pos_id == 0]
+    assert p0.n_cell.iloc[0] == 123456 and p0.capped.all()
+    assert p0.density_deg2.iloc[0] == pytest.approx(123456 / fs.CELL_AREA_DEG2)
+    p1 = pos[pos.pos_id == 1].iloc[0]
+    assert p1.density_deg2 == pytest.approx(p1.n_cell / 0.0524558, rel=1e-5)
+    # every query asks only for one non-held-out cell
+    assert len(tap.issued) == 31
+    cells = [int(BETWEEN.search(q).group(1)) // SHIFT for q in tap.issued]
+    assert not any(is_held_out(c * SHIFT) for c in cells)
+    assert sorted(set(cells)) == sorted(pos.cell.tolist())
+    assert "ORDER BY random_index" in tap.issued[0] and "phot_g_mean_mag <= 20.5" in tap.issued[0]
+    assert len(open(os.path.join(out, "MANIFEST.tsv")).read().splitlines()) == 32
+    ql = read_qlog(out)
+    assert len(ql) == 31 and (ql.outcome == "ok").all()
+    # nothing written under the output dir holds a held-out id; the scanner does find one
+    assert held_out_ids_written(out) == []
+    probe = tmp_path / "probe"
+    probe.mkdir()
+    (probe / "x.csv").write_text(f"a,{HELD_CELL * SHIFT + 5}\n")
+    assert held_out_ids_written(str(probe)) == [("x.csv", HELD_CELL * SHIFT + 5)]
     # report prints counts and the hash only: no source id, no magnitude value
     buf = io.StringIO()
     with redirect_stdout(buf):
@@ -113,10 +214,78 @@ def test_select_run_with_fake_tap(tmp_path):
     for s in src.source_id:
         assert str(s) not in text
     assert not re.search(r"\b\d{1,2}\.\d{3,}\b", text)        # no magnitude-like values
-    # rerun uses the cached responses: no new queries
-    issued.clear()
-    f1_select.run(out, cfg, query_fn=fake_query)
-    assert issued == []
+    # rerun with the same config: cached responses, nothing sent, nothing logged
+    tap.issued.clear()
+    res2 = f1_select.run(out, cfg, query_fn=tap)
+    assert tap.issued == [] and res2["sha"] == res["sha"] and len(read_qlog(out)) == 31
+
+
+def test_select_cache_is_keyed_by_query(tmp_path):
+    _need("pandas", "astropy", "pyarrow")
+    import f1_select
+    out = str(tmp_path / "sel")
+    cfg = small_cfg()
+    f1_select.run(out, cfg, query_fn=FakeTap(first_capped=False))
+    raw1 = set(os.listdir(os.path.join(out, "raw")))
+    # changed g_max: same cells, different query text -> nothing reused
+    cfg_g = small_cfg()
+    cfg_g["select"]["g_max"] = 20.0
+    tap = FakeTap(first_capped=False)
+    f1_select.run(out, cfg_g, query_fn=tap)
+    assert len(tap.issued) == 30 and all("phot_g_mean_mag <= 20 " in q for q in tap.issued)
+    raw2 = set(os.listdir(os.path.join(out, "raw")))
+    assert len(raw2) == 60 and raw1 < raw2
+    # changed seed: other cells -> queries for those cells only
+    cfg_s = small_cfg()
+    cfg_s["select"]["seed"] += 1
+    tap = FakeTap(first_capped=False)
+    res = f1_select.run(out, cfg_s, query_fn=tap)
+    assert len(tap.issued) == len(set(res["pos"].cell))
+    ql = read_qlog(out)
+    assert len(ql) == 60 + len(tap.issued)                     # only queries actually sent
+
+
+def test_select_rejects_held_out_in_response_and_writes_nothing(tmp_path):
+    _need("pandas", "astropy", "pyarrow")
+    import f1_select
+    bad_id = HELD_CELL * SHIFT + 12345
+    out = str(tmp_path / "sel")
+    with pytest.raises(AssertionError, match="held-out"):
+        f1_select.run(out, small_cfg(), query_fn=FakeTap(first_capped=False, extra_ids=[bad_id]))
+    assert os.listdir(os.path.join(out, "raw")) == []
+    assert not os.path.exists(os.path.join(out, "MANIFEST.tsv"))
+    assert not os.path.exists(os.path.join(out, "sources.parquet"))
+    assert held_out_ids_written(out) == []
+    assert read_qlog(out).outcome.tolist() == ["rejected_not_written"]
+
+
+def test_select_bad_tap_body_is_retried_then_fatal(tmp_path):
+    _need("pandas", "astropy", "pyarrow")
+    import f1_select
+    # two error pages, then a good answer: accepted after retry, the bad ones logged
+    out = str(tmp_path / "a")
+    tap = FakeTap(first_capped=False, bad_first=2)
+    f1_select.run(out, small_cfg(), query_fn=tap)
+    ql = read_qlog(out)
+    assert ql.outcome.tolist()[:3] == ["bad_format", "bad_format", "ok"] and len(ql) == 32
+    # always bad: fatal, never an empty cell, nothing cached
+    out = str(tmp_path / "b")
+    tap = FakeTap(first_capped=False, bad_first=10**6)
+    with pytest.raises(archive.TapFormatError):
+        f1_select.run(out, small_cfg(), query_fn=tap)
+    assert len(tap.issued) == f1_select.FORMAT_ATTEMPTS
+    assert os.listdir(os.path.join(out, "raw")) == []
+
+
+def test_parse_tap_csv_requires_header():
+    pd = _need("pandas")
+    cols = ["source_id", "phot_g_mean_mag", "random_index"]
+    assert len(archive.parse_tap_csv(b"source_id,phot_g_mean_mag,random_index\n", cols)) == 0
+    df = archive.parse_tap_csv(b"source_id,phot_g_mean_mag,random_index\r\n5,16.5,0\r\n", cols)
+    assert df.source_id.tolist() == [5]
+    for body in (b"", b"  \n", b"<?xml version='1.0'?><VOTABLE/>", b"source_id,random_index\n1,2\n"):
+        with pytest.raises(archive.TapFormatError):
+            archive.parse_tap_csv(body, cols)
 
 
 def test_source_list_hash():

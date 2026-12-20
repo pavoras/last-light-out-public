@@ -1,16 +1,24 @@
 """F1 (T001) recovery computation and verdict (PLAN.md v0.2, F1).
 
 Usage:  py scripts/f1_recover.py SELECT_DIR FETCH_DIR OUTDIR [--config ...]
+            [--allow-partial] [--allow-missing-strata]
 
-Reads SELECT_DIR/sources.parquet and FETCH_DIR/batches/*.parquet (times and flags only),
-writes per-source results, per-stratum tables, the weighted table, verdict.txt and
-run_meta.json to OUTDIR. Prints aggregate fractions and the verdict line only.
+Reads SELECT_DIR/sources.parquet, FETCH_DIR/plan.json and FETCH_DIR/batches/*.parquet
+(times and flags only), writes per-source results, per-stratum tables, the weighted
+table, verdict.txt and run_meta.json to OUTDIR. Prints aggregate fractions and the
+verdict line only.
+
+A verdict is given only if every batch of the fetch plan is complete, the fetch plan is
+for this source list, and (with a weights file) every weighted stratum has data.
+--allow-partial: incomplete fetch -> results on the fetched batches, labelled PARTIAL,
+no verdict. --allow-missing-strata: weighted strata without data are dropped, the
+result is labelled PROVISIONAL and the missing strata are listed.
 """
 from __future__ import annotations
 
 import argparse
-import glob
 import json
+import math
 import os
 import sys
 
@@ -22,21 +30,55 @@ import numpy as np          # noqa: E402
 import pandas as pd         # noqa: E402
 
 from lastlightout import f1                       # noqa: E402
+from lastlightout.f1fetch import batch_path       # noqa: E402
+from lastlightout.f1select import source_list_sha256   # noqa: E402
 from lastlightout.holdout import is_held_out      # noqa: E402
 
 
-def load_epochs(fetch_dir: str, require_g_valid: bool) -> tuple[pd.DataFrame, dict]:
-    files = sorted(glob.glob(os.path.join(fetch_dir, "batches", "batch_*.parquet")))
-    if not files:
+def check_plan(fetch_dir: str, src_ids: np.ndarray) -> dict:
+    """Compare the fetch plan with the source list and the batch files on disk.
+    Returns dict(n_batches, done, missing, batch_ids) (batch_ids: ids per planned batch)."""
+    plan_p = os.path.join(fetch_dir, "plan.json")
+    if not os.path.exists(plan_p):
+        raise SystemExit(f"no fetch plan ({plan_p}); cannot tell whether the fetch is complete")
+    with open(plan_p) as f:
+        plan = json.load(f)
+    ids = np.unique(np.asarray(src_ids, dtype=np.int64))
+    if plan["source_list_sha256"] != source_list_sha256(ids) or plan["n_sources"] != len(ids):
+        raise SystemExit("fetch plan is for a different source list; abort")
+    bs = int(plan["batch_size"])
+    n = math.ceil(len(ids) / bs)
+    batch_ids = [ids[k * bs:(k + 1) * bs] for k in range(n)]
+    done = [k for k in range(n) if os.path.exists(batch_path(fetch_dir, k))]
+    missing = [k for k in range(n) if k not in set(done)]
+    return dict(n_batches=n, done=done, missing=missing, batch_ids=batch_ids)
+
+
+def load_epochs(fetch_dir: str, batches: list[int], require_g_valid: bool) -> tuple[pd.DataFrame, dict]:
+    """Read the planned batch files. With require_g_valid every non-empty batch must carry
+    the g_valid column (else abort: a missing column must not pass every row)."""
+    if not batches:
         raise SystemExit("no fetched batches found")
-    ep = pd.concat([pd.read_parquet(f, columns=None) for f in files], ignore_index=True)
-    info = dict(n_batch_files=len(files), rows_total=int(len(ep)))
+    frames = []
+    for k in batches:
+        df = pd.read_parquet(batch_path(fetch_dir, k))
+        if require_g_valid and len(df) and "g_valid" not in df.columns:
+            cols_note = ""
+            meta_p = os.path.join(fetch_dir, "votable_meta.json")
+            if os.path.exists(meta_p):
+                with open(meta_p) as f:
+                    cols_note = f"; columns received: {json.load(f).get('columns_received')}"
+            raise SystemExit(f"require_g_valid is true but batch {k} has no g_valid column "
+                             f"(no g_flux in the DataLink response){cols_note}")
+        frames.append(df)
+    ep = pd.concat(frames, ignore_index=True)
+    info = dict(n_batch_files=len(batches), rows_total=int(len(ep)))
     ep = ep[np.isfinite(ep["g_obs_time"].to_numpy(dtype=float, na_value=np.nan))]
     info["rows_finite_time"] = int(len(ep))
-    if require_g_valid and "g_valid" in ep.columns:
+    if require_g_valid:
         ep = ep[ep["g_valid"].fillna(False).astype(bool)]
-    info["g_valid_column_present"] = "g_valid" in ep.columns
-    info["rows_used"] = int(len(ep))
+    info["g_valid_required"] = bool(require_g_valid)
+    info["rows_g_valid"] = int(len(ep))
     return ep, info
 
 
@@ -58,16 +100,31 @@ def main(argv=None):
     ap.add_argument("fetch_dir")
     ap.add_argument("outdir")
     ap.add_argument("--config", default=os.path.join(REPO, "experiments", "T001", "config.json"))
+    ap.add_argument("--allow-partial", action="store_true",
+                    help="incomplete fetch: results on fetched batches, labelled PARTIAL, no verdict")
+    ap.add_argument("--allow-missing-strata", action="store_true",
+                    help="weighted strata without data: drop them, label PROVISIONAL")
     a = ap.parse_args(argv)
     with open(a.config) as f:
         cfg = json.load(f)
     rc = cfg["recover"]
-    os.makedirs(a.outdir, exist_ok=True)
 
     src = pd.read_parquet(os.path.join(a.select_dir, "sources.parquet"))
     if is_held_out(src["source_id"].to_numpy(np.int64)).any():
         raise SystemExit("held-out sources in the source list; abort")
-    ep, info = load_epochs(a.fetch_dir, rc["require_g_valid"])
+    plan = check_plan(a.fetch_dir, src["source_id"].to_numpy(np.int64))
+    partial = bool(plan["missing"])
+    if partial and not a.allow_partial:
+        raise SystemExit(f"fetch incomplete: {len(plan['done'])}/{plan['n_batches']} batches "
+                         f"done; no verdict (use --allow-partial for PARTIAL results)")
+    os.makedirs(a.outdir, exist_ok=True)
+    if partial:      # only sources of fetched batches; unfetched sources are unknown, not zero
+        fetched = np.concatenate([plan["batch_ids"][k] for k in plan["done"]]) if plan["done"] \
+            else np.zeros(0, np.int64)
+        src = src[src["source_id"].isin(fetched)]
+    ep, info = load_epochs(a.fetch_dir, plan["done"], rc["require_g_valid"])
+    info.update(n_batches_planned=plan["n_batches"], n_batches_done=len(plan["done"]),
+                partial=partial)
     if len(ep) and is_held_out(ep["source_id"].to_numpy(np.int64)).any():
         raise SystemExit("held-out sources in the epoch data; abort")
     ep = ep[ep["source_id"].isin(src["source_id"])]
@@ -78,10 +135,13 @@ def main(argv=None):
     else:
         ts, fr = rc["time_system"], None
     off = f1.TIME_SYSTEMS[ts]
-    jd = ep["g_obs_time"].to_numpy(float) + off
+    inside = f1.in_window_mask(ep["g_obs_time"].to_numpy(float), off, start_jd, end_jd)
     info.update(time_system=ts, time_offset_jd=off, time_fraction_in_window=fr,
-                frac_rows_outside_mission=float(np.mean((jd < start_jd) | (jd > end_jd))),
+                rows_outside_mission_dropped=int((~inside).sum()),
+                frac_rows_outside_mission=float(np.mean(~inside)) if len(ep) else 0.0,
                 mission_start_jd=start_jd, mission_end_jd=end_jd)
+    ep = ep[inside]                       # dropped before visits are formed
+    info["rows_used"] = int(len(ep))
     meta_p = os.path.join(a.fetch_dir, "votable_meta.json")
     if os.path.exists(meta_p):
         with open(meta_p) as f:
@@ -111,10 +171,24 @@ def main(argv=None):
         f1.stratum_table(res, by).to_csv(os.path.join(a.outdir, f"strata_{name}.csv"), index=False)
 
     weights, wlabel = load_weights(rc, os.path.dirname(os.path.abspath(a.config)))
-    provisional = weights is None
     target = rc["target_mag_bins"]
+    labels = []
+    if partial:
+        labels.append(f"PARTIAL ({len(plan['done'])}/{plan['n_batches']} batches)")
+    missing = []
+    if weights is None:
+        labels.append("PROVISIONAL (equal weights)")
+    else:
+        missing = f1.missing_strata(res, weights, target)
+        if missing:
+            if not (a.allow_missing_strata or partial):
+                raise SystemExit(f"{len(missing)} weighted strata have no data: {', '.join(missing)}; "
+                                 f"no verdict (use --allow-missing-strata for a PROVISIONAL result)")
+            labels.append(f"PROVISIONAL (weighted strata without data: {', '.join(missing)})")
+    provisional = any(l.startswith("PROVISIONAL") for l in labels)
     wt = pd.concat([f1.weighted(res, weights, target, s) for s in f1.STAT_COLS], ignore_index=True)
     wt["weights"] = wlabel
+    wt["labels"] = "; ".join(labels)
     wt.to_csv(os.path.join(a.outdir, "weighted_target.csv"), index=False)
 
     vd = rc["verdict"]
@@ -123,17 +197,21 @@ def main(argv=None):
     value = float(row["value"].iloc[0]) if len(row) else float("nan")
     boot = f1.bootstrap_weighted(res, weights, target, ev, rc["n_boot"], rc["seed"] + 7, vd["stat"])
     lo, hi = np.nanpercentile(boot, [5, 95]) if np.isfinite(boot).any() else (np.nan, np.nan)
-    v = f1.verdict(value, vd["pass_at"], vd["stop_below"])
-    if abs(rc["depth_mag"] - vd["depth_mag"]) > 1e-9:
+    if partial:
+        v = None
+    elif abs(rc["depth_mag"] - vd["depth_mag"]) > 1e-9:
         v = f"not evaluated (PLAN threshold is for depth {vd['depth_mag']} mag)"
+    else:
+        v = f1.verdict(value, vd["pass_at"], vd["stop_below"])
     passing = []
     if v == "restrict":
         bm = f1.stratum_table(res[res.mag_bin.isin(target)], ["beta_band", "mag_bin"])
         bm = bm[(bm.duration == ev[0]) & (bm["shape"] == ev[1]) & (bm.k == ev[2])]
         passing = [f"b{int(r.beta_band)}|m{int(r.mag_bin)}" for r in bm.itertuples()
                    if getattr(r, vd["stat"]) >= vd["pass_at"]]
-    tag = "PROVISIONAL (equal weights) " if provisional else ""
-    line = (f"{tag}F1 VERDICT: {v}; weighted fraction of {int(ev[0])}-d {ev[1]} dips (depth "
+    tag = "".join(l + " " for l in labels)
+    head = "F1 RESULT (no verdict)" if v is None else f"F1 VERDICT: {v}"
+    line = (f"{tag}{head}; weighted fraction of {int(ev[0])}-d {ev[1]} dips (depth "
             f"{rc['depth_mag']} mag, G<=19) with >={ev[2]} in-dip visits and a visit outside = "
             f"{value:.3f} (90% position-bootstrap {lo:.3f}-{hi:.3f}); thresholds pass>={vd['pass_at']}, "
             f"stop<{vd['stop_below']}; weights: {wlabel}")
@@ -142,14 +220,18 @@ def main(argv=None):
     with open(os.path.join(a.outdir, "verdict.txt"), "w") as f:
         f.write(line + "\n")
     info.update(verdict=v, verdict_value=value, bootstrap_90=[float(lo), float(hi)],
-                provisional=provisional, weights_label=wlabel, config=cfg)
+                provisional=provisional, labels=labels, weighted_strata_missing=missing,
+                weights_label=wlabel, config=cfg)
     with open(os.path.join(a.outdir, "run_meta.json"), "w") as f:
         json.dump(info, f, indent=2, default=str)
 
     print(f"sources listed {info['n_sources_listed']}, with epochs {info['n_sources_with_epochs']}; "
-          f"rows used {info['rows_used']} of {info['rows_total']}")
-    print(f"time system: {ts} (JD offset {off}); fraction of rows outside mission window "
-          f"{info['frac_rows_outside_mission']:.4f}")
+          f"rows used {info['rows_used']} of {info['rows_total']}; batches "
+          f"{info['n_batches_done']}/{info['n_batches_planned']}")
+    print(f"time system: {ts} (JD offset {off}); rows outside mission window dropped "
+          f"{info['rows_outside_mission_dropped']} ({info['frac_rows_outside_mission']:.4f})")
+    if missing:
+        print(f"weighted strata without data (dropped): {', '.join(missing)}")
     piv = wt.pivot_table(index=["duration", "shape"], columns=["stat", "k"], values="value")
     print(f"weighted, target G<=19 ({wlabel}):")
     print(piv.round(3).to_string())

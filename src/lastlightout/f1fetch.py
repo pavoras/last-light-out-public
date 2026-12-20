@@ -13,13 +13,39 @@ import numpy as np
 import pandas as pd
 
 from . import archive
-from .epoch import assert_no_photometry, dumps_meta, reduce_votable
+from .epoch import VALID_COL, assert_no_photometry, dumps_meta, reduce_votable
 from .f1select import source_list_sha256
 from .holdout import is_held_out
 
 
 def batch_path(outdir: str, k: int) -> str:
     return os.path.join(outdir, "batches", f"batch_{k:05d}.parquet")
+
+
+def received_columns(meta: dict) -> list[str]:
+    """Column names (names only, no values) of all tables in one DataLink response."""
+    return sorted({c for t in meta.get("tables", []) for c in t.get("columns", [])})
+
+
+def update_meta(meta_p: str, meta: dict, cols: list[str]) -> None:
+    """votable_meta.json: FIELD metadata of the first non-empty response, plus the union
+    of column names received over all batches (``columns_received``)."""
+    if os.path.exists(meta_p):
+        with open(meta_p) as f:
+            old = json.load(f)
+        union = sorted(set(old.get("columns_received", [])) | set(cols))
+        if not old.get("tables") and meta.get("tables"):
+            old = dict(meta)
+        if union == old.get("columns_received"):
+            return
+        old["columns_received"] = union
+        new = old
+    else:
+        new = dict(meta, columns_received=cols)
+    tmp = meta_p + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(dumps_meta(new))
+    os.replace(tmp, meta_p)
 
 
 def load_ids(sources_parquet: str) -> np.ndarray:
@@ -78,13 +104,13 @@ def run_fetch(sources_parquet: str, outdir: str, fetch_fn=None, manifest_path: s
         df.to_parquet(tmp, index=False)
         os.replace(tmp, p)
         archive.record(resp, manifest_path)
-        if not os.path.exists(meta_p):
-            with open(meta_p, "w") as f:
-                f.write(dumps_meta(meta))
+        cols = received_columns(meta)
+        update_meta(meta_p, meta, cols)
         with open(os.path.join(outdir, "batches", f"batch_{k:05d}.json"), "w") as f:
             json.dump(dict(layout=meta.get("layout"), n_ids=int(len(b)), rows=int(len(df)),
                            sources_with_rows=int(df["source_id"].nunique()) if len(df) else 0,
-                           unexpected_rows_dropped=n_unexp), f)
+                           unexpected_rows_dropped=n_unexp, columns_received=cols,
+                           g_valid_present=VALID_COL in df.columns), f)
         n_with = int(df["source_id"].nunique()) if len(df) else 0
         stats["fetched"] += 1
         stats["rows"] += int(len(df))

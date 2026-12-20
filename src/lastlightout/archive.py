@@ -128,11 +128,35 @@ def tap_sync_raw(query: str, *, maxrec: int | None = None, **kw) -> Response:
                    describe=f"POST {TAP_URL}/sync QUERY={query}", **kw)
 
 
-def parse_tap_csv(content: bytes):
+class TapFormatError(ArchiveError):
+    """A TAP response body that is not the expected CSV table."""
+
+
+def parse_tap_csv(content: bytes, expected_cols=None):
+    """Parse a TAP CSV body.
+
+    With ``expected_cols`` (list of names) the body must start with exactly that header
+    line; anything else (empty body, HTML or VOTable error page, other columns) raises
+    TapFormatError, so a faulty response can never be read as an empty result.
+    A header with no data rows is a valid empty result.
+    """
     import pandas as pd
-    if not content.strip():
-        return pd.DataFrame()
-    return pd.read_csv(io.BytesIO(content))
+    if expected_cols is None:
+        if not content.strip():
+            return pd.DataFrame()
+        return pd.read_csv(io.BytesIO(content))
+    first = content.lstrip(b"\xef\xbb\xbf").split(b"\n", 1)[0].strip()
+    got = [c.strip().strip('"') for c in first.decode("utf-8", "replace").split(",")]
+    if got != list(expected_cols):
+        raise TapFormatError(f"TAP response without the expected CSV header {list(expected_cols)} "
+                             f"({len(content)} bytes, first line {first[:120]!r})")
+    try:
+        df = pd.read_csv(io.BytesIO(content))
+    except Exception as e:                      # malformed body after a good header
+        raise TapFormatError(f"TAP CSV body not parseable: {e}") from e
+    if list(df.columns) != list(expected_cols):
+        raise TapFormatError(f"TAP CSV columns {list(df.columns)} != {list(expected_cols)}")
+    return df
 
 
 def tap_sync(query: str, *, maxrec: int | None = None, manifest_path: str | None = None,
