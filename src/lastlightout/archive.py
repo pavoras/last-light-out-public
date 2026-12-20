@@ -1,0 +1,173 @@
+"""Small, polite helpers for the Gaia ESA Archive (anonymous).
+
+- one request at a time (module lock plus a minimum interval between requests),
+- retries with exponential backoff on network errors, HTTP 429 and 5xx,
+- generic User-Agent ``research-probe/0.1``,
+- every response can be recorded as a manifest line
+  (url, bytes, Last-Modified, sha256, utc) in a TSV file.
+
+Facts used (docs/DATA.md): TAP sync caps silently at 50,000 rows; anonymous
+DataLink takes at most 50 sources per call; EPOCH_PHOTOMETRY with FORMAT=csv
+fails (HTTP 500), FORMAT=votable with DATAMODEL_GAIA works.
+
+Only stdlib networking (urllib) is used.
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import hashlib
+import io
+import os
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+
+USER_AGENT = "research-probe/0.1"
+TAP_URL = "https://gea.esac.esa.int/tap-server/tap"
+DATALINK_DATA_URL = "https://gea.esac.esa.int/data-server/data"
+TAP_ROW_CAP = 50_000
+DATALINK_MAX_IDS = 50
+RELEASE_PREFIX = "Gaia DR4"
+
+MANIFEST_HEADER = "url\tbytes\tlast_modified\tsha256\tutc\n"
+
+_lock = threading.Lock()
+_last_request_end = 0.0
+
+
+@dataclass
+class Response:
+    url: str                    # request description written to the manifest
+    status: int
+    content: bytes
+    headers: dict = field(default_factory=dict)
+
+    @property
+    def last_modified(self) -> str:
+        return self.headers.get("Last-Modified", "")
+
+
+class ArchiveError(RuntimeError):
+    pass
+
+
+def _utc_now() -> str:
+    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def request(url: str, data: dict | None = None, *, timeout: float = 900.0,
+            retries: int = 5, backoff: float = 15.0, min_interval: float = 2.0,
+            describe: str | None = None, _opener=None) -> Response:
+    """GET (data None) or form POST, serialised and retried.
+
+    Retries on URLError/timeouts, HTTP 429 and 5xx with waits backoff, 2*backoff, ...
+    Other HTTP errors raise ArchiveError at once.
+    """
+    global _last_request_end
+    body = urllib.parse.urlencode(data).encode("utf-8") if data is not None else None
+    desc = describe or url
+    opener = _opener or urllib.request.urlopen
+    last_err = None
+    with _lock:
+        for attempt in range(retries + 1):
+            wait = min_interval - (time.monotonic() - _last_request_end)
+            if wait > 0:
+                time.sleep(wait)
+            req = urllib.request.Request(url, data=body, headers={"User-Agent": USER_AGENT})
+            try:
+                with opener(req, timeout=timeout) as r:
+                    content = r.read()
+                    resp = Response(desc, getattr(r, "status", 200), content, dict(r.headers.items()))
+                _last_request_end = time.monotonic()
+                return resp
+            except urllib.error.HTTPError as e:
+                _last_request_end = time.monotonic()
+                msg = e.read()[:500] if hasattr(e, "read") else b""
+                if e.code == 429 or e.code >= 500:
+                    last_err = ArchiveError(f"HTTP {e.code}: {msg!r}")
+                else:
+                    raise ArchiveError(f"HTTP {e.code}: {msg!r}") from e
+            except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+                _last_request_end = time.monotonic()
+                last_err = ArchiveError(f"network error: {e}")
+            if attempt < retries:
+                time.sleep(backoff * 2**attempt)
+    raise last_err
+
+
+# --------------------------------------------------------------------- manifest
+def write_manifest_line(manifest_path: str, url: str, content: bytes,
+                        last_modified: str = "", utc: str | None = None) -> str:
+    """Append one manifest line (url, bytes, Last-Modified, sha256, utc); returns sha256."""
+    sha = hashlib.sha256(content).hexdigest()
+    clean_url = " ".join(str(url).split())          # no tabs/newlines inside a field
+    line = "\t".join([clean_url, str(len(content)), last_modified or "", sha, utc or _utc_now()])
+    d = os.path.dirname(os.path.abspath(manifest_path))
+    os.makedirs(d, exist_ok=True)
+    new = not os.path.exists(manifest_path) or os.path.getsize(manifest_path) == 0
+    with open(manifest_path, "a", encoding="utf-8", newline="\n") as f:
+        if new:
+            f.write(MANIFEST_HEADER)
+        f.write(line + "\n")
+    return sha
+
+
+def record(resp: Response, manifest_path: str) -> str:
+    return write_manifest_line(manifest_path, resp.url, resp.content, resp.last_modified)
+
+
+# -------------------------------------------------------------------------- TAP
+def tap_sync_raw(query: str, *, maxrec: int | None = None, **kw) -> Response:
+    data = {"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "QUERY": query}
+    if maxrec is not None:
+        data["MAXREC"] = str(maxrec)
+    return request(TAP_URL + "/sync", data=data,
+                   describe=f"POST {TAP_URL}/sync QUERY={query}", **kw)
+
+
+def parse_tap_csv(content: bytes):
+    import pandas as pd
+    if not content.strip():
+        return pd.DataFrame()
+    return pd.read_csv(io.BytesIO(content))
+
+
+def tap_sync(query: str, *, maxrec: int | None = None, manifest_path: str | None = None,
+             **kw) -> tuple["pd.DataFrame", Response, bool]:
+    """Run a sync ADQL query. Returns (DataFrame, Response, capped).
+
+    ``capped`` is True when the row count reached the TAP row cap (50,000, enforced
+    silently by the server), i.e. the result may be incomplete.
+    """
+    resp = tap_sync_raw(query, maxrec=maxrec, **kw)
+    if manifest_path:
+        record(resp, manifest_path)
+    df = parse_tap_csv(resp.content)
+    cap = TAP_ROW_CAP if maxrec is None else min(maxrec, TAP_ROW_CAP)
+    return df, resp, len(df) >= cap
+
+
+# --------------------------------------------------------------------- DataLink
+def datalink_epoch_url(source_ids) -> str:
+    ids = [int(s) for s in source_ids]
+    if not 1 <= len(ids) <= DATALINK_MAX_IDS:
+        raise ValueError(f"DataLink anonymous calls take 1..{DATALINK_MAX_IDS} ids, got {len(ids)}")
+    # same literal form as the working phase-0 probe ('+' = space in the query string)
+    id_part = ",".join("Gaia+DR4+" + str(s) for s in ids)
+    return (f"{DATALINK_DATA_URL}?ID={id_part}&RETRIEVAL_TYPE=EPOCH_PHOTOMETRY"
+            f"&DATA_STRUCTURE=DATAMODEL_GAIA&FORMAT=votable")
+
+
+def datalink_epoch(source_ids, *, manifest_path: str | None = None, **kw) -> Response:
+    """Fetch EPOCH_PHOTOMETRY (VOTable, DATAMODEL_GAIA) for <=50 sources.
+
+    The raw bytes are returned in memory only; callers decide what reaches disk.
+    """
+    url = datalink_epoch_url(source_ids)
+    resp = request(url, data=None, **kw)
+    if manifest_path:
+        record(resp, manifest_path)
+    return resp

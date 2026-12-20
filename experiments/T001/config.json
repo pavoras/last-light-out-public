@@ -1,0 +1,62 @@
+{
+  "experiment": "T001",
+  "description": "F1: recoverability of long dips from the Gaia DR4 sampling alone (PLAN.md v0.2)",
+  "_notes": [
+    "beta bands: equal-area (edges asin(k/5): 0, 11.5, 23.6, 36.9, 53.1, 90 deg); longitude bins of 60 deg in barycentric mean ecliptic J2000; hemispheres balanced 75/75.",
+    "cone query sorted by random_index; if the 50,000-row cap is hit, the sample is the first 50,000 by random_index and the density comes from an extra COUNT query.",
+    "density = all gaia_source sources with G<=20.5 in the cone (held-out included) per deg2; density classes split at 5,000 and 30,000 per deg2 (provisional).",
+    "magnitude bins right-closed: G<=15, 15<G<=17, 17<G<=19, 19<G<=20.5; target G<=19 = bins 0-2. Per position 5 per bin, shortfall redistributed round-robin.",
+    "usable transit: finite g_obs_time and g_valid (g_flux present); no per-transit flag filtering (flag semantics not yet documented).",
+    "visit gap: same visit if gap < 2 d. Triangular in-dip = central half (depth > peak/2). Outside visit = transit before s or at/after s + D (full event extent). Faint loss uses each source's own G and the depth at the transit.",
+    "time_system auto: g_obs_time is converted to JD with the one convention (Gaia JD-2455197.5, MJD, JD) under which >=99% of times fall within the mission window +-30 d; the FIELD unit/description is recorded by f1_fetch in votable_meta.json.",
+    "sources listed but without epoch rows count as zero recoverability (missing_sources_count_as_zero).",
+    "weights_file null = EQUAL weights over (beta band, magnitude bin, density class) strata with data: verdict is PROVISIONAL until population weights from TAP counts are supplied."
+  ],
+  "select": {
+    "n_beta_bands": 5,
+    "beta_band_scheme": "equal_area",
+    "n_lon_bins": 6,
+    "n_per_cell": 5,
+    "seed": 20261220,
+    "cone_radius_deg": 0.3,
+    "g_max": 20.5,
+    "mag_bin_edges": [15.0, 17.0, 19.0, 20.5],
+    "n_per_position": 20
+  },
+  "fetch": {
+    "batch_size": 50,
+    "timeout_s": 900,
+    "retries": 5,
+    "backoff_s": 30,
+    "min_interval_s": 5
+  },
+  "recover": {
+    "mission_start": "2014-07-25",
+    "mission_end": "2020-01-20",
+    "time_system": "auto",
+    "time_detect_margin_days": 30,
+    "require_g_valid": true,
+    "visit_gap_days": 2.0,
+    "durations_days": [30, 100, 300, 600],
+    "shapes": ["box", "triangular"],
+    "k_visits": [1, 2, 3],
+    "n_starts": 200,
+    "seed": 20261221,
+    "depth_mag": 0.5,
+    "faint_limit_g": 20.7,
+    "missing_sources_count_as_zero": true,
+    "density_class_edges_deg2": [5000, 30000],
+    "target_mag_bins": [0, 1, 2],
+    "weights_file": null,
+    "n_boot": 1000,
+    "verdict": {
+      "duration_days": 300,
+      "shape": "box",
+      "k": 2,
+      "stat": "frac_out",
+      "depth_mag": 0.5,
+      "pass_at": 0.30,
+      "stop_below": 0.10
+    }
+  }
+}
