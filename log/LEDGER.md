@@ -27,6 +27,6 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Question: per transit row, how much decode CPU, peak memory and reduction time does the bulk epoch photometry cost on the platform, and at what rate does it download? Feeds the feasibility decision on the full-archive search (PLAN F3).
 - Data: 40 bulk Parquet files (further batches up to 400 files or 110 GB), sampled reproducibly by file size as a proxy for source density; file list recorded by sha256 in the run output. Rows of sources in held-out cells are dropped right after decoding and only counted.
 - Output: per-file metrics and a summary (no per-source values); rate per 5-minute window (D005).
-- Settings: commit recorded when the kernel is pushed.
+- Settings: commit 1b31ea9 (`experiments/F3/config.json`); kernel bundle built from it (sha256 of the bundled script prefix 76b21245), pushed 2026-12-20.
 - Outcome: (pending)
 
