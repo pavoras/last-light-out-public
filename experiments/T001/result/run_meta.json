@@ -1,0 +1,320 @@
+{
+  "n_batch_files": 60,
+  "rows_total": 250814,
+  "rows_finite_time": 250490,
+  "g_valid_required": true,
+  "rows_g_valid": 250490,
+  "n_batches_planned": 60,
+  "n_batches_done": 60,
+  "partial": false,
+  "n_ids_requested": 3000,
+  "n_no_epoch_rows": 7,
+  "frac_no_epoch_rows": 0.0023333333333333335,
+  "no_epoch_rows_max_fraction": 0.05,
+  "incomplete": false,
+  "time_system": "gaia_jd_minus_2455197.5",
+  "time_offset_jd": 2455197.5,
+  "time_fraction_in_window": {
+    "gaia_jd_minus_2455197.5": 1.0,
+    "mjd": 0.0,
+    "jd": 0.0
+  },
+  "rows_outside_mission_dropped": 141,
+  "frac_rows_outside_mission": 0.0005628967224240489,
+  "mission_start_jd": 2456863.5,
+  "mission_end_jd": 2458868.5,
+  "rows_used": 250349,
+  "votable_time_fields": [
+    {
+      "g_obs_time": {
+        "unit": "d",
+        "ucd": "time.epoch",
+        "datatype": "double",
+        "arraysize": null,
+        "ref": null,
+        "description": "Transit averaged G band observing time"
+      },
+      "bp_obs_time": {
+        "unit": "d",
+        "ucd": "time.epoch",
+        "datatype": "double",
+        "arraysize": null,
+        "ref": null,
+        "description": "BP CCD transit observing time"
+      },
+      "rp_obs_time": {
+        "unit": "d",
+        "ucd": "time.epoch",
+        "datatype": "double",
+        "arraysize": null,
+        "ref": null,
+        "description": "RP CCD transit observing time"
+      }
+    }
+  ],
+  "votable_timesys": [
+    {
+      "ID": "time_frame",
+      "timeorigin": "2455197.5",
+      "timescale": "TCB",
+      "refposition": "BARYCENTER"
+    }
+  ],
+  "votable_layout": "scalar",
+  "n_sources_listed": 3000,
+  "n_sources_scored": 3000,
+  "n_sources_with_epoch_rows": 2993,
+  "n_sources_with_usable_epochs": 2993,
+  "n_sources_in_results": 3000,
+  "no_epoch_rows_band_x_mag": [
+    {
+      "beta_band": 0,
+      "mag_bin": 0,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 0,
+      "mag_bin": 1,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 0,
+      "mag_bin": 2,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 0,
+      "mag_bin": 3,
+      "n_requested": 150,
+      "n_no_epoch_rows": 1,
+      "frac_no_epoch_rows": 0.006666666666666667
+    },
+    {
+      "beta_band": 1,
+      "mag_bin": 0,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 1,
+      "mag_bin": 1,
+      "n_requested": 150,
+      "n_no_epoch_rows": 1,
+      "frac_no_epoch_rows": 0.006666666666666667
+    },
+    {
+      "beta_band": 1,
+      "mag_bin": 2,
+      "n_requested": 150,
+      "n_no_epoch_rows": 1,
+      "frac_no_epoch_rows": 0.006666666666666667
+    },
+    {
+      "beta_band": 1,
+      "mag_bin": 3,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 2,
+      "mag_bin": 0,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 2,
+      "mag_bin": 1,
+      "n_requested": 150,
+      "n_no_epoch_rows": 2,
+      "frac_no_epoch_rows": 0.013333333333333334
+    },
+    {
+      "beta_band": 2,
+      "mag_bin": 2,
+      "n_requested": 150,
+      "n_no_epoch_rows": 1,
+      "frac_no_epoch_rows": 0.006666666666666667
+    },
+    {
+      "beta_band": 2,
+      "mag_bin": 3,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 3,
+      "mag_bin": 0,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 3,
+      "mag_bin": 1,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 3,
+      "mag_bin": 2,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 3,
+      "mag_bin": 3,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 4,
+      "mag_bin": 0,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 4,
+      "mag_bin": 1,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 4,
+      "mag_bin": 2,
+      "n_requested": 150,
+      "n_no_epoch_rows": 0,
+      "frac_no_epoch_rows": 0.0
+    },
+    {
+      "beta_band": 4,
+      "mag_bin": 3,
+      "n_requested": 150,
+      "n_no_epoch_rows": 1,
+      "frac_no_epoch_rows": 0.006666666666666667
+    }
+  ],
+  "verdict": "pass",
+  "verdict_value": 0.9116888484333334,
+  "verdict_value_basis": "population: ids without epoch rows count as not recoverable",
+  "conditional_value": 0.9139104565418044,
+  "conditional_weight_coverage": 1.0,
+  "bootstrap_90": [
+    0.9073724698500001,
+    0.9156780012850001
+  ],
+  "bootstrap_n": 1000,
+  "bootstrap_invalid_fraction": 0.0,
+  "provisional": false,
+  "labels": [],
+  "weighted_strata_without_data": [],
+  "sampled_strata_without_weight": [],
+  "weights_label": "target population G<=19, gaia_source 1% random_index sample (random_index < 18,000,000), counts per |ecliptic latitude| band (equal-area, floor(5 sin|beta|)) x magnitude bin (G<15, 15-17, 17-19, from floor(2G)); query 2026-12-20",
+  "config": {
+    "experiment": "T001",
+    "description": "F1: recoverability of long dips from the Gaia DR4 sampling alone (PLAN.md v0.2)",
+    "_notes": [
+      "beta bands: equal-area (edges asin(k/5): 0, 11.5, 23.6, 36.9, 53.1, 90 deg); longitude bins of 60 deg in barycentric mean ecliptic J2000; hemispheres balanced 75/75.",
+      "each position is the HEALPix level-8 nested cell (nside 256, 0.05246 deg2) containing a random centre; a centre whose cell is held out or already used is drawn again from the same generator (deterministic). Held-out cells are never queried.",
+      "one TAP query per cell: source_id BETWEEN cell*2**43 AND (cell+1)*2**43-1 AND G<=g_max, sorted by random_index; if the 50,000-row cap is hit, the sample is the first 50,000 by random_index and the count comes from an extra COUNT query. Responses are cached under a hash of (cell, query text).",
+      "density = gaia_source sources with G<=20.5 in the cell per deg2 (cell area); density classes split at 5,000 and 30,000 per deg2 (provisional).",
+      "magnitude bins right-closed: G<=15, 15<G<=17, 17<G<=19, 19<G<=20.5; target G<=19 = bins 0-2. Per position 5 per bin, shortfall redistributed round-robin.",
+      "usable transit: finite g_obs_time inside the mission window (rows outside are dropped before visit grouping and counted) and g_valid (g_flux present); require_g_valid with no g_valid column is an error. No per-transit flag filtering (flag semantics not yet documented).",
+      "visit gap: same visit if gap < 2 d. Triangular in-dip = central half (depth > peak/2). Outside visit = a visit all of whose transits are before s or at/after s + D (full event extent); a visit straddling an edge is not outside. Faint loss uses each source's own G and the depth at the transit.",
+      "per-id completeness: ids of a DataLink batch without rows are requested once more (retry_batch_size ids per call, 1 = singly); ids still without rows are recorded per batch as no_epoch_rows.",
+      "ids without epoch rows (no_epoch_rows) cannot be searched by Gaia: they count as NOT recoverable (all fractions zero) in the population value on which the verdict is computed; the value over ids with epoch rows only is reported next to it as the conditional value (weighted_target_conditional.csv). They are also reported per stratum (count and fraction of requested ids). More than no_epoch_rows_max_fraction of requested ids without rows is a data-quality refusal: no verdict (abort, or INCOMPLETE with --allow-partial). Sources with epoch rows but no usable transit count as zero (sources_without_usable_transits_count_as_zero).",
+      "input validation (errors, also with --allow-partial): duplicate source ids in the source list, the plan's batches or the batch records, and duplicate (source_id, transit_id) rows; a batch record whose n_ids, rows, sources_with_rows, g_valid_present, no_epoch_rows, retried, recovered_on_retry or retry_calls disagrees with its Parquet or the plan; g_valid with missing values (g_valid is derived per DataLink response before concatenation, and the fetch refuses a response with rows but without g_flux when require_g_valid); stored magnitude bins that differ from the bins recomputed from G with select.mag_bin_edges. No missing value reaches the scoring.",
+      "weighting strata = |beta| band x magnitude bin (D004); density classes are reported only. Weights file: {\"weights\": {\"b<band>|m<mag>\": w}, \"label\": ...}. Verdict only if every planned fetch batch is complete (plan.json), the no_epoch_rows fraction is within the limit and, with a weights file, every weighted stratum has data and every sampled stratum has a positive weight; otherwise abort, or with --allow-partial a PARTIAL / INCOMPLETE result without verdict. Nothing is imputed.",
+      "bootstrap: positions resampled with replacement within each |beta| band (n_b draws in band b); a replicate in which a weighted stratum has no source is invalid; the interval uses the valid replicates and the invalid share is reported.",
+      "time_system auto: g_obs_time is converted to JD with the one convention (Gaia JD-2455197.5, MJD, JD) under which >=99% of times fall within the mission window +-30 d; the FIELD unit/description is recorded by f1_fetch in votable_meta.json.",
+      "weights_file null = EQUAL weights over the sampled (beta band, magnitude bin) strata: verdict is PROVISIONAL until population weights from TAP counts are supplied."
+    ],
+    "select": {
+      "n_beta_bands": 5,
+      "beta_band_scheme": "equal_area",
+      "n_lon_bins": 6,
+      "n_per_cell": 5,
+      "seed": 20261220,
+      "healpix_level": 8,
+      "g_max": 20.5,
+      "mag_bin_edges": [
+        15.0,
+        17.0,
+        19.0,
+        20.5
+      ],
+      "n_per_position": 20
+    },
+    "fetch": {
+      "batch_size": 50,
+      "timeout_s": 900,
+      "retries": 5,
+      "backoff_s": 30,
+      "min_interval_s": 5,
+      "retry_batch_size": 1
+    },
+    "recover": {
+      "mission_start": "2014-07-25",
+      "mission_end": "2020-01-20",
+      "time_system": "auto",
+      "time_detect_margin_days": 30,
+      "require_g_valid": true,
+      "visit_gap_days": 2.0,
+      "durations_days": [
+        30,
+        100,
+        300,
+        600
+      ],
+      "shapes": [
+        "box",
+        "triangular"
+      ],
+      "k_visits": [
+        1,
+        2,
+        3
+      ],
+      "n_starts": 200,
+      "seed": 20261221,
+      "depth_mag": 0.5,
+      "faint_limit_g": 20.7,
+      "sources_without_usable_transits_count_as_zero": true,
+      "no_epoch_rows_max_fraction": 0.05,
+      "density_class_edges_deg2": [
+        5000,
+        30000
+      ],
+      "target_mag_bins": [
+        0,
+        1,
+        2
+      ],
+      "weights_file": "weights.json",
+      "n_boot": 1000,
+      "verdict": {
+        "duration_days": 300,
+        "shape": "box",
+        "k": 2,
+        "stat": "frac_out",
+        "depth_mag": 0.5,
+        "pass_at": 0.3,
+        "stop_below": 0.1
+      }
+    }
+  }
+}
