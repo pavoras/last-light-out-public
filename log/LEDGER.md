@@ -16,5 +16,6 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Data: transit times and flags of about 3,000 sources at about 150 positions outside held-out cells, via DataLink; fluxes dropped on receipt. Source list recorded by hash before download.
 - Weights (2026-12-20): one aggregate TAP query over a 1 % random sample of `gaia_source` (`random_index < 18000000`, G <= 20.5), counts per |ecliptic latitude| band (floor(5 sin|beta|)) and half-magnitude bin; all sky, held-out cells included, counts only; stored as `experiments/T001/weights.json` (5,160,524 sample sources with G < 19).
 - Sources without any epoch rows count as not recoverable in the value the verdict uses; the value excluding them is reported beside it.
+- Selection (2026-12-20, commit 9bdc1be): 150 level-8 cells outside the hold-out (38 centre redraws), 3,000 sources, 150 per |beta| band x magnitude bin, 500 per longitude bin, 1,500 per hemisphere; density classes 1,180 / 1,220 / 600. sha256 of the sorted source_id list `3c7e178dd8afa6e38b80f68edd798203d26928457facfea5195e4b15cb511e09`, recorded before any epoch data were fetched.
 - Settings: commit of the script and its config, recorded when it runs.
 - Outcome: (pending)
