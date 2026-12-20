@@ -1,6 +1,6 @@
 # Last Light Out: research plan
 
-Version 0.2, 2026-12-20. Phase F (feasibility). The full search plan is deferred until phase F has decided whether, and at what scope, the search goes ahead (D002, D003).
+Version 0.2.1, 2026-12-20. Phase F (feasibility). The full search plan is deferred until phase F has decided whether, and at what scope, the search goes ahead (D002, D003).
 
 ## Aim
 
@@ -16,7 +16,7 @@ An evaluation of the access facts (`docs/DATA.md`), the published DR4 work of th
 
 ## Target population
 
-Sources in `gaia_source` with G ≤ 19 (provisional; F1 also reports G 19–20.5). Results of phase F are weighted to this population by magnitude, ecliptic latitude and source density.
+Sources in `gaia_source` with G ≤ 19 (provisional; F1 also reports G 19–20.5). Results of phase F are weighted to this population by magnitude and ecliptic latitude; source density is reported per stratum but not used as a weight, because one cell per position leaves rare density classes unsampled in some latitude bands.
 
 ## Hold-out, fixed now (content-blind)
 
