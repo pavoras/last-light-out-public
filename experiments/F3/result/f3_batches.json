@@ -1,0 +1,2548 @@
+{
+ "stratum_edges_bytes": [
+  [
+   95048,
+   192542872
+  ],
+  [
+   192544941,
+   209343607
+  ],
+  [
+   209353116,
+   215834070
+  ],
+  [
+   215834462,
+   221097630
+  ],
+  [
+   221098006,
+   224872944
+  ],
+  [
+   224873329,
+   227629931
+  ],
+  [
+   227629954,
+   230247770
+  ],
+  [
+   230247831,
+   244692152
+  ]
+ ],
+ "batches": [
+  {
+   "batch": 0,
+   "seed": [
+    20261223,
+    0
+   ],
+   "n": 40,
+   "list_sha256": "bfbb4e60e6f58a83d965726aea29794f0af4a15cf770b51d925809b99c96bab9",
+   "files": [
+    {
+     "relpath": "data/region=92132/sector_001/EpochPhotometry_92132_001_015.parquet",
+     "listed_bytes": 226996418,
+     "stratum": 5,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=90312/sector_001/EpochPhotometry_90312_001_031.parquet",
+     "listed_bytes": 220508408,
+     "stratum": 3,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=320012/sector_001/EpochPhotometry_320012_001_016.parquet",
+     "listed_bytes": 213593353,
+     "stratum": 2,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=50132/sector_001/EpochPhotometry_50132_001_009.parquet",
+     "listed_bytes": 229646904,
+     "stratum": 6,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=71033/sector_001/EpochPhotometry_71033_001_014.parquet",
+     "listed_bytes": 220259715,
+     "stratum": 3,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=9003/sector_001/EpochPhotometry_9003_001_014.parquet",
+     "listed_bytes": 229441598,
+     "stratum": 6,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=B300/sector_001/EpochPhotometry_B300_001_005.parquet",
+     "listed_bytes": 232257203,
+     "stratum": 7,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=9001/sector_001/EpochPhotometry_9001_001_016.parquet",
+     "listed_bytes": 231193948,
+     "stratum": 7,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=A13102/sector_001/EpochPhotometry_A13102_001_015.parquet",
+     "listed_bytes": 133759850,
+     "stratum": 0,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=3012/sector_001/EpochPhotometry_3012_001_009.parquet",
+     "listed_bytes": 231172511,
+     "stratum": 7,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=32100/sector_001/EpochPhotometry_32100_001_032.parquet",
+     "listed_bytes": 220215040,
+     "stratum": 3,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=7012100/sector_001/EpochPhotometry_7012100_001_003.parquet",
+     "listed_bytes": 191643590,
+     "stratum": 0,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=A02113/sector_001/EpochPhotometry_A02113_001_027.parquet",
+     "listed_bytes": 205143669,
+     "stratum": 1,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=A03302/sector_001/EpochPhotometry_A03302_001_014.parquet",
+     "listed_bytes": 220276789,
+     "stratum": 3,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=A0200/sector_001/EpochPhotometry_A0200_001_018.parquet",
+     "listed_bytes": 43003220,
+     "stratum": 0,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=A03131/sector_001/EpochPhotometry_A03131_001_001.parquet",
+     "listed_bytes": 208696887,
+     "stratum": 1,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=91030/sector_001/EpochPhotometry_91030_001_015.parquet",
+     "listed_bytes": 226999690,
+     "stratum": 5,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=A03202/sector_001/EpochPhotometry_A03202_001_021.parquet",
+     "listed_bytes": 214316088,
+     "stratum": 2,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=B002/sector_001/EpochPhotometry_B002_001_019.parquet",
+     "listed_bytes": 232479562,
+     "stratum": 7,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=0310/sector_002/EpochPhotometry_0310_002_001.parquet",
+     "listed_bytes": 229353006,
+     "stratum": 6,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=91023/sector_001/EpochPhotometry_91023_001_012.parquet",
+     "listed_bytes": 222495463,
+     "stratum": 4,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=30232/sector_001/EpochPhotometry_30232_001_025.parquet",
+     "listed_bytes": 222699230,
+     "stratum": 4,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=A13121/sector_001/EpochPhotometry_A13121_001_009.parquet",
+     "listed_bytes": 211401727,
+     "stratum": 2,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=700313/sector_001/EpochPhotometry_700313_001_001.parquet",
+     "listed_bytes": 205865703,
+     "stratum": 1,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=7001021/sector_001/EpochPhotometry_7001021_001_001.parquet",
+     "listed_bytes": 193024816,
+     "stratum": 1,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=90102/sector_001/EpochPhotometry_90102_001_001.parquet",
+     "listed_bytes": 228793291,
+     "stratum": 6,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=A213/sector_001/EpochPhotometry_A213_001_003.parquet",
+     "listed_bytes": 229282798,
+     "stratum": 6,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=901323/sector_001/EpochPhotometry_901323_001_013.parquet",
+     "listed_bytes": 142651702,
+     "stratum": 0,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=A113232/sector_001/EpochPhotometry_A113232_001_004.parquet",
+     "listed_bytes": 190502907,
+     "stratum": 0,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=90312/sector_002/EpochPhotometry_90312_002_020.parquet",
+     "listed_bytes": 222674585,
+     "stratum": 4,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=320010/sector_001/EpochPhotometry_320010_001_006.parquet",
+     "listed_bytes": 225500155,
+     "stratum": 5,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=A11101/sector_001/EpochPhotometry_A11101_001_011.parquet",
+     "listed_bytes": 215413855,
+     "stratum": 2,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=A10230/sector_001/EpochPhotometry_A10230_001_018.parquet",
+     "listed_bytes": 200186246,
+     "stratum": 1,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=A03030/sector_001/EpochPhotometry_A03030_001_009.parquet",
+     "listed_bytes": 223302432,
+     "stratum": 4,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=90310/sector_002/EpochPhotometry_90310_002_006.parquet",
+     "listed_bytes": 222036324,
+     "stratum": 4,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=7330/sector_001/EpochPhotometry_7330_001_021.parquet",
+     "listed_bytes": 231323540,
+     "stratum": 7,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=320121/sector_001/EpochPhotometry_320121_001_012.parquet",
+     "listed_bytes": 211532981,
+     "stratum": 2,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=A03102/sector_001/EpochPhotometry_A03102_001_013.parquet",
+     "listed_bytes": 217137879,
+     "stratum": 3,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=70323/sector_001/EpochPhotometry_70323_001_007.parquet",
+     "listed_bytes": 226559629,
+     "stratum": 5,
+     "batch": 0
+    },
+    {
+     "relpath": "data/region=93200/sector_001/EpochPhotometry_93200_001_011.parquet",
+     "listed_bytes": 227385286,
+     "stratum": 5,
+     "batch": 0
+    }
+   ]
+  },
+  {
+   "batch": 1,
+   "seed": [
+    20261223,
+    1
+   ],
+   "n": 40,
+   "list_sha256": "d225bbd82775884b06900130b5062cc359ed01004358ef313849771673f8a80e",
+   "files": [
+    {
+     "relpath": "data/region=03221/sector_001/EpochPhotometry_03221_001_005.parquet",
+     "listed_bytes": 227281501,
+     "stratum": 5,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=A10220/sector_001/EpochPhotometry_A10220_001_016.parquet",
+     "listed_bytes": 200371217,
+     "stratum": 1,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=9132/sector_001/EpochPhotometry_9132_001_017.parquet",
+     "listed_bytes": 231496497,
+     "stratum": 7,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=A03020/sector_001/EpochPhotometry_A03020_001_016.parquet",
+     "listed_bytes": 201233855,
+     "stratum": 1,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=320003/sector_001/EpochPhotometry_320003_001_003.parquet",
+     "listed_bytes": 213332172,
+     "stratum": 2,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=51203/sector_001/EpochPhotometry_51203_001_009.parquet",
+     "listed_bytes": 228145969,
+     "stratum": 6,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=7003101/sector_001/EpochPhotometry_7003101_001_011.parquet",
+     "listed_bytes": 178276546,
+     "stratum": 0,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=A03122/sector_001/EpochPhotometry_A03122_001_020.parquet",
+     "listed_bytes": 212193838,
+     "stratum": 2,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=700112/sector_001/EpochPhotometry_700112_001_006.parquet",
+     "listed_bytes": 192457338,
+     "stratum": 0,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=72111/sector_001/EpochPhotometry_72111_001_017.parquet",
+     "listed_bytes": 226268389,
+     "stratum": 5,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=73102/sector_001/EpochPhotometry_73102_001_006.parquet",
+     "listed_bytes": 224511718,
+     "stratum": 4,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=32120/sector_001/EpochPhotometry_32120_001_032.parquet",
+     "listed_bytes": 218104276,
+     "stratum": 3,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=B23221/sector_001/EpochPhotometry_B23221_001_004.parquet",
+     "listed_bytes": 222046298,
+     "stratum": 4,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=7321/sector_002/EpochPhotometry_7321_002_007.parquet",
+     "listed_bytes": 233822359,
+     "stratum": 7,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=92112/sector_001/EpochPhotometry_92112_001_004.parquet",
+     "listed_bytes": 228352404,
+     "stratum": 6,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=73033/sector_001/EpochPhotometry_73033_001_006.parquet",
+     "listed_bytes": 229848595,
+     "stratum": 6,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=700233/sector_001/EpochPhotometry_700233_001_009.parquet",
+     "listed_bytes": 189847266,
+     "stratum": 0,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=A113322/sector_001/EpochPhotometry_A113322_001_003.parquet",
+     "listed_bytes": 180412746,
+     "stratum": 0,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=603/sector_001/EpochPhotometry_603_001_012.parquet",
+     "listed_bytes": 226382536,
+     "stratum": 5,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=33001/sector_001/EpochPhotometry_33001_001_017.parquet",
+     "listed_bytes": 224849803,
+     "stratum": 4,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=A03123/sector_001/EpochPhotometry_A03123_001_004.parquet",
+     "listed_bytes": 206235597,
+     "stratum": 1,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=320013/sector_001/EpochPhotometry_320013_001_027.parquet",
+     "listed_bytes": 216620995,
+     "stratum": 3,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=701013/sector_001/EpochPhotometry_701013_001_007.parquet",
+     "listed_bytes": 216387292,
+     "stratum": 3,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=73112/sector_001/EpochPhotometry_73112_001_015.parquet",
+     "listed_bytes": 219148912,
+     "stratum": 3,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=302200/sector_001/EpochPhotometry_302200_001_001.parquet",
+     "listed_bytes": 217107102,
+     "stratum": 3,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=9221/sector_001/EpochPhotometry_9221_001_006.parquet",
+     "listed_bytes": 231231253,
+     "stratum": 7,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=820/sector_001/EpochPhotometry_820_001_016.parquet",
+     "listed_bytes": 239305300,
+     "stratum": 7,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=32113/sector_001/EpochPhotometry_32113_001_015.parquet",
+     "listed_bytes": 227218640,
+     "stratum": 5,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=A02210/sector_001/EpochPhotometry_A02210_001_017.parquet",
+     "listed_bytes": 210932808,
+     "stratum": 2,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=713300/sector_001/EpochPhotometry_713300_001_010.parquet",
+     "listed_bytes": 209291492,
+     "stratum": 1,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=320121/sector_001/EpochPhotometry_320121_001_029.parquet",
+     "listed_bytes": 211155272,
+     "stratum": 2,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=90133/sector_001/EpochPhotometry_90133_001_029.parquet",
+     "listed_bytes": 222936200,
+     "stratum": 4,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=73002/sector_001/EpochPhotometry_73002_001_003.parquet",
+     "listed_bytes": 227081010,
+     "stratum": 5,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=B021/sector_001/EpochPhotometry_B021_001_004.parquet",
+     "listed_bytes": 232118418,
+     "stratum": 7,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=91201/sector_001/EpochPhotometry_91201_001_019.parquet",
+     "listed_bytes": 223461962,
+     "stratum": 4,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=302220/sector_002/EpochPhotometry_302220_002_002.parquet",
+     "listed_bytes": 212921613,
+     "stratum": 2,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=7201/sector_001/EpochPhotometry_7201_001_013.parquet",
+     "listed_bytes": 229566389,
+     "stratum": 6,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=90100/sector_001/EpochPhotometry_90100_001_001.parquet",
+     "listed_bytes": 228859713,
+     "stratum": 6,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=A131110/sector_001/EpochPhotometry_A131110_001_005.parquet",
+     "listed_bytes": 194654519,
+     "stratum": 1,
+     "batch": 1
+    },
+    {
+     "relpath": "data/region=7000333/sector_001/EpochPhotometry_7000333_001_006.parquet",
+     "listed_bytes": 177045922,
+     "stratum": 0,
+     "batch": 1
+    }
+   ]
+  },
+  {
+   "batch": 2,
+   "seed": [
+    20261223,
+    2
+   ],
+   "n": 40,
+   "list_sha256": "76b74c3620130cec4731bef1bc104844f687f1d2e564f7a7cfbe618e4f43181f",
+   "files": [
+    {
+     "relpath": "data/region=A03131/sector_001/EpochPhotometry_A03131_001_018.parquet",
+     "listed_bytes": 207853198,
+     "stratum": 1,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=91011/sector_001/EpochPhotometry_91011_001_010.parquet",
+     "listed_bytes": 222331689,
+     "stratum": 4,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=700110/sector_001/EpochPhotometry_700110_001_007.parquet",
+     "listed_bytes": 206737543,
+     "stratum": 1,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=712030/sector_001/EpochPhotometry_712030_001_006.parquet",
+     "listed_bytes": 221697348,
+     "stratum": 4,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A01302/sector_001/EpochPhotometry_A01302_001_005.parquet",
+     "listed_bytes": 220253802,
+     "stratum": 3,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A11202/sector_001/EpochPhotometry_A11202_001_003.parquet",
+     "listed_bytes": 211921630,
+     "stratum": 2,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A02123/sector_001/EpochPhotometry_A02123_001_016.parquet",
+     "listed_bytes": 202974250,
+     "stratum": 1,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=0213/sector_001/EpochPhotometry_0213_001_018.parquet",
+     "listed_bytes": 231362464,
+     "stratum": 7,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=30302/sector_001/EpochPhotometry_30302_001_010.parquet",
+     "listed_bytes": 227429122,
+     "stratum": 5,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A02201/sector_001/EpochPhotometry_A02201_001_001.parquet",
+     "listed_bytes": 221410826,
+     "stratum": 4,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A1330/sector_001/EpochPhotometry_A1330_001_003.parquet",
+     "listed_bytes": 224983295,
+     "stratum": 5,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=8100/sector_001/EpochPhotometry_8100_001_013.parquet",
+     "listed_bytes": 227100349,
+     "stratum": 5,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=71032/sector_001/EpochPhotometry_71032_001_023.parquet",
+     "listed_bytes": 219883959,
+     "stratum": 3,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=32021/sector_001/EpochPhotometry_32021_001_033.parquet",
+     "listed_bytes": 218006228,
+     "stratum": 3,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A10230/sector_001/EpochPhotometry_A10230_001_022.parquet",
+     "listed_bytes": 201954314,
+     "stratum": 1,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=92332/sector_001/EpochPhotometry_92332_001_003.parquet",
+     "listed_bytes": 225889163,
+     "stratum": 5,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=431/sector_001/EpochPhotometry_431_001_015.parquet",
+     "listed_bytes": 52241221,
+     "stratum": 0,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A20100/sector_001/EpochPhotometry_A20100_001_031.parquet",
+     "listed_bytes": 216391426,
+     "stratum": 3,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=0123/sector_001/EpochPhotometry_0123_001_018.parquet",
+     "listed_bytes": 230078567,
+     "stratum": 6,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=70322/sector_001/EpochPhotometry_70322_001_001.parquet",
+     "listed_bytes": 223235102,
+     "stratum": 4,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=0331/sector_001/EpochPhotometry_0331_001_012.parquet",
+     "listed_bytes": 231117944,
+     "stratum": 7,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=33110/sector_001/EpochPhotometry_33110_001_014.parquet",
+     "listed_bytes": 228094788,
+     "stratum": 6,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A311/sector_001/EpochPhotometry_A311_001_018.parquet",
+     "listed_bytes": 231376486,
+     "stratum": 7,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=731112/sector_001/EpochPhotometry_731112_001_017.parquet",
+     "listed_bytes": 222398296,
+     "stratum": 4,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=703001/sector_001/EpochPhotometry_703001_001_005.parquet",
+     "listed_bytes": 213924858,
+     "stratum": 2,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A01313/sector_001/EpochPhotometry_A01313_001_012.parquet",
+     "listed_bytes": 212059457,
+     "stratum": 2,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A13121/sector_001/EpochPhotometry_A13121_001_013.parquet",
+     "listed_bytes": 211872669,
+     "stratum": 2,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=713303/sector_001/EpochPhotometry_713303_001_009.parquet",
+     "listed_bytes": 210179788,
+     "stratum": 2,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=3331/sector_001/EpochPhotometry_3331_001_014.parquet",
+     "listed_bytes": 231090066,
+     "stratum": 7,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=51000/sector_001/EpochPhotometry_51000_001_017.parquet",
+     "listed_bytes": 227769379,
+     "stratum": 6,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=7120003/sector_001/EpochPhotometry_7120003_001_005.parquet",
+     "listed_bytes": 187467131,
+     "stratum": 0,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A113320/sector_001/EpochPhotometry_A113320_001_003.parquet",
+     "listed_bytes": 180027501,
+     "stratum": 0,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=9203/sector_001/EpochPhotometry_9203_001_021.parquet",
+     "listed_bytes": 229551165,
+     "stratum": 6,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A03033/sector_001/EpochPhotometry_A03033_001_023.parquet",
+     "listed_bytes": 10611695,
+     "stratum": 0,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=0310/sector_001/EpochPhotometry_0310_001_031.parquet",
+     "listed_bytes": 229248286,
+     "stratum": 6,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=5313/sector_001/EpochPhotometry_5313_001_006.parquet",
+     "listed_bytes": 230526783,
+     "stratum": 7,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=302222/sector_001/EpochPhotometry_302222_001_004.parquet",
+     "listed_bytes": 218551124,
+     "stratum": 3,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A111310/sector_001/EpochPhotometry_A111310_001_006.parquet",
+     "listed_bytes": 190587251,
+     "stratum": 0,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=A11103/sector_001/EpochPhotometry_A11103_001_016.parquet",
+     "listed_bytes": 208018529,
+     "stratum": 1,
+     "batch": 2
+    },
+    {
+     "relpath": "data/region=30333/sector_001/EpochPhotometry_30333_001_032.parquet",
+     "listed_bytes": 225291745,
+     "stratum": 5,
+     "batch": 2
+    }
+   ]
+  },
+  {
+   "batch": 3,
+   "seed": [
+    20261223,
+    3
+   ],
+   "n": 40,
+   "list_sha256": "1d48a8676c32ebb513a65143e8be2a00d868b9114b2c49ef60e1375976923842",
+   "files": [
+    {
+     "relpath": "data/region=B303/sector_001/EpochPhotometry_B303_001_008.parquet",
+     "listed_bytes": 231983960,
+     "stratum": 7,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=02313/sector_001/EpochPhotometry_02313_001_008.parquet",
+     "listed_bytes": 228511039,
+     "stratum": 6,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=703110/sector_001/EpochPhotometry_703110_001_002.parquet",
+     "listed_bytes": 205694263,
+     "stratum": 1,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=A2031/sector_001/EpochPhotometry_A2031_001_015.parquet",
+     "listed_bytes": 185905213,
+     "stratum": 0,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=A113330/sector_001/EpochPhotometry_A113330_001_005.parquet",
+     "listed_bytes": 185935394,
+     "stratum": 0,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=703133/sector_001/EpochPhotometry_703133_001_007.parquet",
+     "listed_bytes": 210727774,
+     "stratum": 2,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=A11022/sector_001/EpochPhotometry_A11022_001_020.parquet",
+     "listed_bytes": 213063441,
+     "stratum": 2,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=712002/sector_001/EpochPhotometry_712002_001_005.parquet",
+     "listed_bytes": 182916424,
+     "stratum": 0,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=A2021/sector_001/EpochPhotometry_A2021_001_031.parquet",
+     "listed_bytes": 224371593,
+     "stratum": 4,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=71012/sector_001/EpochPhotometry_71012_001_007.parquet",
+     "listed_bytes": 225906729,
+     "stratum": 5,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=7001021/sector_001/EpochPhotometry_7001021_001_003.parquet",
+     "listed_bytes": 191259694,
+     "stratum": 0,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=A03301/sector_001/EpochPhotometry_A03301_001_011.parquet",
+     "listed_bytes": 218882526,
+     "stratum": 3,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=30233/sector_002/EpochPhotometry_30233_002_030.parquet",
+     "listed_bytes": 224955328,
+     "stratum": 5,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=A03220/sector_001/EpochPhotometry_A03220_001_020.parquet",
+     "listed_bytes": 219130159,
+     "stratum": 3,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=7021102/sector_001/EpochPhotometry_7021102_001_003.parquet",
+     "listed_bytes": 179285727,
+     "stratum": 0,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=610/sector_001/EpochPhotometry_610_001_012.parquet",
+     "listed_bytes": 229192215,
+     "stratum": 6,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=A1231/sector_001/EpochPhotometry_A1231_001_017.parquet",
+     "listed_bytes": 225896965,
+     "stratum": 5,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=A20002/sector_001/EpochPhotometry_A20002_001_012.parquet",
+     "listed_bytes": 212394329,
+     "stratum": 2,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=302230/sector_001/EpochPhotometry_302230_001_020.parquet",
+     "listed_bytes": 210751337,
+     "stratum": 2,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=7212/sector_001/EpochPhotometry_7212_001_008.parquet",
+     "listed_bytes": 230598598,
+     "stratum": 7,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=73103/sector_001/EpochPhotometry_73103_001_026.parquet",
+     "listed_bytes": 225154360,
+     "stratum": 5,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=A02111/sector_001/EpochPhotometry_A02111_001_017.parquet",
+     "listed_bytes": 214680333,
+     "stratum": 2,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=901300/sector_001/EpochPhotometry_901300_001_005.parquet",
+     "listed_bytes": 221364712,
+     "stratum": 4,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=3103/sector_001/EpochPhotometry_3103_001_023.parquet",
+     "listed_bytes": 232873930,
+     "stratum": 7,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=712332/sector_001/EpochPhotometry_712332_001_010.parquet",
+     "listed_bytes": 217681920,
+     "stratum": 3,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=30322/sector_002/EpochPhotometry_30322_002_022.parquet",
+     "listed_bytes": 222255994,
+     "stratum": 4,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=5331/sector_001/EpochPhotometry_5331_001_008.parquet",
+     "listed_bytes": 230907325,
+     "stratum": 7,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=A2021/sector_001/EpochPhotometry_A2021_001_001.parquet",
+     "listed_bytes": 222065346,
+     "stratum": 4,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=91011/sector_001/EpochPhotometry_91011_001_012.parquet",
+     "listed_bytes": 222562648,
+     "stratum": 4,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=A11033/sector_001/EpochPhotometry_A11033_001_002.parquet",
+     "listed_bytes": 207002182,
+     "stratum": 1,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=73010/sector_001/EpochPhotometry_73010_001_002.parquet",
+     "listed_bytes": 220431402,
+     "stratum": 3,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=9023/sector_001/EpochPhotometry_9023_001_013.parquet",
+     "listed_bytes": 230990241,
+     "stratum": 7,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=51231/sector_001/EpochPhotometry_51231_001_002.parquet",
+     "listed_bytes": 228604813,
+     "stratum": 6,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=30330/sector_002/EpochPhotometry_30330_002_002.parquet",
+     "listed_bytes": 225399840,
+     "stratum": 5,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=701211/sector_001/EpochPhotometry_701211_001_006.parquet",
+     "listed_bytes": 199216484,
+     "stratum": 1,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=713220/sector_001/EpochPhotometry_713220_001_001.parquet",
+     "listed_bytes": 227636884,
+     "stratum": 6,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=710231/sector_001/EpochPhotometry_710231_001_005.parquet",
+     "listed_bytes": 219440482,
+     "stratum": 3,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=610/sector_001/EpochPhotometry_610_001_001.parquet",
+     "listed_bytes": 227920529,
+     "stratum": 6,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=701221/sector_001/EpochPhotometry_701221_001_005.parquet",
+     "listed_bytes": 208837285,
+     "stratum": 1,
+     "batch": 3
+    },
+    {
+     "relpath": "data/region=B22223/sector_001/EpochPhotometry_B22223_001_011.parquet",
+     "listed_bytes": 209189419,
+     "stratum": 1,
+     "batch": 3
+    }
+   ]
+  },
+  {
+   "batch": 4,
+   "seed": [
+    20261223,
+    4
+   ],
+   "n": 40,
+   "list_sha256": "656f71464b9bc4cba45ba101aec95df29b63825d2571be1cfda5e68d8cb811a3",
+   "files": [
+    {
+     "relpath": "data/region=700302/sector_001/EpochPhotometry_700302_001_013.parquet",
+     "listed_bytes": 184974411,
+     "stratum": 0,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=7012121/sector_001/EpochPhotometry_7012121_001_004.parquet",
+     "listed_bytes": 192664898,
+     "stratum": 1,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=90102/sector_001/EpochPhotometry_90102_001_008.parquet",
+     "listed_bytes": 227989331,
+     "stratum": 6,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=7000323/sector_001/EpochPhotometry_7000323_001_008.parquet",
+     "listed_bytes": 182839150,
+     "stratum": 0,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=30232/sector_002/EpochPhotometry_30232_002_006.parquet",
+     "listed_bytes": 222042706,
+     "stratum": 4,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=32020/sector_002/EpochPhotometry_32020_002_006.parquet",
+     "listed_bytes": 225876620,
+     "stratum": 5,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=73032/sector_001/EpochPhotometry_73032_001_007.parquet",
+     "listed_bytes": 230681017,
+     "stratum": 7,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=A1011/sector_001/EpochPhotometry_A1011_001_020.parquet",
+     "listed_bytes": 220231297,
+     "stratum": 3,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=A113231/sector_001/EpochPhotometry_A113231_001_010.parquet",
+     "listed_bytes": 190721141,
+     "stratum": 0,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=A1002/sector_001/EpochPhotometry_A1002_001_011.parquet",
+     "listed_bytes": 222871670,
+     "stratum": 4,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=700110/sector_001/EpochPhotometry_700110_001_010.parquet",
+     "listed_bytes": 202996016,
+     "stratum": 1,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=A223/sector_001/EpochPhotometry_A223_001_007.parquet",
+     "listed_bytes": 231914094,
+     "stratum": 7,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=901131/sector_001/EpochPhotometry_901131_001_010.parquet",
+     "listed_bytes": 215755746,
+     "stratum": 2,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=A02320/sector_001/EpochPhotometry_A02320_001_006.parquet",
+     "listed_bytes": 218056484,
+     "stratum": 3,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=703020/sector_001/EpochPhotometry_703020_001_008.parquet",
+     "listed_bytes": 190564697,
+     "stratum": 0,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=302230/sector_001/EpochPhotometry_302230_001_005.parquet",
+     "listed_bytes": 212657733,
+     "stratum": 2,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=A313/sector_001/EpochPhotometry_A313_001_004.parquet",
+     "listed_bytes": 232638194,
+     "stratum": 7,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=703030/sector_001/EpochPhotometry_703030_001_010.parquet",
+     "listed_bytes": 112091920,
+     "stratum": 0,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=A01311/sector_001/EpochPhotometry_A01311_001_004.parquet",
+     "listed_bytes": 220497423,
+     "stratum": 3,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=712333/sector_001/EpochPhotometry_712333_001_010.parquet",
+     "listed_bytes": 217141720,
+     "stratum": 3,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=70111/sector_001/EpochPhotometry_70111_001_001.parquet",
+     "listed_bytes": 223694419,
+     "stratum": 4,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=B2220/sector_002/EpochPhotometry_B2220_002_001.parquet",
+     "listed_bytes": 217931476,
+     "stratum": 3,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=702001/sector_001/EpochPhotometry_702001_001_006.parquet",
+     "listed_bytes": 198331477,
+     "stratum": 1,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=A01323/sector_001/EpochPhotometry_A01323_001_002.parquet",
+     "listed_bytes": 205407464,
+     "stratum": 1,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=A0200/sector_001/EpochPhotometry_A0200_001_007.parquet",
+     "listed_bytes": 226533995,
+     "stratum": 5,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=71032/sector_002/EpochPhotometry_71032_002_002.parquet",
+     "listed_bytes": 221694886,
+     "stratum": 4,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=A20020/sector_001/EpochPhotometry_A20020_001_006.parquet",
+     "listed_bytes": 211910295,
+     "stratum": 2,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=713032/sector_001/EpochPhotometry_713032_001_022.parquet",
+     "listed_bytes": 207264670,
+     "stratum": 1,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=5333/sector_001/EpochPhotometry_5333_001_025.parquet",
+     "listed_bytes": 229716629,
+     "stratum": 6,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=32131/sector_001/EpochPhotometry_32131_001_019.parquet",
+     "listed_bytes": 225223062,
+     "stratum": 5,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=A1321/sector_001/EpochPhotometry_A1321_001_008.parquet",
+     "listed_bytes": 223540103,
+     "stratum": 4,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=3221/sector_001/EpochPhotometry_3221_001_020.parquet",
+     "listed_bytes": 229434824,
+     "stratum": 6,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=51030/sector_001/EpochPhotometry_51030_001_004.parquet",
+     "listed_bytes": 228841109,
+     "stratum": 6,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=51201/sector_001/EpochPhotometry_51201_001_011.parquet",
+     "listed_bytes": 228764367,
+     "stratum": 6,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=A20002/sector_001/EpochPhotometry_A20002_001_001.parquet",
+     "listed_bytes": 215131487,
+     "stratum": 2,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=90330/sector_001/EpochPhotometry_90330_001_015.parquet",
+     "listed_bytes": 227418909,
+     "stratum": 5,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=A10311/sector_001/EpochPhotometry_A10311_001_008.parquet",
+     "listed_bytes": 212245674,
+     "stratum": 2,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=1232/sector_001/EpochPhotometry_1232_001_012.parquet",
+     "listed_bytes": 231382606,
+     "stratum": 7,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=51021/sector_001/EpochPhotometry_51021_001_002.parquet",
+     "listed_bytes": 227361216,
+     "stratum": 5,
+     "batch": 4
+    },
+    {
+     "relpath": "data/region=400/sector_001/EpochPhotometry_400_001_012.parquet",
+     "listed_bytes": 239532757,
+     "stratum": 7,
+     "batch": 4
+    }
+   ]
+  },
+  {
+   "batch": 5,
+   "seed": [
+    20261223,
+    5
+   ],
+   "n": 40,
+   "list_sha256": "3334b008859a7eae8af3bd359c2d6d1e0aa8bc05da925b7564a1f4109e5d34d5",
+   "files": [
+    {
+     "relpath": "data/region=90300/sector_001/EpochPhotometry_90300_001_002.parquet",
+     "listed_bytes": 228917021,
+     "stratum": 6,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=A11111/sector_001/EpochPhotometry_A11111_001_005.parquet",
+     "listed_bytes": 207925894,
+     "stratum": 1,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=A13123/sector_001/EpochPhotometry_A13123_001_008.parquet",
+     "listed_bytes": 12544994,
+     "stratum": 0,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=B22222/sector_001/EpochPhotometry_B22222_001_005.parquet",
+     "listed_bytes": 212556887,
+     "stratum": 2,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=A0323/sector_001/EpochPhotometry_A0323_001_020.parquet",
+     "listed_bytes": 220927737,
+     "stratum": 3,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=30320/sector_001/EpochPhotometry_30320_001_026.parquet",
+     "listed_bytes": 225916466,
+     "stratum": 5,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=702012/sector_001/EpochPhotometry_702012_001_011.parquet",
+     "listed_bytes": 192907009,
+     "stratum": 1,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=A03223/sector_001/EpochPhotometry_A03223_001_006.parquet",
+     "listed_bytes": 221922539,
+     "stratum": 4,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=A1010/sector_001/EpochPhotometry_A1010_001_016.parquet",
+     "listed_bytes": 222598919,
+     "stratum": 4,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=51202/sector_001/EpochPhotometry_51202_001_006.parquet",
+     "listed_bytes": 227796153,
+     "stratum": 6,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=91032/sector_001/EpochPhotometry_91032_001_005.parquet",
+     "listed_bytes": 225435797,
+     "stratum": 5,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=5332/sector_001/EpochPhotometry_5332_001_012.parquet",
+     "listed_bytes": 228684958,
+     "stratum": 6,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=33013/sector_001/EpochPhotometry_33013_001_013.parquet",
+     "listed_bytes": 225019002,
+     "stratum": 5,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=7003000/sector_001/EpochPhotometry_7003000_001_011.parquet",
+     "listed_bytes": 179659279,
+     "stratum": 0,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=702120/sector_001/EpochPhotometry_702120_001_007.parquet",
+     "listed_bytes": 209556927,
+     "stratum": 2,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=321022/sector_001/EpochPhotometry_321022_001_006.parquet",
+     "listed_bytes": 214284017,
+     "stratum": 2,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=713121/sector_001/EpochPhotometry_713121_001_007.parquet",
+     "listed_bytes": 218663795,
+     "stratum": 3,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=90100/sector_001/EpochPhotometry_90100_001_007.parquet",
+     "listed_bytes": 228683195,
+     "stratum": 6,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=70233/sector_001/EpochPhotometry_70233_001_005.parquet",
+     "listed_bytes": 223895264,
+     "stratum": 4,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=220/sector_001/EpochPhotometry_220_001_014.parquet",
+     "listed_bytes": 240072867,
+     "stratum": 7,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=B020/sector_001/EpochPhotometry_B020_001_027.parquet",
+     "listed_bytes": 233205516,
+     "stratum": 7,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=70111/sector_001/EpochPhotometry_70111_001_021.parquet",
+     "listed_bytes": 222670363,
+     "stratum": 4,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=701230/sector_001/EpochPhotometry_701230_001_032.parquet",
+     "listed_bytes": 147828473,
+     "stratum": 0,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=7201/sector_001/EpochPhotometry_7201_001_007.parquet",
+     "listed_bytes": 229787099,
+     "stratum": 6,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=70331/sector_001/EpochPhotometry_70331_001_015.parquet",
+     "listed_bytes": 217095890,
+     "stratum": 3,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=320023/sector_001/EpochPhotometry_320023_001_011.parquet",
+     "listed_bytes": 219864017,
+     "stratum": 3,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=112/sector_001/EpochPhotometry_112_001_012.parquet",
+     "listed_bytes": 225777231,
+     "stratum": 5,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=B333/sector_001/EpochPhotometry_B333_001_002.parquet",
+     "listed_bytes": 231359996,
+     "stratum": 7,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=731003/sector_001/EpochPhotometry_731003_001_013.parquet",
+     "listed_bytes": 154183616,
+     "stratum": 0,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=A02333/sector_001/EpochPhotometry_A02333_001_015.parquet",
+     "listed_bytes": 220190392,
+     "stratum": 3,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=90121/sector_001/EpochPhotometry_90121_001_018.parquet",
+     "listed_bytes": 224990004,
+     "stratum": 5,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=702132/sector_001/EpochPhotometry_702132_001_012.parquet",
+     "listed_bytes": 199800559,
+     "stratum": 1,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=320103/sector_001/EpochPhotometry_320103_001_020.parquet",
+     "listed_bytes": 211946592,
+     "stratum": 2,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=A20201/sector_001/EpochPhotometry_A20201_001_008.parquet",
+     "listed_bytes": 223059434,
+     "stratum": 4,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=A11233/sector_001/EpochPhotometry_A11233_001_014.parquet",
+     "listed_bytes": 207227102,
+     "stratum": 1,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=5302/sector_001/EpochPhotometry_5302_001_015.parquet",
+     "listed_bytes": 230629133,
+     "stratum": 7,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=A02213/sector_001/EpochPhotometry_A02213_001_004.parquet",
+     "listed_bytes": 198627870,
+     "stratum": 1,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=A311/sector_001/EpochPhotometry_A311_001_006.parquet",
+     "listed_bytes": 230331293,
+     "stratum": 7,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=7001310/sector_001/EpochPhotometry_7001310_001_005.parquet",
+     "listed_bytes": 181852746,
+     "stratum": 0,
+     "batch": 5
+    },
+    {
+     "relpath": "data/region=702301/sector_001/EpochPhotometry_702301_001_006.parquet",
+     "listed_bytes": 211409298,
+     "stratum": 2,
+     "batch": 5
+    }
+   ]
+  },
+  {
+   "batch": 6,
+   "seed": [
+    20261223,
+    6
+   ],
+   "n": 40,
+   "list_sha256": "e4329eca73248f1dcd81f423446ac917fc63ab9c8e28bc80c64c2a8430261d2a",
+   "files": [
+    {
+     "relpath": "data/region=A02322/sector_001/EpochPhotometry_A02322_001_014.parquet",
+     "listed_bytes": 206839801,
+     "stratum": 1,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=1021/sector_001/EpochPhotometry_1021_001_001.parquet",
+     "listed_bytes": 228136188,
+     "stratum": 6,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=A0103/sector_001/EpochPhotometry_A0103_001_002.parquet",
+     "listed_bytes": 227517598,
+     "stratum": 5,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=51210/sector_001/EpochPhotometry_51210_001_014.parquet",
+     "listed_bytes": 164495219,
+     "stratum": 0,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=70233/sector_001/EpochPhotometry_70233_001_001.parquet",
+     "listed_bytes": 224427416,
+     "stratum": 4,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=91032/sector_001/EpochPhotometry_91032_001_004.parquet",
+     "listed_bytes": 225309969,
+     "stratum": 5,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=8023/sector_001/EpochPhotometry_8023_001_003.parquet",
+     "listed_bytes": 231664026,
+     "stratum": 7,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=32100/sector_001/EpochPhotometry_32100_001_004.parquet",
+     "listed_bytes": 224671710,
+     "stratum": 4,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=A0023/sector_001/EpochPhotometry_A0023_001_015.parquet",
+     "listed_bytes": 225146079,
+     "stratum": 5,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=910000/sector_001/EpochPhotometry_910000_001_008.parquet",
+     "listed_bytes": 215410935,
+     "stratum": 2,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=701230/sector_001/EpochPhotometry_701230_001_022.parquet",
+     "listed_bytes": 196887167,
+     "stratum": 1,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=91012/sector_001/EpochPhotometry_91012_001_032.parquet",
+     "listed_bytes": 220477858,
+     "stratum": 3,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=A0331/sector_001/EpochPhotometry_A0331_001_026.parquet",
+     "listed_bytes": 218041333,
+     "stratum": 3,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=A02211/sector_001/EpochPhotometry_A02211_001_034.parquet",
+     "listed_bytes": 56000638,
+     "stratum": 0,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=712033/sector_001/EpochPhotometry_712033_001_005.parquet",
+     "listed_bytes": 220018526,
+     "stratum": 3,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=32032/sector_001/EpochPhotometry_32032_001_023.parquet",
+     "listed_bytes": 65485977,
+     "stratum": 0,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=03213/sector_001/EpochPhotometry_03213_001_005.parquet",
+     "listed_bytes": 230773512,
+     "stratum": 7,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=91101/sector_001/EpochPhotometry_91101_001_004.parquet",
+     "listed_bytes": 229515676,
+     "stratum": 6,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=121/sector_001/EpochPhotometry_121_001_007.parquet",
+     "listed_bytes": 225500034,
+     "stratum": 5,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=6003/sector_001/EpochPhotometry_6003_001_003.parquet",
+     "listed_bytes": 225508554,
+     "stratum": 5,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=700000/sector_001/EpochPhotometry_700000_001_001.parquet",
+     "listed_bytes": 208129466,
+     "stratum": 1,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=A11012/sector_001/EpochPhotometry_A11012_001_003.parquet",
+     "listed_bytes": 215502167,
+     "stratum": 2,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=320032/sector_001/EpochPhotometry_320032_001_016.parquet",
+     "listed_bytes": 220540607,
+     "stratum": 3,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=0323/sector_001/EpochPhotometry_0323_001_034.parquet",
+     "listed_bytes": 73630460,
+     "stratum": 0,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=B301/sector_001/EpochPhotometry_B301_001_005.parquet",
+     "listed_bytes": 231785325,
+     "stratum": 7,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=A03122/sector_001/EpochPhotometry_A03122_001_014.parquet",
+     "listed_bytes": 207581673,
+     "stratum": 1,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=A2101/sector_001/EpochPhotometry_A2101_001_018.parquet",
+     "listed_bytes": 224748390,
+     "stratum": 4,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=92133/sector_001/EpochPhotometry_92133_001_012.parquet",
+     "listed_bytes": 223521339,
+     "stratum": 4,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=703002/sector_001/EpochPhotometry_703002_001_015.parquet",
+     "listed_bytes": 196980761,
+     "stratum": 1,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=73001/sector_001/EpochPhotometry_73001_001_025.parquet",
+     "listed_bytes": 223339515,
+     "stratum": 4,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=713301/sector_001/EpochPhotometry_713301_001_001.parquet",
+     "listed_bytes": 212225907,
+     "stratum": 2,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=93023/sector_001/EpochPhotometry_93023_001_018.parquet",
+     "listed_bytes": 228903817,
+     "stratum": 6,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=A2200/sector_001/EpochPhotometry_A2200_001_024.parquet",
+     "listed_bytes": 228860885,
+     "stratum": 6,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=910013/sector_001/EpochPhotometry_910013_001_015.parquet",
+     "listed_bytes": 213106809,
+     "stratum": 2,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=3320/sector_001/EpochPhotometry_3320_001_010.parquet",
+     "listed_bytes": 231023025,
+     "stratum": 7,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=302202/sector_001/EpochPhotometry_302202_001_017.parquet",
+     "listed_bytes": 209901122,
+     "stratum": 2,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=A12022/sector_001/EpochPhotometry_A12022_001_009.parquet",
+     "listed_bytes": 216168842,
+     "stratum": 3,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=93000/sector_001/EpochPhotometry_93000_001_001.parquet",
+     "listed_bytes": 228052124,
+     "stratum": 6,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=713223/sector_001/EpochPhotometry_713223_001_020.parquet",
+     "listed_bytes": 92605645,
+     "stratum": 0,
+     "batch": 6
+    },
+    {
+     "relpath": "data/region=9111/sector_001/EpochPhotometry_9111_001_019.parquet",
+     "listed_bytes": 231276513,
+     "stratum": 7,
+     "batch": 6
+    }
+   ]
+  },
+  {
+   "batch": 7,
+   "seed": [
+    20261223,
+    7
+   ],
+   "n": 40,
+   "list_sha256": "6941bce20343d511797fd139fdc7d16bdc104f308fe89f4a9aed1365aaf73182",
+   "files": [
+    {
+     "relpath": "data/region=73102/sector_001/EpochPhotometry_73102_001_021.parquet",
+     "listed_bytes": 225866079,
+     "stratum": 5,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=A10230/sector_001/EpochPhotometry_A10230_001_024.parquet",
+     "listed_bytes": 195341127,
+     "stratum": 1,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=A02111/sector_001/EpochPhotometry_A02111_001_010.parquet",
+     "listed_bytes": 213131140,
+     "stratum": 2,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=90122/sector_001/EpochPhotometry_90122_001_015.parquet",
+     "listed_bytes": 145021298,
+     "stratum": 0,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=703032/sector_001/EpochPhotometry_703032_001_007.parquet",
+     "listed_bytes": 221025137,
+     "stratum": 3,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=A322/sector_001/EpochPhotometry_A322_001_002.parquet",
+     "listed_bytes": 229253039,
+     "stratum": 6,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=33021/sector_001/EpochPhotometry_33021_001_008.parquet",
+     "listed_bytes": 226634894,
+     "stratum": 5,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=7012021/sector_001/EpochPhotometry_7012021_001_010.parquet",
+     "listed_bytes": 186612916,
+     "stratum": 0,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=5132/sector_001/EpochPhotometry_5132_001_005.parquet",
+     "listed_bytes": 229859237,
+     "stratum": 6,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=A02331/sector_001/EpochPhotometry_A02331_001_025.parquet",
+     "listed_bytes": 212182296,
+     "stratum": 2,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=712020/sector_001/EpochPhotometry_712020_001_008.parquet",
+     "listed_bytes": 215639004,
+     "stratum": 2,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=73011/sector_002/EpochPhotometry_73011_002_006.parquet",
+     "listed_bytes": 221499082,
+     "stratum": 4,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=02330/sector_001/EpochPhotometry_02330_001_025.parquet",
+     "listed_bytes": 182204037,
+     "stratum": 0,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=A02130/sector_001/EpochPhotometry_A02130_001_034.parquet",
+     "listed_bytes": 70607757,
+     "stratum": 0,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=31323/sector_001/EpochPhotometry_31323_001_022.parquet",
+     "listed_bytes": 224848679,
+     "stratum": 4,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=A0331/sector_002/EpochPhotometry_A0331_002_015.parquet",
+     "listed_bytes": 220440549,
+     "stratum": 3,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=B330/sector_001/EpochPhotometry_B330_001_008.parquet",
+     "listed_bytes": 231268751,
+     "stratum": 7,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=71223/sector_001/EpochPhotometry_71223_001_012.parquet",
+     "listed_bytes": 221049041,
+     "stratum": 3,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=7003003/sector_001/EpochPhotometry_7003003_001_011.parquet",
+     "listed_bytes": 179863173,
+     "stratum": 0,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=B11/sector_001/EpochPhotometry_B11_001_013.parquet",
+     "listed_bytes": 237010362,
+     "stratum": 7,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=801100/sector_001/EpochPhotometry_801100_001_011.parquet",
+     "listed_bytes": 200689994,
+     "stratum": 1,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=7221/sector_001/EpochPhotometry_7221_001_003.parquet",
+     "listed_bytes": 231723118,
+     "stratum": 7,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=A2021/sector_002/EpochPhotometry_A2021_002_008.parquet",
+     "listed_bytes": 224396931,
+     "stratum": 4,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=71130/sector_001/EpochPhotometry_71130_001_006.parquet",
+     "listed_bytes": 227632500,
+     "stratum": 6,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=A02121/sector_001/EpochPhotometry_A02121_001_025.parquet",
+     "listed_bytes": 207370249,
+     "stratum": 1,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=5010/sector_001/EpochPhotometry_5010_001_030.parquet",
+     "listed_bytes": 228037404,
+     "stratum": 6,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=B2333/sector_001/EpochPhotometry_B2333_001_017.parquet",
+     "listed_bytes": 225244885,
+     "stratum": 5,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=A1230/sector_001/EpochPhotometry_A1230_001_011.parquet",
+     "listed_bytes": 223631693,
+     "stratum": 4,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=92103/sector_001/EpochPhotometry_92103_001_011.parquet",
+     "listed_bytes": 225166957,
+     "stratum": 5,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=703010/sector_001/EpochPhotometry_703010_001_014.parquet",
+     "listed_bytes": 199403934,
+     "stratum": 1,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=701221/sector_001/EpochPhotometry_701221_001_003.parquet",
+     "listed_bytes": 215542172,
+     "stratum": 2,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=A10301/sector_001/EpochPhotometry_A10301_001_011.parquet",
+     "listed_bytes": 205753317,
+     "stratum": 1,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=50131/sector_001/EpochPhotometry_50131_001_010.parquet",
+     "listed_bytes": 226909297,
+     "stratum": 5,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=901301/sector_001/EpochPhotometry_901301_001_006.parquet",
+     "listed_bytes": 216158277,
+     "stratum": 3,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=A000/sector_001/EpochPhotometry_A000_001_018.parquet",
+     "listed_bytes": 231357074,
+     "stratum": 7,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=A13133/sector_001/EpochPhotometry_A13133_001_002.parquet",
+     "listed_bytes": 212948591,
+     "stratum": 2,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=A1213/sector_001/EpochPhotometry_A1213_001_008.parquet",
+     "listed_bytes": 220569596,
+     "stratum": 3,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=9111/sector_001/EpochPhotometry_9111_001_009.parquet",
+     "listed_bytes": 229633183,
+     "stratum": 6,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=7222/sector_001/EpochPhotometry_7222_001_001.parquet",
+     "listed_bytes": 233487246,
+     "stratum": 7,
+     "batch": 7
+    },
+    {
+     "relpath": "data/region=B2020/sector_001/EpochPhotometry_B2020_001_011.parquet",
+     "listed_bytes": 224724135,
+     "stratum": 4,
+     "batch": 7
+    }
+   ]
+  },
+  {
+   "batch": 8,
+   "seed": [
+    20261223,
+    8
+   ],
+   "n": 40,
+   "list_sha256": "33907ae138be85e9d17a4fdf3c1db21fecca6f532c66a81184c6414790c17325",
+   "files": [
+    {
+     "relpath": "data/region=801010/sector_001/EpochPhotometry_801010_001_003.parquet",
+     "listed_bytes": 226717900,
+     "stratum": 5,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=710232/sector_001/EpochPhotometry_710232_001_022.parquet",
+     "listed_bytes": 200641170,
+     "stratum": 1,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=B210/sector_001/EpochPhotometry_B210_001_012.parquet",
+     "listed_bytes": 231911034,
+     "stratum": 7,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=7012021/sector_001/EpochPhotometry_7012021_001_007.parquet",
+     "listed_bytes": 182851429,
+     "stratum": 0,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=B2221/sector_001/EpochPhotometry_B2221_001_012.parquet",
+     "listed_bytes": 222106899,
+     "stratum": 4,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=91212/sector_001/EpochPhotometry_91212_001_005.parquet",
+     "listed_bytes": 229274385,
+     "stratum": 6,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=7021012/sector_001/EpochPhotometry_7021012_001_001.parquet",
+     "listed_bytes": 182244260,
+     "stratum": 0,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=302230/sector_001/EpochPhotometry_302230_001_026.parquet",
+     "listed_bytes": 212305247,
+     "stratum": 2,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=701220/sector_001/EpochPhotometry_701220_001_008.parquet",
+     "listed_bytes": 214004150,
+     "stratum": 2,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=901131/sector_001/EpochPhotometry_901131_001_001.parquet",
+     "listed_bytes": 218138093,
+     "stratum": 3,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=5211/sector_001/EpochPhotometry_5211_001_002.parquet",
+     "listed_bytes": 230986437,
+     "stratum": 7,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=A2031/sector_001/EpochPhotometry_A2031_001_012.parquet",
+     "listed_bytes": 221275398,
+     "stratum": 4,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=32030/sector_001/EpochPhotometry_32030_001_005.parquet",
+     "listed_bytes": 217794730,
+     "stratum": 3,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=91101/sector_001/EpochPhotometry_91101_001_001.parquet",
+     "listed_bytes": 228615440,
+     "stratum": 6,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=32032/sector_001/EpochPhotometry_32032_001_007.parquet",
+     "listed_bytes": 224516476,
+     "stratum": 4,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=5002/sector_001/EpochPhotometry_5002_001_010.parquet",
+     "listed_bytes": 225354664,
+     "stratum": 5,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=30212/sector_001/EpochPhotometry_30212_001_016.parquet",
+     "listed_bytes": 225454487,
+     "stratum": 5,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=A11030/sector_001/EpochPhotometry_A11030_001_007.parquet",
+     "listed_bytes": 208593389,
+     "stratum": 1,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=703022/sector_001/EpochPhotometry_703022_001_015.parquet",
+     "listed_bytes": 209183041,
+     "stratum": 1,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=B331/sector_001/EpochPhotometry_B331_001_003.parquet",
+     "listed_bytes": 228187454,
+     "stratum": 6,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=702013/sector_001/EpochPhotometry_702013_001_017.parquet",
+     "listed_bytes": 212548180,
+     "stratum": 2,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=702312/sector_001/EpochPhotometry_702312_001_003.parquet",
+     "listed_bytes": 221266514,
+     "stratum": 4,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=71120/sector_001/EpochPhotometry_71120_001_010.parquet",
+     "listed_bytes": 226465061,
+     "stratum": 5,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=B022/sector_001/EpochPhotometry_B022_001_021.parquet",
+     "listed_bytes": 233334810,
+     "stratum": 7,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=A0201/sector_001/EpochPhotometry_A0201_001_024.parquet",
+     "listed_bytes": 222462980,
+     "stratum": 4,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=A03302/sector_001/EpochPhotometry_A03302_001_001.parquet",
+     "listed_bytes": 220016944,
+     "stratum": 3,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=B2201/sector_001/EpochPhotometry_B2201_001_016.parquet",
+     "listed_bytes": 225830886,
+     "stratum": 5,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=302233/sector_001/EpochPhotometry_302233_001_001.parquet",
+     "listed_bytes": 215699505,
+     "stratum": 2,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=A02130/sector_001/EpochPhotometry_A02130_001_018.parquet",
+     "listed_bytes": 207696203,
+     "stratum": 1,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=7012002/sector_001/EpochPhotometry_7012002_001_011.parquet",
+     "listed_bytes": 36309435,
+     "stratum": 0,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=701313/sector_001/EpochPhotometry_701313_001_010.parquet",
+     "listed_bytes": 209312457,
+     "stratum": 1,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=32031/sector_002/EpochPhotometry_32031_002_006.parquet",
+     "listed_bytes": 220245922,
+     "stratum": 3,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=71013/sector_001/EpochPhotometry_71013_001_010.parquet",
+     "listed_bytes": 227795196,
+     "stratum": 6,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=0310/sector_001/EpochPhotometry_0310_001_034.parquet",
+     "listed_bytes": 75427261,
+     "stratum": 0,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=93021/sector_001/EpochPhotometry_93021_001_011.parquet",
+     "listed_bytes": 231685126,
+     "stratum": 7,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=5001/sector_001/EpochPhotometry_5001_001_006.parquet",
+     "listed_bytes": 231546382,
+     "stratum": 7,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=713312/sector_001/EpochPhotometry_713312_001_008.parquet",
+     "listed_bytes": 214945180,
+     "stratum": 2,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=7000222/sector_001/EpochPhotometry_7000222_001_003.parquet",
+     "listed_bytes": 188323133,
+     "stratum": 0,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=B2211/sector_001/EpochPhotometry_B2211_001_004.parquet",
+     "listed_bytes": 228574965,
+     "stratum": 6,
+     "batch": 8
+    },
+    {
+     "relpath": "data/region=731102/sector_001/EpochPhotometry_731102_001_014.parquet",
+     "listed_bytes": 220368580,
+     "stratum": 3,
+     "batch": 8
+    }
+   ]
+  },
+  {
+   "batch": 9,
+   "seed": [
+    20261223,
+    9
+   ],
+   "n": 40,
+   "list_sha256": "6ca0fbb3373e5c7cda7fc430d0d55809c204a745743d7cd0bccb273df551ee3f",
+   "files": [
+    {
+     "relpath": "data/region=33011/sector_001/EpochPhotometry_33011_001_004.parquet",
+     "listed_bytes": 224112562,
+     "stratum": 4,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=712321/sector_001/EpochPhotometry_712321_001_001.parquet",
+     "listed_bytes": 217970282,
+     "stratum": 3,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=70111/sector_001/EpochPhotometry_70111_001_015.parquet",
+     "listed_bytes": 221911003,
+     "stratum": 4,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=9022/sector_001/EpochPhotometry_9022_001_005.parquet",
+     "listed_bytes": 232070961,
+     "stratum": 7,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=70322/sector_001/EpochPhotometry_70322_001_007.parquet",
+     "listed_bytes": 226127805,
+     "stratum": 5,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=A10210/sector_001/EpochPhotometry_A10210_001_010.parquet",
+     "listed_bytes": 211612557,
+     "stratum": 2,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=302223/sector_001/EpochPhotometry_302223_001_010.parquet",
+     "listed_bytes": 215373150,
+     "stratum": 2,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=A02130/sector_001/EpochPhotometry_A02130_001_004.parquet",
+     "listed_bytes": 207522490,
+     "stratum": 1,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=7330/sector_001/EpochPhotometry_7330_001_026.parquet",
+     "listed_bytes": 231169762,
+     "stratum": 7,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=91032/sector_001/EpochPhotometry_91032_001_021.parquet",
+     "listed_bytes": 228610257,
+     "stratum": 6,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=320012/sector_001/EpochPhotometry_320012_001_032.parquet",
+     "listed_bytes": 214736276,
+     "stratum": 2,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=92131/sector_001/EpochPhotometry_92131_001_013.parquet",
+     "listed_bytes": 224509549,
+     "stratum": 4,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=320123/sector_001/EpochPhotometry_320123_001_028.parquet",
+     "listed_bytes": 205763058,
+     "stratum": 1,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=731113/sector_001/EpochPhotometry_731113_001_008.parquet",
+     "listed_bytes": 222976691,
+     "stratum": 4,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=700312/sector_001/EpochPhotometry_700312_001_002.parquet",
+     "listed_bytes": 188133187,
+     "stratum": 0,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=71021/sector_001/EpochPhotometry_71021_001_030.parquet",
+     "listed_bytes": 219162808,
+     "stratum": 3,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=A12033/sector_001/EpochPhotometry_A12033_001_008.parquet",
+     "listed_bytes": 219168592,
+     "stratum": 3,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=A0113/sector_001/EpochPhotometry_A0113_001_016.parquet",
+     "listed_bytes": 225258893,
+     "stratum": 5,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=A20020/sector_001/EpochPhotometry_A20020_001_012.parquet",
+     "listed_bytes": 213860490,
+     "stratum": 2,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=A10302/sector_001/EpochPhotometry_A10302_001_009.parquet",
+     "listed_bytes": 204101352,
+     "stratum": 1,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=7000232/sector_001/EpochPhotometry_7000232_001_013.parquet",
+     "listed_bytes": 21577218,
+     "stratum": 0,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=A000/sector_001/EpochPhotometry_A000_001_011.parquet",
+     "listed_bytes": 231145027,
+     "stratum": 7,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=910022/sector_001/EpochPhotometry_910022_001_020.parquet",
+     "listed_bytes": 211233949,
+     "stratum": 2,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=712131/sector_001/EpochPhotometry_712131_001_018.parquet",
+     "listed_bytes": 208395125,
+     "stratum": 1,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=73120/sector_001/EpochPhotometry_73120_001_004.parquet",
+     "listed_bytes": 227447939,
+     "stratum": 5,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=713211/sector_001/EpochPhotometry_713211_001_014.parquet",
+     "listed_bytes": 216357442,
+     "stratum": 3,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=712010/sector_001/EpochPhotometry_712010_001_031.parquet",
+     "listed_bytes": 192097703,
+     "stratum": 0,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=33030/sector_001/EpochPhotometry_33030_001_017.parquet",
+     "listed_bytes": 184193192,
+     "stratum": 0,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=32030/sector_002/EpochPhotometry_32030_002_015.parquet",
+     "listed_bytes": 223594693,
+     "stratum": 4,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=93200/sector_002/EpochPhotometry_93200_002_004.parquet",
+     "listed_bytes": 227765760,
+     "stratum": 6,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=9132/sector_001/EpochPhotometry_9132_001_006.parquet",
+     "listed_bytes": 233076741,
+     "stratum": 7,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=32021/sector_001/EpochPhotometry_32021_001_017.parquet",
+     "listed_bytes": 220938687,
+     "stratum": 3,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=712102/sector_001/EpochPhotometry_712102_001_009.parquet",
+     "listed_bytes": 208684178,
+     "stratum": 1,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=93222/sector_001/EpochPhotometry_93222_001_004.parquet",
+     "listed_bytes": 226691611,
+     "stratum": 5,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=9112/sector_001/EpochPhotometry_9112_001_004.parquet",
+     "listed_bytes": 230142779,
+     "stratum": 6,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=03220/sector_001/EpochPhotometry_03220_001_022.parquet",
+     "listed_bytes": 227142502,
+     "stratum": 5,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=93021/sector_001/EpochPhotometry_93021_001_020.parquet",
+     "listed_bytes": 231728606,
+     "stratum": 7,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=A310/sector_001/EpochPhotometry_A310_001_009.parquet",
+     "listed_bytes": 228323034,
+     "stratum": 6,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=7001323/sector_001/EpochPhotometry_7001323_001_006.parquet",
+     "listed_bytes": 175844046,
+     "stratum": 0,
+     "batch": 9
+    },
+    {
+     "relpath": "data/region=71231/sector_001/EpochPhotometry_71231_001_006.parquet",
+     "listed_bytes": 230035660,
+     "stratum": 6,
+     "batch": 9
+    }
+   ]
+  }
+ ]
+}

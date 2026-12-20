@@ -1,0 +1,513 @@
+{
+ "experiment": "F3",
+ "status": "done",
+ "stop_reason": "max_files reached",
+ "utc_start": "2026-12-20T21:31:33Z",
+ "utc_now": "2026-12-20T22:37:56Z",
+ "wall_s": 3983.1,
+ "config_sha256": "2b96d026c0b473b8c084606187ca53f9f57d788b3bbbb8e95decf670754ec4bf",
+ "bundle_sha256": {
+  "__init__.py": "52466fbe6c0aaf7bc9d4f39458569aef4b63c3fe27f1a97d67848f242b15230a",
+  "archive.py": "cbc8efa6ad1fe2f503adeddf4c4a371f6c1fcc9d262197170328c8659591eeef",
+  "f3.py": "55d94d60ddb61167171b0fbe3510aca5761b856eb9f6c9d822bb8cabbbab7f06",
+  "f3run.py": "49aeff2b81b02c1047d70880f3a98e566aabec4438d90684aef011cd9aa605bf",
+  "holdout.py": "18d00ee9a66619a8da99bfae28161d5b3893f55ee4dbbda094e817f295f5b90d"
+ },
+ "platform": {
+  "python": "3.13.18",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+  "cpus": 4,
+  "versions": {
+   "numpy": "2.1.3",
+   "pyarrow": "23.0.1"
+  }
+ },
+ "listing": {
+  "n_files": 33470,
+  "total_bytes": 7074788557699,
+  "source": "https://cdn.gea.esac.esa.int/Gaia/gdr4/Photometry/EpochPhotometry/_data_file_sizes.txt",
+  "sha256": "9697a731c08230438002fe866668db235da8f2f8f1111e976c485f2b59552bcb"
+ },
+ "md5_listing_used": true,
+ "batches": [
+  {
+   "batch": 0,
+   "n": 40,
+   "list_sha256": "bfbb4e60e6f58a83d965726aea29794f0af4a15cf770b51d925809b99c96bab9"
+  },
+  {
+   "batch": 1,
+   "n": 40,
+   "list_sha256": "d225bbd82775884b06900130b5062cc359ed01004358ef313849771673f8a80e"
+  },
+  {
+   "batch": 2,
+   "n": 40,
+   "list_sha256": "76b74c3620130cec4731bef1bc104844f687f1d2e564f7a7cfbe618e4f43181f"
+  },
+  {
+   "batch": 3,
+   "n": 40,
+   "list_sha256": "1d48a8676c32ebb513a65143e8be2a00d868b9114b2c49ef60e1375976923842"
+  },
+  {
+   "batch": 4,
+   "n": 40,
+   "list_sha256": "656f71464b9bc4cba45ba101aec95df29b63825d2571be1cfda5e68d8cb811a3"
+  },
+  {
+   "batch": 5,
+   "n": 40,
+   "list_sha256": "3334b008859a7eae8af3bd359c2d6d1e0aa8bc05da925b7564a1f4109e5d34d5"
+  },
+  {
+   "batch": 6,
+   "n": 40,
+   "list_sha256": "e4329eca73248f1dcd81f423446ac917fc63ab9c8e28bc80c64c2a8430261d2a"
+  },
+  {
+   "batch": 7,
+   "n": 40,
+   "list_sha256": "6941bce20343d511797fd139fdc7d16bdc104f308fe89f4a9aed1365aaf73182"
+  },
+  {
+   "batch": 8,
+   "n": 40,
+   "list_sha256": "33907ae138be85e9d17a4fdf3c1db21fecca6f532c66a81184c6414790c17325"
+  },
+  {
+   "batch": 9,
+   "n": 40,
+   "list_sha256": "6ca0fbb3373e5c7cda7fc430d0d55809c204a745743d7cd0bccb273df551ee3f"
+  }
+ ],
+ "files_attempted": 400,
+ "files_ok": 400,
+ "files_failed": 0,
+ "files_failed_by_status": {},
+ "consecutive_file_errors_at_end": 0,
+ "errors_by_stage": {},
+ "held_out_rows_total": 310567379,
+ "process": {
+  "working_directory": "scratch directory (outside the output)",
+  "core_dumps": "disabled (RLIMIT_CORE = 0, 0)"
+ },
+ "download": {
+  "measurement": "CONTINUOUS (burst) download without pacing over 3974 s of wall time (the actual duration of this run). This is NOT the sustained rate over two hours asked by PLAN F3; that is measured on the first production run. No rate beyond the measured duration is claimed.",
+  "bytes_total": 84644725220,
+  "download_s_total": 736.89,
+  "bytes_received_total": 84650852926,
+  "failed_attempt_bytes_total": 0,
+  "max_total_bytes": 110000000000,
+  "max_total_bytes_reached": false,
+  "failed_download_s_total": 0.0,
+  "mb_per_s_overall": 114.867,
+  "mb_per_s_over_wall_span": 21.302,
+  "wall_span_s": 3973.6,
+  "window_s": 300,
+  "windows": [
+   {
+    "window": 0,
+    "start_s": 0,
+    "end_s": 300,
+    "download_s": 55.346,
+    "bytes": 6455849826,
+    "mb_per_s_downloading": 116.644,
+    "mb_per_s_wall": 21.519
+   },
+   {
+    "window": 1,
+    "start_s": 300,
+    "end_s": 600,
+    "download_s": 60.597,
+    "bytes": 6686970087,
+    "mb_per_s_downloading": 110.351,
+    "mb_per_s_wall": 22.29
+   },
+   {
+    "window": 2,
+    "start_s": 600,
+    "end_s": 900,
+    "download_s": 51.32,
+    "bytes": 6329378984,
+    "mb_per_s_downloading": 123.332,
+    "mb_per_s_wall": 21.098
+   },
+   {
+    "window": 3,
+    "start_s": 900,
+    "end_s": 1200,
+    "download_s": 55.019,
+    "bytes": 6610734532,
+    "mb_per_s_downloading": 120.153,
+    "mb_per_s_wall": 22.036
+   },
+   {
+    "window": 4,
+    "start_s": 1200,
+    "end_s": 1500,
+    "download_s": 51.888,
+    "bytes": 6239143839,
+    "mb_per_s_downloading": 120.243,
+    "mb_per_s_wall": 20.797
+   },
+   {
+    "window": 5,
+    "start_s": 1500,
+    "end_s": 1800,
+    "download_s": 60.014,
+    "bytes": 6541409376,
+    "mb_per_s_downloading": 108.998,
+    "mb_per_s_wall": 21.805
+   },
+   {
+    "window": 6,
+    "start_s": 1800,
+    "end_s": 2100,
+    "download_s": 55.193,
+    "bytes": 6444557429,
+    "mb_per_s_downloading": 116.764,
+    "mb_per_s_wall": 21.482
+   },
+   {
+    "window": 7,
+    "start_s": 2100,
+    "end_s": 2400,
+    "download_s": 63.689,
+    "bytes": 6399145555,
+    "mb_per_s_downloading": 100.476,
+    "mb_per_s_wall": 21.33
+   },
+   {
+    "window": 8,
+    "start_s": 2400,
+    "end_s": 2700,
+    "download_s": 57.514,
+    "bytes": 6308191750,
+    "mb_per_s_downloading": 109.68,
+    "mb_per_s_wall": 21.027
+   },
+   {
+    "window": 9,
+    "start_s": 2700,
+    "end_s": 3000,
+    "download_s": 52.168,
+    "bytes": 6390197661,
+    "mb_per_s_downloading": 122.492,
+    "mb_per_s_wall": 21.301
+   },
+   {
+    "window": 10,
+    "start_s": 3000,
+    "end_s": 3300,
+    "download_s": 51.057,
+    "bytes": 6337434333,
+    "mb_per_s_downloading": 124.124,
+    "mb_per_s_wall": 21.125
+   },
+   {
+    "window": 11,
+    "start_s": 3300,
+    "end_s": 3600,
+    "download_s": 49.573,
+    "bytes": 6118239663,
+    "mb_per_s_downloading": 123.42,
+    "mb_per_s_wall": 20.394
+   },
+   {
+    "window": 12,
+    "start_s": 3600,
+    "end_s": 3900,
+    "download_s": 60.453,
+    "bytes": 6024879769,
+    "mb_per_s_downloading": 99.662,
+    "mb_per_s_wall": 20.083
+   },
+   {
+    "window": 13,
+    "start_s": 3900,
+    "end_s": 3974.9046512219998,
+    "download_s": 13.062,
+    "bytes": 1758592416,
+    "mb_per_s_downloading": 134.633,
+    "mb_per_s_wall": 23.478
+   }
+  ],
+  "trend_first_vs_last_window": {
+   "basis": "complete windows",
+   "n_windows": 14,
+   "first_window": 0,
+   "last_window": 12,
+   "first_mb_per_s_downloading": 116.644,
+   "last_mb_per_s_downloading": 99.662,
+   "first_mb_per_s_wall": 21.519,
+   "last_mb_per_s_wall": 20.083,
+   "ratio_last_to_first": 0.854
+  }
+ },
+ "peak_rss_method": "Per file, two phases in one process, each in its own PeakRSS block: (1) reduction columns decode + hold-out drop + reference reduction, (2) afterwards the all-column decode. Linux: VmHWM after a clear_refs=5 reset at the phase start; otherwise RSS polled every 0.05 s. Unused Arrow pool memory is released after each phase. Peaks are process RSS including the baseline at the phase start (rss_before_*); *_increase_mb is peak minus that baseline.",
+ "schema": [
+  "solution_id:int64",
+  "source_id:int64",
+  "transit_id:int64",
+  "g_n_obs:int32",
+  "g_obs_time:double",
+  "g_flux:float",
+  "g_flux_error:float",
+  "g_flux_over_error:float",
+  "g_mag:float",
+  "bp_obs_time:double",
+  "bp_flux:float",
+  "bp_flux_error:float",
+  "bp_flux_over_error:float",
+  "bp_mag:float",
+  "rp_obs_time:double",
+  "rp_flux:float",
+  "rp_flux_error:float",
+  "rp_flux_over_error:float",
+  "rp_mag:float",
+  "transit_acq_flags:int32",
+  "transit_proc_flags:int32",
+  "phot_ccd_proc_flags:list<element: int32 not null>",
+  "xp_ccd_info_flags:list<element: int32 not null>"
+ ],
+ "metrics_all": {
+  "n_files": 400,
+  "rows_per_file": {
+   "n": 400,
+   "median": 3750029.5,
+   "p10": 3750001.9,
+   "p90": 3750077.0,
+   "min": 188978.0,
+   "max": 3750219.0,
+   "mean": 3637443.5275
+  },
+  "kept_rows_per_file": {
+   "n": 400,
+   "median": 2950333.0,
+   "p10": 1939691.7000000002,
+   "p90": 3750040.0,
+   "min": 0.0,
+   "max": 3750123.0,
+   "mean": 2861025.08
+  },
+  "bytes_per_file": {
+   "n": 400,
+   "median": 221157777.5,
+   "p10": 188304138.4,
+   "p90": 231029729.1,
+   "min": 10611695.0,
+   "max": 240072867.0,
+   "mean": 211611813.05
+  },
+  "rows_per_byte": 0.017189227175330418,
+  "decode_subset_cpu_s_per_row": 1.1487477313144347e-07,
+  "decode_subset_cpu_s_per_row_by_file": {
+   "n": 400,
+   "median": 1.1546595847565994e-07,
+   "p10": 1.0196909495728776e-07,
+   "p90": 1.2426920409400187e-07,
+   "min": 9.495989870944139e-08,
+   "max": 2.8738605357641906e-07,
+   "mean": 1.1497482584456196e-07
+  },
+  "decode_subset_wall_s_per_row": 4.63258738523467e-08,
+  "decode_full_cpu_s_per_row": 1.0033937908332241e-06,
+  "decode_full_cpu_s_per_row_by_file": {
+   "n": 400,
+   "median": 1.0178726710346336e-06,
+   "p10": 9.200847628612815e-07,
+   "p90": 1.0691360328098934e-06,
+   "min": 8.72171781601594e-07,
+   "max": 1.2521773170760327e-06,
+   "mean": 1.0034391020414737e-06
+  },
+  "decode_full_wall_s_per_row": 5.339383238026092e-07,
+  "holdout_cpu_s_per_row": 9.09896600449696e-08,
+  "reduce_wall_s_per_kept_row": 1.1163854425211818e-06,
+  "reduce_cpu_s_per_kept_row": 1.1134616652853669e-06,
+  "reduce_wall_s_per_kept_row_by_file": {
+   "n": 397,
+   "median": 1.0881293260818574e-06,
+   "p10": 1.000299258169821e-06,
+   "p90": 1.2126697266890623e-06,
+   "min": 6.842066272264497e-07,
+   "max": 1.727716684124176e-06,
+   "mean": 1.101261127992706e-06
+  },
+  "peak_rss_reduce_mb": {
+   "n": 400,
+   "median": 808.1500000000001,
+   "p10": 633.58,
+   "p90": 958.7,
+   "min": 277.7,
+   "max": 981.8,
+   "mean": 794.23325
+  },
+  "peak_rss_reduce_increase_mb": {
+   "n": 400,
+   "median": 523.8,
+   "p10": 352.79,
+   "p90": 667.51,
+   "min": 20.5,
+   "max": 693.1,
+   "mean": 513.746
+  },
+  "peak_rss_full_decode_mb": {
+   "n": 400,
+   "median": 1449.85,
+   "p10": 1285.53,
+   "p90": 1604.97,
+   "min": 332.5,
+   "max": 1719.6,
+   "mean": 1428.53675
+  },
+  "peak_rss_full_decode_increase_mb": {
+   "n": 400,
+   "median": 1168.85,
+   "p10": 997.5700000000002,
+   "p90": 1315.51,
+   "min": 76.30000000000001,
+   "max": 1334.1,
+   "mean": 1145.1565
+  },
+  "download_mb_per_s_by_file": {
+   "n": 400,
+   "median": 127.146,
+   "p10": 75.7172,
+   "p90": 162.1015,
+   "min": 17.388,
+   "max": 260.844,
+   "mean": 125.46090750000002
+  },
+  "download_s_per_byte": 8.705728538721577e-09
+ },
+ "metrics_batch0": {
+  "n_files": 40,
+  "rows_per_file": {
+   "n": 40,
+   "median": 3750033.0,
+   "p10": 3750003.8,
+   "p90": 3750068.7,
+   "min": 719348.0,
+   "max": 3750146.0,
+   "mean": 3606509.425
+  },
+  "kept_rows_per_file": {
+   "n": 40,
+   "median": 2966084.0,
+   "p10": 1325415.7,
+   "p90": 3750057.5,
+   "min": 683537.0,
+   "max": 3750075.0,
+   "mean": 2801373.725
+  },
+  "bytes_per_file": {
+   "n": 40,
+   "median": 221272366.0,
+   "p10": 191529521.7,
+   "p90": 231174654.7,
+   "min": 43003220.0,
+   "max": 232479562.0,
+   "mean": 210768199.95
+  },
+  "rows_per_byte": 0.017111259790877197,
+  "decode_subset_cpu_s_per_row": 1.1844416571849109e-07,
+  "decode_subset_cpu_s_per_row_by_file": {
+   "n": 40,
+   "median": 1.1553138427519008e-07,
+   "p10": 1.0282330422094039e-07,
+   "p90": 1.2289486286395152e-07,
+   "min": 9.815832476459068e-08,
+   "max": 2.8738605357641906e-07,
+   "mean": 1.1822234276972816e-07
+  },
+  "decode_subset_wall_s_per_row": 5.449244042943267e-08,
+  "decode_full_cpu_s_per_row": 1.0001221610560465e-06,
+  "decode_full_cpu_s_per_row_by_file": {
+   "n": 40,
+   "median": 1.0199435384986461e-06,
+   "p10": 9.133527547785997e-07,
+   "p90": 1.059557958375269e-06,
+   "min": 9.023675581809611e-07,
+   "max": 1.0722904738920696e-06,
+   "mean": 9.98250755933305e-07
+  },
+  "decode_full_wall_s_per_row": 5.314785777940952e-07,
+  "holdout_cpu_s_per_row": 8.998520778855306e-08,
+  "reduce_wall_s_per_kept_row": 1.0952153483198677e-06,
+  "reduce_cpu_s_per_kept_row": 1.093946328064457e-06,
+  "reduce_wall_s_per_kept_row_by_file": {
+   "n": 40,
+   "median": 1.0709479168635676e-06,
+   "p10": 9.914629513857665e-07,
+   "p90": 1.1690130829807686e-06,
+   "min": 8.189360365219615e-07,
+   "max": 1.2588945812786864e-06,
+   "mean": 1.0731443771088913e-06
+  },
+  "peak_rss_reduce_mb": {
+   "n": 40,
+   "median": 730.0999999999999,
+   "p10": 570.98,
+   "p90": 901.63,
+   "min": 452.5,
+   "max": 907.2,
+   "mean": 735.405
+  },
+  "peak_rss_reduce_increase_mb": {
+   "n": 40,
+   "median": 521.75,
+   "p10": 266.72999999999996,
+   "p90": 665.64,
+   "min": 69.5,
+   "max": 693.1,
+   "mean": 489.83500000000004
+  },
+  "peak_rss_full_decode_mb": {
+   "n": 40,
+   "median": 1409.25,
+   "p10": 1235.1,
+   "p90": 1556.34,
+   "min": 700.4,
+   "max": 1719.6,
+   "mean": 1395.5025
+  },
+  "peak_rss_full_decode_increase_mb": {
+   "n": 40,
+   "median": 1179.7,
+   "p10": 985.03,
+   "p90": 1320.5500000000002,
+   "min": 258.59999999999997,
+   "max": 1334.1,
+   "mean": 1139.9775
+  },
+  "download_mb_per_s_by_file": {
+   "n": 40,
+   "median": 126.747,
+   "p10": 92.0207,
+   "p90": 161.8635,
+   "min": 28.719,
+   "max": 177.057,
+   "mean": 126.05699999999999
+  },
+  "download_s_per_byte": 8.205068413594904e-09
+ },
+ "extrapolation": {
+  "total_bytes": 7075000000000.0,
+  "n_files": 33470,
+  "documented_total_rows": 121845163512,
+  "estimated_total_rows_from_rows_per_byte": 121613782265.4627,
+  "estimated_total_rows_from_median_rows_per_file": 125513487365.0,
+  "download_hours_extrapolated_at_measured_rate": 17.10917483651532,
+  "_download_note": "EXTRAPOLATION: download seconds per byte of the continuous (burst) download of this run, times total_bytes. It assumes the measured rate holds for the whole archive; no sustained rate beyond the measured duration was observed.",
+  "decode_full_cpu_hours": 33.960744586388806,
+  "decode_subset_cpu_hours": 3.888037643223509,
+  "holdout_check_cpu_hours": 3.079625001689059,
+  "reduce_cpu_hours_all_rows": 37.68608851973315,
+  "n_cpus": 4,
+  "_note": "CPU hours use the documented row count; CPU time sums all threads, so wall time on n_cpus is at least cpu_hours / n_cpus. decode_full = all columns, decode_subset = the reduction columns. The reduction ran on non-held-out rows only and is scaled to all rows.",
+  "serial_hours_download_plus_subset_decode_reduce_cpu_over_n_cpus_extrapolated": 28.27261262767675
+ },
+ "arrow_pool_max_bytes": 1504849728
+}
