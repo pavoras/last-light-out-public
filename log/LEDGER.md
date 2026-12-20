@@ -21,3 +21,12 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Outcome (2026-12-20): **PASS.** Weighted fraction of 300-d box dips (0.5 mag, G <= 19) with >= 2 in-dip visits and >= 1 visit outside: 0.912 (90 % stratified position bootstrap 0.907-0.916; threshold 0.30). 7 of 3,000 sources had no epoch rows (counted as not recoverable; conditional value 0.914). 250,349 transit rows used; 141 rows on the last mission day fell outside the window used and were dropped (end of window at 00:00 of 2020-01-20; negligible).
 - Interpretation, after an independent adversarial review: the criterion saturates (median about 84 usable transits per source against the about 20 the plan assumed), so the value says only that deep long dips are sampled, not how well they can be detected. It is an upper bound: no noise, no per-transit flag rejection. About a quarter of dips lie partly outside the mission (start times over [start - 300 d, end]); with a visit required on both sides the value is 0.693 against a geometric ceiling of about 0.74. Short events are thinly sampled: >= 2 in-dip visits for 0.077 of 30-d box dips and 0.305 of 100-d triangular dips; 100-d box dips range from 0.48 (lowest |beta| band) to 0.88 (highest). Faint bin 19 < G <= 20.5 (not in the target value): 0.684. Density classes, hemispheres and longitude bins are flat (0.90-0.92).
 - Consequence: F1 does not restrict the search by sky stratum. Sensitivity for later phases is taken from the duration- and band-resolved tables (30-d and 100-d rows per |beta| band), not from the single value; injection-recovery with real fluxes and noise (later phase) replaces this sampling bound.
+
+## T002 (2026-12-20): F3 operations on the hosted notebook platform
+
+- Question: per transit row, how much decode CPU, peak memory and reduction time does the bulk epoch photometry cost on the platform, and at what rate does it download? Feeds the feasibility decision on the full-archive search (PLAN F3).
+- Data: 40 bulk Parquet files (further batches up to 400 files or 110 GB), sampled reproducibly by file size as a proxy for source density; file list recorded by sha256 in the run output. Rows of sources in held-out cells are dropped right after decoding and only counted.
+- Output: per-file metrics and a summary (no per-source values); rate per 5-minute window (D005).
+- Settings: commit recorded when the kernel is pushed.
+- Outcome: (pending)
+

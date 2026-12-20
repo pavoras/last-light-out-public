@@ -19,3 +19,9 @@ An evaluation of the measured access facts, the DR4 literature of the first week
 ## D004 (2026-12-20): F1 weighting by magnitude and ecliptic latitude only
 
 - A review of the F1 code showed that with one HEALPix level-8 cell per position (30 positions per latitude band), density classes that are rare within a band are often not sampled at all, so weighting by density as well would either abort or impute unsampled strata. F1 is therefore weighted by magnitude bin and |ecliptic latitude| band only; recoverability is still reported per density class. Uncertainty comes from a bootstrap over positions within each latitude band. Changed before any source was selected.
+
+## D005 (2026-12-20): F3 download rate measured continuously, not over two hours
+
+- PLAN F3 asks for the sustained download rate over at least two hours. At the rate seen in the phase-0 probe (about 100 MB/s) two hours of continuous download move about 700 GB, far more than phase F should move through a hosted notebook platform (D003).
+- F3 therefore downloads continuously up to a file cap (400 files, about 90 GB; hard byte cap 110 GB including failed attempts) and reports the rate per 5-minute window and its trend. The summary states the duration actually measured; the extrapolated download time for the full archive is labelled as resting on that rate.
+- The two-hour sustained rate is measured on the first production run, whose first two hours serve as that test.
