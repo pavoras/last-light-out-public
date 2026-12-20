@@ -68,6 +68,8 @@ def build(tmp_path, *, batch_size=50, weights=None, drop_g_valid=False, no_rows=
         wp = tmp_path / "weights.json"
         wp.write_text(json.dumps(dict(weights=weights, label="test weights")))
         rc["weights_file"] = str(wp)
+    else:
+        rc["weights_file"] = None  # the shipped config points at the population weights
     cfg_p = tmp_path / "config.json"
     cfg_p.write_text(json.dumps(cfg))
 
