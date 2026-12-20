@@ -14,3 +14,5 @@ __pycache__/
 *.fits
 *.vot
 *.xml.gz
+# generated push folders of bundled kernels (kaggle/<id>/build.py)
+/kaggle/*/dist/

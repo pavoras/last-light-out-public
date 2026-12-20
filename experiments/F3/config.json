@@ -1,0 +1,56 @@
+{
+  "experiment": "F3",
+  "description": "F3 operations: throughput of the epoch-photometry bulk files on the hosted notebook (PLAN.md v0.2.1, F3)",
+  "_notes": [
+    "listing: _data_file_sizes.txt (each line with one .parquet name; the last integer token is the byte count); it must give exactly expected_files files and expected_total_bytes within listing_rel_tol, otherwise the S3 bucket listing (ListObjects v1, prefix s3_prefix) is used and must pass the same check; else the run aborts. Both listings and every page get a manifest line.",
+    "density proxy: FILE SIZE in bytes. Files are about 220 MB chunks of HEALPix regions, so size mostly separates full chunks from region tails and sparse regions; the measured rows per file give the actual row density of the sampled files. Strata: n_strata equal-count groups of all listed files ranked by (bytes, path), fixed on the full listing.",
+    "batch k draws n_files files, n_files / n_strata per stratum, with numpy default_rng([seed, k]) without files of earlier batches, in a random processing order. Batch 0 is the F3 sample of 40 files; batches 1, 2, ... continue the run until a stop condition. list sha256 = sha256 of the sorted relpaths, one per line with a trailing newline.",
+    "no pacing: files are downloaded back to back until max_files, max_wall_s, max_total_bytes or fail-fast. The rate is reported per window_s window with the first-versus-last trend; it is a continuous (burst) measurement over the run's actual duration, NOT the two-hour sustained rate of PLAN F3, which is measured on the first production run. Download hours for the full archive are an extrapolation of the measured rate and labelled as such.",
+    "byte cap: max_total_bytes counts every body byte received (listings, successful downloads and failed attempts). Bytes are counted in a finally block, so partial reads (IncompleteRead included) and failed attempts count. One chunk_bytes is held back: a download (or retry) is not started if its listed size would exceed the remaining budget less one chunk, and no read is made once one more chunk could cross the cap; the run then stops cleanly with stop_reason max_total_bytes reached.",
+    "fail-fast: after max_consecutive_file_errors files in a row end in an error (any stage), the run stops (status aborted: fail-fast). Every file, also a failed one, has a line in f3_files.csv with status ok or error:<stage>:<type> and the measurements taken before the failure.",
+    "download: one stream, User-Agent of archive.py, to a scratch directory outside the output directory that is also the working directory during the run (core dumps disabled with RLIMIT_CORE = 0 where available); download_s = request to last byte written (hashing afterwards, timed separately). Checks: HTTP 200, Content-Length, size = listing, md5 = _MD5SUM.txt (if that listing is readable). Failures are retried (retries, backoff_s * 2**attempt), every attempt is written to f3_errors.csv. The file is deleted after reduction, also on error.",
+    "hold-out: f3.read_drop_holdout decodes (dictionary-encoded columns to dense arrays, so no dictionary keeps a dropped value) and at once drops rows whose source_id is in a held-out level-8 cell (holdout.is_held_out); only their count is kept. f3.check_no_holdout re-checks the kept rows before the reduction. No per-source value is written or printed; errors are recorded and logged by processing step and exception type only, never with the exception message.",
+    "decode: decode_subset = reduction_columns plus source_id; decode_full = all columns (pyarrow.parquet.read_table, threads on). CPU seconds = time.process_time (all threads of the process). Per-row decode costs divide by all decoded rows; reduction costs by kept (non-held-out) rows. Peak RSS in two separate phases per file: (1) subset decode + hold-out drop + reduction, (2) afterwards the full decode (Linux VmHWM reset with clear_refs at each phase start; else polled RSS); unused Arrow pool memory is released between phases.",
+    "reference reduction (fixed): per source, number of transit rows, time span (max - min of finite g_obs_time), median and unscaled MAD of finite g_flux, fraction of transit rows with a non-zero value in any flag_columns (null = not flagged; list-valued columns are flattened). A file with no kept rows gives an empty result. Only the number of sources reduced is kept.",
+    "extrapolation: per-row CPU costs times the documented 121,845,163,512 epoch rows; download_hours_extrapolated_at_measured_rate = download seconds per byte of this run times 7.075e12 bytes; estimated total rows from rows per byte is reported as a check against the documented count."
+  ],
+  "archive": {
+    "base_url": "https://cdn.gea.esac.esa.int/Gaia/gdr4/Photometry/EpochPhotometry/",
+    "size_listing": "_data_file_sizes.txt",
+    "md5_listing": "_MD5SUM.txt",
+    "s3_list_url": "https://gaia-dr4.eu-1.cdn77-storage.com/",
+    "s3_prefix": "Gaia/gdr4/Photometry/EpochPhotometry/data/",
+    "s3_max_pages": 200,
+    "expected_files": 33470,
+    "expected_total_bytes": 7.075e12,
+    "listing_rel_tol": 0.001
+  },
+  "sample": {
+    "seed": 20261223,
+    "n_files": 40,
+    "n_strata": 8,
+    "density_proxy": "file_size_bytes"
+  },
+  "run": {
+    "max_files": 400,
+    "max_total_bytes": 110000000000,
+    "max_consecutive_file_errors": 5,
+    "window_s": 300,
+    "max_wall_s": 39600,
+    "retries": 3,
+    "backoff_s": 30,
+    "timeout_s": 120,
+    "chunk_bytes": 4194304,
+    "summary_every": 10
+  },
+  "measure": {
+    "decode_full": true,
+    "reduction_columns": ["source_id", "g_obs_time", "g_flux", "transit_acq_flags", "transit_proc_flags"],
+    "flag_columns": ["transit_acq_flags", "transit_proc_flags"]
+  },
+  "extrapolate": {
+    "total_bytes": 7.075e12,
+    "n_files": 33470,
+    "total_rows": 121845163512
+  }
+}
