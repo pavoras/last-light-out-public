@@ -87,3 +87,11 @@ Probe scripts: `scripts/phase0/`. Raw probe responses and a per-download manifes
 ## Unverified
 
 - Sync timeout for anonymous TAP queries; DataLink behaviour above 50 sources; current account quotas; DR4 citation wording; rows per Parquet file; exact count of sources with epoch photometry; whether the DataLink slowness (7 s per source) is typical or load dependent.
+
+## Hosted notebook probe (2026-12-20)
+
+One file of the bulk archive (`region=000/sector_001/EpochPhotometry_000_001_001.parquet`) read once from a hosted notebook (4 CPUs, 33.7 GB RAM, 20.9 GB persistent working disk, Python 3.13 with numpy 2.1, pandas 2.3, pyarrow 23, polars 1.35, astropy 7.2):
+- HTTP 200, Last-Modified Tue, 24 Nov 2026 16:11:29 GMT, 225,906,003 bytes in 2.3 s (about 97 MB/s), sha256 `088a55e17347489cadd43d6fa55d9030d31619bdcbf564def8d1bd546582692c`.
+- 3,750,039 rows (one per field-of-view transit) in 2 row groups; 205,745 distinct sources (about 18 transit rows per source in this file); 70,692 distinct HEALPix level-12 indices between 0 and 78,360.
+- 23 columns: `solution_id, source_id, transit_id, g_n_obs, g_obs_time, g_flux, g_flux_error, g_flux_over_error, g_mag`, the same five per band for BP and RP (`*_obs_time, *_flux, *_flux_error, *_flux_over_error, *_mag`), `transit_acq_flags, transit_proc_flags` (int32), `phot_ccd_proc_flags, xp_ccd_info_flags` (lists of int32).
+- At this rate, transferring the full 7.075 TB would take about 20 hours of pure download time; decode and reduction cost per transit row is still to be measured (F3).
