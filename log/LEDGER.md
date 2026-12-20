@@ -14,5 +14,7 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Question: what fraction of 30-, 100-, 300- and 600-day dips (box and triangular) can be covered by ≥1, ≥2, ≥3 visits with a visit outside the dip, per stratum and weighted to the target population (`PLAN.md` v0.2, F1)?
 - Pass/stop thresholds: fixed in `PLAN.md` v0.2 before the computation.
 - Data: transit times and flags of about 3,000 sources at about 150 positions outside held-out cells, via DataLink; fluxes dropped on receipt. Source list recorded by hash before download.
+- Weights (2026-12-20): one aggregate TAP query over a 1 % random sample of `gaia_source` (`random_index < 18000000`, G <= 20.5), counts per |ecliptic latitude| band (floor(5 sin|beta|)) and half-magnitude bin; all sky, held-out cells included, counts only; stored as `experiments/T001/weights.json` (5,160,524 sample sources with G < 19).
+- Sources without any epoch rows count as not recoverable in the value the verdict uses; the value excluding them is reported beside it.
 - Settings: commit of the script and its config, recorded when it runs.
 - Outcome: (pending)

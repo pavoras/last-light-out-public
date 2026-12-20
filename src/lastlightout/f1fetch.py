@@ -48,16 +48,48 @@ def update_meta(meta_p: str, meta: dict, cols: list[str]) -> None:
     os.replace(tmp, meta_p)
 
 
+def duplicate_ids(ids) -> list[int]:
+    """Ids that occur more than once (sorted)."""
+    u, c = np.unique(np.asarray(ids, dtype=np.int64), return_counts=True)
+    return [int(x) for x in u[c > 1]]
+
+
+def duplicate_transits(df: pd.DataFrame) -> int:
+    """Number of rows repeating a (source_id, transit_id) pair already present (rows
+    without a transit_id are not compared)."""
+    if not len(df) or "transit_id" not in df.columns:
+        return 0
+    d = df[df["transit_id"].notna()]
+    return int(d.duplicated(subset=["source_id", "transit_id"]).sum())
+
+
 def load_ids(sources_parquet: str) -> np.ndarray:
+    """Sorted source ids of the list; a duplicate id is an error (it would be fetched
+    once but counted twice downstream)."""
     ids = pd.read_parquet(sources_parquet, columns=["source_id"])["source_id"].to_numpy(np.int64)
-    return np.unique(ids)                      # sorted, unique
+    dup = duplicate_ids(ids)
+    if dup:
+        raise RuntimeError(f"source list has {len(dup)} duplicate source ids (e.g. {dup[:3]}); "
+                           f"refusing to fetch")
+    return np.sort(ids)
 
 
-def _fetch_reduced(fetch_fn, ids) -> tuple[pd.DataFrame, dict, int, object]:
+def _fetch_reduced(fetch_fn, ids, require_g_valid: bool = True,
+                   where: str = "") -> tuple[pd.DataFrame, dict, int, object]:
     """One DataLink call, reduced in memory; rows for ids not requested are dropped.
+    g_valid is derived here, per response, before any concatenation: a response with
+    rows but without g_flux (no g_valid column) raises if require_g_valid, and a
+    g_valid with missing values always raises.
     Returns (df, meta, n_unexpected_rows, response)."""
     resp = fetch_fn([int(x) for x in ids])
     df, meta = reduce_votable(resp.content)          # fluxes dropped here, in memory
+    if len(df) and VALID_COL not in df.columns and require_g_valid:
+        raise RuntimeError(f"{where}: response has {len(df)} rows but no g_flux column, so G "
+                           f"validity is unknown; batch left undone (columns received: "
+                           f"{received_columns(meta)})")
+    if VALID_COL in df.columns and df[VALID_COL].isna().any():
+        raise RuntimeError(f"{where}: g_valid missing for {int(df[VALID_COL].isna().sum())} rows; "
+                           f"batch left undone")
     n_unexp = int((~df["source_id"].isin(ids)).sum()) if len(df) else 0
     if n_unexp:
         df = df[df["source_id"].isin(ids)]
@@ -71,7 +103,8 @@ def ids_without_rows(ids, df) -> list[int]:
 
 def run_fetch(sources_parquet: str, outdir: str, fetch_fn=None, manifest_path: str | None = None,
               batch_size: int = 50, max_batches: int | None = None, log=print,
-              allow_empty_batch: bool = False, retry_batch_size: int = 1) -> dict:
+              allow_empty_batch: bool = False, retry_batch_size: int = 1,
+              require_g_valid: bool = True) -> dict:
     """fetch_fn(list_of_ids) -> archive.Response (content bytes, url, headers).
 
     A batch for which no requested source returns rows raises (and stays undone) unless
@@ -82,6 +115,12 @@ def run_fetch(sources_parquet: str, outdir: str, fetch_fn=None, manifest_path: s
     in the batch record (batch_<k>.json, key ``no_epoch_rows``) together with the ids
     retried and those recovered by the retry. The batch record is written before the
     batch Parquet (whose presence marks the batch done), so a done batch always has it.
+
+    G validity (g_valid) is derived per response. With require_g_valid every response
+    with rows must carry g_flux; in any case the responses of one batch must agree on
+    whether g_valid is present, so the concatenated batch never has missing values.
+    Duplicate source ids in the list and duplicate (source_id, transit_id) rows in a
+    batch are errors (batch left undone).
     """
     if batch_size > archive.DATALINK_MAX_IDS:
         raise ValueError("anonymous DataLink takes at most 50 ids per call")
@@ -116,7 +155,8 @@ def run_fetch(sources_parquet: str, outdir: str, fetch_fn=None, manifest_path: s
             continue
         if max_batches is not None and stats["fetched"] >= max_batches:
             break
-        df, meta, n_unexp, resp = _fetch_reduced(fetch_fn, b)
+        df, meta, n_unexp, resp = _fetch_reduced(fetch_fn, b, require_g_valid,
+                                                 f"batch {k + 1} (call 1)")
         if len(df) == 0 and not allow_empty_batch:
             raise RuntimeError(f"batch {k + 1}: no rows for any of {len(b)} sources "
                                f"({len(resp.content)} bytes received); batch left undone")
@@ -124,13 +164,23 @@ def run_fetch(sources_parquet: str, outdir: str, fetch_fn=None, manifest_path: s
         empty_first = ids_without_rows(b, df)
         for i in range(0, len(empty_first), retry_batch_size):   # per-id retry
             sub = empty_first[i:i + retry_batch_size]
-            d2, m2, u2, r2 = _fetch_reduced(fetch_fn, sub)
+            d2, m2, u2, r2 = _fetch_reduced(fetch_fn, sub, require_g_valid,
+                                            f"batch {k + 1} (retry call {len(responses)})")
             responses.append(r2)
             metas.append(m2)
             frames.append(d2)
             n_unexp += u2
         nonempty = [f for f in frames if len(f)]
+        if len({VALID_COL in f.columns for f in nonempty}) > 1:
+            raise RuntimeError(f"batch {k + 1}: some responses carry g_flux and some do not; G "
+                               f"validity would be missing for part of the rows; batch left undone")
         df = pd.concat(nonempty, ignore_index=True) if len(nonempty) > 1 else (nonempty[0] if nonempty else df)
+        if VALID_COL in df.columns and df[VALID_COL].isna().any():     # excluded by the checks above
+            raise AssertionError(f"batch {k + 1}: g_valid has missing values after concatenation")
+        n_dup = duplicate_transits(df)
+        if n_dup:
+            raise RuntimeError(f"batch {k + 1}: {n_dup} duplicate (source_id, transit_id) rows; "
+                               f"batch left undone")
         no_rows = ids_without_rows(b, df)
         recovered = sorted(set(empty_first) - set(no_rows))
         assert_no_photometry(df)

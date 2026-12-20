@@ -33,6 +33,7 @@ TIME_SYSTEMS = {                    # name -> JD offset added to the stored time
     "jd": 0.0,
 }
 SHAPES = ("box", "triangular")
+VALID = "g_valid"                   # per-transit G validity column (epoch.VALID_COL)
 
 
 # ------------------------------------------------------------------ time units
@@ -160,13 +161,20 @@ def run_recovery(epochs: pd.DataFrame, sources: pd.DataFrame, *, start_jd: float
                  depth: float, faint_limit: float, visit_gap: float, ks=(1, 2, 3),
                  missing_as_zero: bool = True) -> "pd.DataFrame":
     """Per source x event x k fractions. ``epochs`` columns: source_id, g_obs_time
-    (already filtered to usable transits). ``sources`` should hold only sources with
-    epoch rows (ids without any rows are reported apart, not scored); a listed source
-    without usable transits scores zero if missing_as_zero, else is skipped.
+    (already filtered to usable transits; a missing or non-finite value raises).
+    ``sources`` (unique ids, finite G) should hold only sources with epoch rows (ids
+    without any rows get ``unrecoverable_rows``); a listed source without usable
+    transits scores zero if missing_as_zero, else is skipped.
     Times are converted to JD with time_offset_jd;
     times outside [start_jd, end_jd] are dropped before visits are formed (callers that
     report the count use ``in_window_mask`` first)."""
     import pandas as pd
+    # no missing value may reach the scoring: times, validity, ids and G are checked here
+    assert_no_missing(epochs, ["source_id", "g_obs_time", *([VALID] if VALID in epochs.columns else [])],
+                      "epochs passed to run_recovery")
+    assert_no_missing(sources, ["source_id", "G"], "sources passed to run_recovery")
+    if len(sources) and sources["source_id"].duplicated().any():
+        raise ValueError("duplicate source ids passed to run_recovery")
     evs = events(durations, shapes)
     grouped = {sid: g["g_obs_time"].to_numpy(float) for sid, g in epochs.groupby("source_id")}
     rows = []
@@ -176,7 +184,7 @@ def run_recovery(epochs: pd.DataFrame, sources: pd.DataFrame, *, start_jd: float
         if t is None and not missing_as_zero:
             continue
         if t is not None:
-            t = t[np.isfinite(t)] + time_offset_jd
+            t = t + time_offset_jd
             t = np.sort(t[(t >= start_jd) & (t <= end_jd)])
         else:
             t = np.zeros(0)
@@ -188,7 +196,33 @@ def run_recovery(epochs: pd.DataFrame, sources: pd.DataFrame, *, start_jd: float
             r.update(source_id=sid, n_transits=int(t.size),
                      n_visits=int(vid.max() + 1) if vid.size else 0, has_epochs=sid in grouped)
             rows.append(r)
-    return pd.DataFrame(rows)
+    out = pd.DataFrame(rows)
+    assert_no_missing(out, STAT_COLS if len(out) else [], "recovery results")
+    return out
+
+
+def unrecoverable_rows(source_ids, durations, shapes, ks=(1, 2, 3)) -> "pd.DataFrame":
+    """Result rows (same columns as ``run_recovery``) for ids that Gaia cannot search
+    because they have no epoch rows at all: every fraction is zero."""
+    import pandas as pd
+    rows = [dict(duration=D, shape=sh, k=k, frac=0.0, frac_out=0.0, frac_both=0.0,
+                 source_id=int(sid), n_transits=0, n_visits=0, has_epochs=False)
+            for sid in source_ids for D, sh in events(durations, shapes) for k in ks]
+    return pd.DataFrame(rows, columns=["duration", "shape", "k", *STAT_COLS, "source_id",
+                                       "n_transits", "n_visits", "has_epochs"])
+
+
+def assert_no_missing(df, cols, what: str) -> None:
+    """Raise AssertionError if any of ``cols`` is absent or holds a missing or non-finite
+    value (an explicit raise, not ``assert``, so it holds under python -O)."""
+    for c in cols:
+        if c not in df.columns:
+            raise AssertionError(f"{what}: column {c!r} missing")
+        v = df[c]
+        if v.isna().any():
+            raise AssertionError(f"{what}: {int(v.isna().sum())} missing values in {c!r}")
+        if v.dtype.kind == "f" and not np.isfinite(v.to_numpy(float)).all():
+            raise AssertionError(f"{what}: non-finite values in {c!r}")
 
 
 # ----------------------------------------------------------------- aggregation
@@ -286,6 +320,7 @@ def weighted(res, weights: dict | None, target_bins, stat: str = "frac_out",
     sw = _strata_weights(res, weights, target_bins, allow_mismatch)
     total = sum(parse_weights(weights, target_bins).values()) if weights is not None else None
     r = res[res["mag_bin"].isin(list(target_bins))].copy()
+    assert_no_missing(r, [stat, "beta_band", "mag_bin"], "weighted")
     r["stratum"] = [stratum_key(b, m) for b, m in zip(r.beta_band, r.mag_bin)]
     st = r.groupby(["duration", "shape", "k", "stratum"])[stat].mean().reset_index()
     out = []
@@ -325,6 +360,7 @@ def bootstrap_weighted(res, weights, target_bins, event, n_boot: int, seed: int,
     With every position drawn once the value equals ``weighted``."""
     D, sh, k = event
     r = res[(res.duration == D) & (res["shape"] == sh) & (res.k == k)]
+    assert_no_missing(r, [stat, "pos_id", "beta_band", "mag_bin"], "bootstrap_weighted")
     sw = _strata_weights(r, weights, target_bins, allow_mismatch)
     strata = list(sw)
     w = np.array([sw[s] for s in strata], dtype=float)

@@ -10,7 +10,8 @@
     "usable transit: finite g_obs_time inside the mission window (rows outside are dropped before visit grouping and counted) and g_valid (g_flux present); require_g_valid with no g_valid column is an error. No per-transit flag filtering (flag semantics not yet documented).",
     "visit gap: same visit if gap < 2 d. Triangular in-dip = central half (depth > peak/2). Outside visit = a visit all of whose transits are before s or at/after s + D (full event extent); a visit straddling an edge is not outside. Faint loss uses each source's own G and the depth at the transit.",
     "per-id completeness: ids of a DataLink batch without rows are requested once more (retry_batch_size ids per call, 1 = singly); ids still without rows are recorded per batch as no_epoch_rows.",
-    "ids without epoch rows (no_epoch_rows) are reported per stratum (count and fraction of requested ids) and excluded from the recoverability fractions; more than no_epoch_rows_max_fraction of requested ids without rows: no verdict (abort, or INCOMPLETE with --allow-partial). Sources with epoch rows but no usable transit count as zero (sources_without_usable_transits_count_as_zero).",
+    "ids without epoch rows (no_epoch_rows) cannot be searched by Gaia: they count as NOT recoverable (all fractions zero) in the population value on which the verdict is computed; the value over ids with epoch rows only is reported next to it as the conditional value (weighted_target_conditional.csv). They are also reported per stratum (count and fraction of requested ids). More than no_epoch_rows_max_fraction of requested ids without rows is a data-quality refusal: no verdict (abort, or INCOMPLETE with --allow-partial). Sources with epoch rows but no usable transit count as zero (sources_without_usable_transits_count_as_zero).",
+    "input validation (errors, also with --allow-partial): duplicate source ids in the source list, the plan's batches or the batch records, and duplicate (source_id, transit_id) rows; a batch record whose n_ids, rows, sources_with_rows, g_valid_present, no_epoch_rows, retried, recovered_on_retry or retry_calls disagrees with its Parquet or the plan; g_valid with missing values (g_valid is derived per DataLink response before concatenation, and the fetch refuses a response with rows but without g_flux when require_g_valid); stored magnitude bins that differ from the bins recomputed from G with select.mag_bin_edges. No missing value reaches the scoring.",
     "weighting strata = |beta| band x magnitude bin (D004); density classes are reported only. Weights file: {\"weights\": {\"b<band>|m<mag>\": w}, \"label\": ...}. Verdict only if every planned fetch batch is complete (plan.json), the no_epoch_rows fraction is within the limit and, with a weights file, every weighted stratum has data and every sampled stratum has a positive weight; otherwise abort, or with --allow-partial a PARTIAL / INCOMPLETE result without verdict. Nothing is imputed.",
     "bootstrap: positions resampled with replacement within each |beta| band (n_b draws in band b); a replicate in which a weighted stratum has no source is invalid; the interval uses the valid replicates and the invalid share is reported.",
     "time_system auto: g_obs_time is converted to JD with the one convention (Gaia JD-2455197.5, MJD, JD) under which >=99% of times fall within the mission window +-30 d; the FIELD unit/description is recorded by f1_fetch in votable_meta.json.",
@@ -53,7 +54,7 @@
     "no_epoch_rows_max_fraction": 0.05,
     "density_class_edges_deg2": [5000, 30000],
     "target_mag_bins": [0, 1, 2],
-    "weights_file": null,
+    "weights_file": "experiments/T001/weights.json",
     "n_boot": 1000,
     "verdict": {
       "duration_days": 300,

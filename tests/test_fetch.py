@@ -26,7 +26,7 @@ def make_ids(n):
     return np.array([OK_CELLS[i % len(OK_CELLS)] * SHIFT + 1000 + i for i in range(n)], dtype=np.int64)
 
 
-def fake_votable(ids, n_transits=4, drop_last=True):
+def fake_votable(ids, n_transits=4, drop_last=True, g_flux=True):
     ids = list(ids)[:-1] if drop_last and len(ids) > 1 else list(ids)
     rows = len(ids) * n_transits
     sid = np.repeat(np.array(ids, dtype=np.int64), n_transits)
@@ -41,7 +41,8 @@ def fake_votable(ids, n_transits=4, drop_last=True):
     flux = SENTINEL + np.arange(rows) * 0.5
     mask = np.zeros(rows, bool)
     mask[::3] = True
-    t["g_flux"] = MaskedColumn(flux, mask=mask)
+    if g_flux:
+        t["g_flux"] = MaskedColumn(flux, mask=mask)
     t["g_flux_error"] = flux + 0.125
     t["g_flux_over_error"] = flux + 0.25
     t["g_mag"] = flux + 0.375
@@ -59,11 +60,13 @@ def fake_votable(ids, n_transits=4, drop_last=True):
 
 class FakeFetch:
     """Drops the last id of every multi-id call (a partial DataLink answer); ids in
-    ``never`` never return rows; calls listed in ``fail_on`` (1-based) raise."""
+    ``never`` never return rows; calls listed in ``fail_on`` (1-based) raise; calls in
+    ``no_flux_on`` answer without a g_flux column."""
 
-    def __init__(self, never=(), fail_on=()):
+    def __init__(self, never=(), fail_on=(), no_flux_on=()):
         self.calls, self.sizes = 0, []
         self.never, self.fail_on = {int(x) for x in never}, set(fail_on)
+        self.no_flux_on = set(no_flux_on)
 
     def __call__(self, ids):
         assert len(ids) <= 50
@@ -72,7 +75,8 @@ class FakeFetch:
         if self.calls in self.fail_on:
             raise archive.ArchiveError("HTTP 503: busy")
         keep = [i for i in ids if int(i) not in self.never]
-        content = fake_votable(keep, drop_last=len(ids) > 1) if keep else b""
+        content = fake_votable(keep, drop_last=len(ids) > 1,
+                               g_flux=self.calls not in self.no_flux_on) if keep else b""
         return archive.Response(url=archive.datalink_epoch_url(ids), status=200,
                                 content=content, headers={"Last-Modified": "Sun, 20 Dec 2026"})
 
@@ -316,3 +320,71 @@ def test_column_names_recorded(tmp_path):
     for k in range(2):
         b = json.loads((out / "batches" / f"batch_{k:05d}.json").read_text())
         assert b["columns_received"] == names and b["g_valid_present"] is True
+
+
+# ------------------------------------------------- round 3: input validation
+def test_duplicate_ids_in_source_list_refused(tmp_path):
+    ids = make_ids(5)
+    lst = write_list(tmp_path, np.append(ids, ids[2]))
+    fake = FakeFetch()
+    with pytest.raises(RuntimeError, match="duplicate source ids"):
+        run_fetch(lst, str(tmp_path / "f"), fetch_fn=fake, log=lambda *a: None)
+    assert fake.calls == 0 and not (tmp_path / "f" / "plan.json").exists()
+
+
+def test_response_without_g_flux_is_an_error_even_if_retry_has_it(tmp_path):
+    # call 1 (5 ids, last dropped) has no g_flux; the retry of the dropped id has it.
+    # Concatenated, the rows of call 1 would get a missing g_valid: refused, batch undone.
+    ids = make_ids(5)
+    lst = write_list(tmp_path, ids)
+    out = tmp_path / "f"
+    with pytest.raises(RuntimeError, match=r"call 1\): response has 16 rows but no g_flux"):
+        run_fetch(lst, str(out), fetch_fn=FakeFetch(no_flux_on={1}), log=lambda *a: None)
+    assert not (out / "batches" / "batch_00000.parquet").exists()
+    assert not (out / "batches" / "batch_00000.json").exists()
+    # the retry without g_flux is refused just the same
+    with pytest.raises(RuntimeError, match=r"retry call 1\): response has 4 rows but no g_flux"):
+        run_fetch(lst, str(out), fetch_fn=FakeFetch(no_flux_on={2}), log=lambda *a: None)
+    assert not (out / "batches" / "batch_00000.parquet").exists()
+
+
+def test_mixed_g_flux_refused_without_require(tmp_path):
+    # require_g_valid off: a batch without any g_flux is kept (no g_valid column), but
+    # responses that disagree within a batch are still an error
+    ids = make_ids(5)
+    lst = write_list(tmp_path, ids)
+    with pytest.raises(RuntimeError, match="some responses carry g_flux and some do not"):
+        run_fetch(lst, str(tmp_path / "a"), fetch_fn=FakeFetch(no_flux_on={1}),
+                  require_g_valid=False, log=lambda *a: None)
+    assert not (tmp_path / "a" / "batches" / "batch_00000.parquet").exists()
+    run_fetch(lst, str(tmp_path / "b"), fetch_fn=FakeFetch(no_flux_on={1, 2}),
+              require_g_valid=False, log=lambda *a: None)
+    df = pd.read_parquet(tmp_path / "b" / "batches" / "batch_00000.parquet")
+    assert "g_valid" not in df.columns and len(df) == 20
+    rec = json.loads((tmp_path / "b" / "batches" / "batch_00000.json").read_text())
+    assert rec["g_valid_present"] is False
+
+
+def test_batch_g_valid_never_missing(tmp_path):
+    ids = make_ids(5)
+    out = tmp_path / "f"
+    run_fetch(write_list(tmp_path, ids), str(out), fetch_fn=FakeFetch(), log=lambda *a: None)
+    df = pd.read_parquet(out / "batches" / "batch_00000.parquet")
+    assert len(df) == 20 and df["g_valid"].notna().all()
+
+
+def test_duplicate_transit_rows_refused(tmp_path, monkeypatch):
+    import lastlightout.f1fetch as ff
+    ids = make_ids(3)
+    real = ff.reduce_votable
+
+    def doubled(content):                       # every row of the answer twice
+        df, meta = real(content)
+        return pd.concat([df, df], ignore_index=True), meta
+
+    monkeypatch.setattr(ff, "reduce_votable", doubled)
+    fetch = lambda b: archive.Response(archive.datalink_epoch_url(b), 200,
+                                       fake_votable(b, drop_last=False), {})
+    with pytest.raises(RuntimeError, match=r"12 duplicate \(source_id, transit_id\) rows"):
+        run_fetch(write_list(tmp_path, ids), str(tmp_path / "f"), fetch_fn=fetch, log=lambda *a: None)
+    assert not (tmp_path / "f" / "batches" / "batch_00000.parquet").exists()
