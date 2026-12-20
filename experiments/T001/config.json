@@ -9,10 +9,12 @@
     "magnitude bins right-closed: G<=15, 15<G<=17, 17<G<=19, 19<G<=20.5; target G<=19 = bins 0-2. Per position 5 per bin, shortfall redistributed round-robin.",
     "usable transit: finite g_obs_time inside the mission window (rows outside are dropped before visit grouping and counted) and g_valid (g_flux present); require_g_valid with no g_valid column is an error. No per-transit flag filtering (flag semantics not yet documented).",
     "visit gap: same visit if gap < 2 d. Triangular in-dip = central half (depth > peak/2). Outside visit = a visit all of whose transits are before s or at/after s + D (full event extent); a visit straddling an edge is not outside. Faint loss uses each source's own G and the depth at the transit.",
-    "verdict only if every planned fetch batch is complete (plan.json) and, with a weights file, every weighted stratum has sources with epochs; otherwise abort, or with --allow-partial / --allow-missing-strata a PARTIAL (no verdict) / PROVISIONAL result.",
+    "per-id completeness: ids of a DataLink batch without rows are requested once more (retry_batch_size ids per call, 1 = singly); ids still without rows are recorded per batch as no_epoch_rows.",
+    "ids without epoch rows (no_epoch_rows) are reported per stratum (count and fraction of requested ids) and excluded from the recoverability fractions; more than no_epoch_rows_max_fraction of requested ids without rows: no verdict (abort, or INCOMPLETE with --allow-partial). Sources with epoch rows but no usable transit count as zero (sources_without_usable_transits_count_as_zero).",
+    "weighting strata = |beta| band x magnitude bin (D004); density classes are reported only. Weights file: {\"weights\": {\"b<band>|m<mag>\": w}, \"label\": ...}. Verdict only if every planned fetch batch is complete (plan.json), the no_epoch_rows fraction is within the limit and, with a weights file, every weighted stratum has data and every sampled stratum has a positive weight; otherwise abort, or with --allow-partial a PARTIAL / INCOMPLETE result without verdict. Nothing is imputed.",
+    "bootstrap: positions resampled with replacement within each |beta| band (n_b draws in band b); a replicate in which a weighted stratum has no source is invalid; the interval uses the valid replicates and the invalid share is reported.",
     "time_system auto: g_obs_time is converted to JD with the one convention (Gaia JD-2455197.5, MJD, JD) under which >=99% of times fall within the mission window +-30 d; the FIELD unit/description is recorded by f1_fetch in votable_meta.json.",
-    "sources listed but without epoch rows count as zero recoverability (missing_sources_count_as_zero).",
-    "weights_file null = EQUAL weights over (beta band, magnitude bin, density class) strata with data: verdict is PROVISIONAL until population weights from TAP counts are supplied."
+    "weights_file null = EQUAL weights over the sampled (beta band, magnitude bin) strata: verdict is PROVISIONAL until population weights from TAP counts are supplied."
   ],
   "select": {
     "n_beta_bands": 5,
@@ -30,7 +32,8 @@
     "timeout_s": 900,
     "retries": 5,
     "backoff_s": 30,
-    "min_interval_s": 5
+    "min_interval_s": 5,
+    "retry_batch_size": 1
   },
   "recover": {
     "mission_start": "2014-07-25",
@@ -46,7 +49,8 @@
     "seed": 20261221,
     "depth_mag": 0.5,
     "faint_limit_g": 20.7,
-    "missing_sources_count_as_zero": true,
+    "sources_without_usable_transits_count_as_zero": true,
+    "no_epoch_rows_max_fraction": 0.05,
     "density_class_edges_deg2": [5000, 30000],
     "target_mag_bins": [0, 1, 2],
     "weights_file": null,

@@ -5,7 +5,9 @@ Usage:  py scripts/f1_fetch.py SOURCES_PARQUET OUTDIR [--config ...] [--max-batc
 Keeps only source_id, transit_id, g_obs_time, the *_flags columns and g_valid
 (g_flux present and finite). Flux, magnitude and error columns are dropped in
 memory before anything is written. Resumable: finished batches are skipped.
-Prints progress counts only.
+Ids of a batch that return no rows are requested once more (fetch.retry_batch_size
+ids per call, 1 = singly); ids still without rows are recorded per batch as
+no_epoch_rows in batches/batch_<k>.json. Prints progress counts only.
 """
 from __future__ import annotations
 
@@ -38,7 +40,8 @@ def main(argv=None):
                               retries=fc["retries"], backoff=fc["backoff_s"],
                               min_interval=fc["min_interval_s"])
     run_fetch(a.sources, a.outdir, fetch_fn=fetch, batch_size=fc["batch_size"],
-              max_batches=a.max_batches, allow_empty_batch=a.allow_empty_batch)
+              max_batches=a.max_batches, allow_empty_batch=a.allow_empty_batch,
+              retry_batch_size=fc.get("retry_batch_size", 1))
 
 
 if __name__ == "__main__":

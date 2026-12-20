@@ -56,10 +56,13 @@ def log_query(qlog: str, pos_id, cell, kind, outcome, content: bytes, raw_file: 
 
 
 def _validate(df, cell: int, kind: str) -> None:
+    """Hold-out / cell violations raise AssertionError (fatal, never retried); a COUNT
+    reply that is not one non-negative integer raises TapFormatError (retried)."""
     if kind == "select":
         fs.check_cell_response(df, cell)       # no held-out source, all inside the cell
-    elif len(df) != 1 or df["n"].dtype.kind not in "iu":
-        raise archive.TapFormatError(f"cell {cell}: COUNT response is not one integer")
+    elif len(df) != 1 or df["n"].dtype.kind not in "iu" or int(df["n"].iloc[0]) < 0:
+        raise archive.TapFormatError(f"cell {cell}: COUNT response is not one non-negative integer "
+                                     f"({len(df)} rows)")
 
 
 def cached_query(query: str, *, outdir: str, cell: int, kind: str, pos_id: int,
@@ -67,9 +70,12 @@ def cached_query(query: str, *, outdir: str, cell: int, kind: str, pos_id: int,
     """Run a TAP query once; the response is cached under a hash of (cell, query text).
 
     Returns (DataFrame, sent). A cached file is re-validated and nothing is sent or logged.
-    A response without the expected CSV header is re-sent (FORMAT_ATTEMPTS in all), then
-    raises; it is never cached and never read as an empty cell. A select response is
-    checked for held-out or out-of-cell sources before anything from it is written.
+    A malformed response (no expected CSV header, header-only reply that is not well
+    formed, COUNT reply that is not one integer) is logged as bad_format and re-sent
+    (FORMAT_ATTEMPTS in all), then raises; it is never cached and never read as an empty
+    cell. A well-formed header-only select reply is an empty cell: cached, and logged
+    as ok_empty. A select response is checked for held-out or out-of-cell sources
+    before anything from it is written.
     """
     expected = fs.SELECT_COLS if kind == "select" else fs.COUNT_COLS
     path = raw_path(outdir, cell, kind, query)
@@ -85,12 +91,13 @@ def cached_query(query: str, *, outdir: str, cell: int, kind: str, pos_id: int,
         resp = query_fn(query)
         try:
             df = archive.parse_tap_csv(resp.content, expected)
+            if len(df) == 0:
+                archive.check_empty_tap_response(resp)
+            _validate(df, cell, kind)
         except archive.TapFormatError as e:
             err = e
             log_query(qlog, pos_id, cell, kind, "bad_format", resp.content, "", query)
             continue
-        try:
-            _validate(df, cell, kind)
         except AssertionError:
             log_query(qlog, pos_id, cell, kind, "rejected_not_written", resp.content, "", query)
             raise
@@ -99,10 +106,11 @@ def cached_query(query: str, *, outdir: str, cell: int, kind: str, pos_id: int,
             f.write(resp.content)
         os.replace(tmp, path)
         archive.record(resp, os.path.join(outdir, "MANIFEST.tsv"))
-        log_query(qlog, pos_id, cell, kind, "ok", resp.content, os.path.basename(path), query)
+        log_query(qlog, pos_id, cell, kind, "ok_empty" if len(df) == 0 else "ok", resp.content,
+                  os.path.basename(path), query)
         return df, True
-    raise archive.TapFormatError(f"cell {cell} ({kind}): {FORMAT_ATTEMPTS} responses without "
-                                 f"the expected CSV header; last: {err}")
+    raise archive.TapFormatError(f"cell {cell} ({kind}): {FORMAT_ATTEMPTS} malformed responses; "
+                                 f"last: {err}")
 
 
 def run(outdir: str, cfg: dict, query_fn=None) -> dict:
@@ -136,7 +144,8 @@ def run(outdir: str, cfg: dict, query_fn=None) -> dict:
         picked = picked.assign(pos_id=p.pos_id, cell=p.cell, beta_band=p.beta_band,
                                lon_bin=p.lon_bin, hemisphere=p.hemisphere, n_cell=n_cell,
                                density_deg2=n_cell / area, capped=capped)
-        picked_all.append(picked)
+        if len(picked):              # an empty cell adds no rows (and no object dtypes)
+            picked_all.append(picked)
         pos_rows.append(dict(pos_id=p.pos_id, cell=p.cell, n_redraws=p.n_redraws,
                              beta_band=p.beta_band, lon_bin=p.lon_bin,
                              hemisphere=p.hemisphere, ecl_lon=p.ecl_lon, ecl_lat=p.ecl_lat,
@@ -144,6 +153,8 @@ def run(outdir: str, cfg: dict, query_fn=None) -> dict:
                              density_deg2=n_cell / area,
                              n_eligible_in_sample=counts["n_eligible"],
                              n_picked=counts["n_picked"]))
+    if not picked_all:
+        raise RuntimeError("no sources selected in any cell")
     src = pd.concat(picked_all, ignore_index=True).rename(columns={"phot_g_mean_mag": "G"})
     src = src[["source_id", "pos_id", "cell", "beta_band", "lon_bin", "hemisphere", "mag_bin",
                "G", "n_cell", "density_deg2", "capped"]]
@@ -160,7 +171,8 @@ def run(outdir: str, cfg: dict, query_fn=None) -> dict:
     with open(os.path.join(outdir, "select_config_used.json"), "w") as f:
         json.dump(dict(cfg["select"], hpx_backend=hpx.backend(),
                        cell_area_deg2=area), f, indent=2)
-    return dict(src=src, pos=pos, sha=sha, n_sent=n_sent)
+    return dict(src=src, pos=pos, sha=sha, n_sent=n_sent,
+                n_empty_cells=int((pos["n_cell"] == 0).sum()) if len(pos) else 0)
 
 
 def report(res: dict, cfg: dict) -> None:
@@ -168,7 +180,8 @@ def report(res: dict, cfg: dict) -> None:
     labels = fs.MAG_BIN_LABELS
     print(f"positions (level-8 cells, none held out): {len(pos)}  capped cells: "
           f"{int(pos.capped.sum())}  centre redraws (held-out or repeated cell): "
-          f"{int(pos.n_redraws.sum())}  TAP queries sent this run: {res.get('n_sent', 0)}")
+          f"{int(pos.n_redraws.sum())}  TAP queries sent this run: {res.get('n_sent', 0)}  "
+          f"empty cells (well-formed header-only reply): {res.get('n_empty_cells', 0)}")
     print(f"sources selected: {len(src)}  positions with <{cfg['select']['n_per_position']} "
           f"picked: {int((pos.n_picked < cfg['select']['n_per_position']).sum())}")
     t = pd.crosstab(src.beta_band, src.mag_bin).reindex(columns=range(len(labels)), fill_value=0)

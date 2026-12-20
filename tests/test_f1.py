@@ -216,49 +216,81 @@ def test_weighted_equal_and_table():
     res = pd.DataFrame(rows)
     eq = f1.weighted(res, None, [0, 1, 2])
     assert eq["value"].iloc[0] == pytest.approx((0.2 + 0.6 + 0.4) / 3)     # bin 3 excluded
-    w = {"b0|m0|d0": 1.0, "b0|m1|d0": 0.0, "b1|m2|d1": 3.0, "b2|m0|d0": 4.0, "b1|m3|d1": 9.0}
+    w = {"b0|m0": 1.0, "b0|m1": 2.0, "b1|m2": 3.0, "b1|m3": 9.0}             # m3: not target
     tw = f1.weighted(res, w, [0, 1, 2])
-    assert tw["value"].iloc[0] == pytest.approx((0.2 * 1 + 0.4 * 3) / 4)
-    assert tw["weight_coverage"].iloc[0] == pytest.approx(4 / 8)            # b2|m0|d0 has no data
+    assert tw["value"].iloc[0] == pytest.approx((0.2 * 1 + 0.6 * 2 + 0.4 * 3) / 6)
+    assert tw["weight_coverage"].iloc[0] == pytest.approx(1.0)
+    assert int(tw["n_strata"].iloc[0]) == 3
 
 
-def test_missing_strata():
+def test_density_is_not_a_stratum():
     pd = _pandas()
-    res = pd.DataFrame(dict(beta_band=[0, 1, 2], mag_bin=[0, 1, 3], density_class=[0, 0, 0],
-                            has_epochs=[True, False, True]))
-    w = {"b0|m0|d0": 1.0, "b1|m1|d0": 1.0, "b2|m3|d0": 1.0, "b4|m2|d1": 0.0, "b3|m2|d0": 2.0}
-    # b1|m1|d0: only a source without epochs; b3|m2|d0: no source; m3 not in target;
-    # zero weight not required
-    assert f1.missing_strata(res, w, [0, 1, 2]) == ["b1|m1|d0", "b3|m2|d0"]
-    with pytest.raises(ValueError):
-        f1.missing_strata(res, {"x": 1.0}, [0, 1, 2])
-    with pytest.raises(ValueError):
-        f1.missing_strata(res, {"b0|m0|d0": -1.0}, [0, 1, 2])
+    # one band x mag stratum, sources in two density classes: pooled (mean over sources)
+    res = pd.DataFrame(dict(duration=300.0, shape="box", k=2, source_id=[1, 2, 3], beta_band=0,
+                            mag_bin=1, density_class=[0, 0, 2], frac=[0.1, 0.1, 0.7],
+                            frac_out=[0.1, 0.1, 0.7], frac_both=0.0))
+    assert f1.sampled_strata(res, [0, 1, 2]) == {"b0|m1"}
+    assert f1.weighted(res, {"b0|m1": 5.0}, [0, 1, 2])["value"].iloc[0] == pytest.approx(0.3)
+    # density-keyed weights (the old b|m|d form) are refused, never silently matched
+    for bad in ({"b0|m1|d0": 1.0}, {"x": 1.0}, {"b0|m1": -1.0}, {"b0|m1": float("nan")}):
+        with pytest.raises(ValueError):
+            f1.parse_weights(bad, [0, 1, 2])
+    with pytest.raises(ValueError, match="D004"):
+        f1.weighted(res, {"b0|m1|d0": 1.0}, [0, 1, 2])
+
+
+def test_strata_mismatch_both_directions():
+    pd = _pandas()
+    res = pd.DataFrame(dict(duration=300.0, shape="box", k=2, source_id=[1, 2, 3, 4],
+                            beta_band=[0, 1, 2, 2], mag_bin=[0, 1, 3, 2], density_class=0,
+                            frac=0.5, frac_out=0.5, frac_both=0.5))
+    # sampled target strata: b0|m0, b1|m1, b2|m2 (b2|m3 is outside the target bins)
+    w = {"b0|m0": 1.0, "b1|m1": 1.0, "b2|m2": 1.0, "b2|m3": 1.0, "b4|m2": 0.0}
+    assert f1.strata_mismatch(res, w, [0, 1, 2]) == ([], [])               # zero weight: not required
+    w_extra = dict(w, **{"b3|m2": 2.0})                                     # weighted, no data
+    assert f1.strata_mismatch(res, w_extra, [0, 1, 2]) == (["b3|m2"], [])
+    w_short = {"b0|m0": 1.0, "b1|m1": 0.0}                                  # b1|m1 zero, b2|m2 absent
+    assert f1.strata_mismatch(res, w_short, [0, 1, 2]) == ([], ["b1|m1", "b2|m2"])
+    for bad in (w_extra, w_short):
+        with pytest.raises(ValueError, match="no data|no weight"):
+            f1.weighted(res, bad, [0, 1, 2])
+    # allow_mismatch (PROVISIONAL, no verdict): common strata only, coverage reported
+    got = f1.weighted(res, w_extra, [0, 1, 2], allow_mismatch=True)
+    assert got["value"].iloc[0] == pytest.approx(0.5)
+    assert got["weight_coverage"].iloc[0] == pytest.approx(3 / 5)
+    assert "no data: b3|m2" in f1.mismatch_message(["b3|m2"], [])
 
 
 def _boot_res(pd, band_values, n_per_pos=3):
-    """Rows for one event: positions with a constant per-source value each."""
+    """Rows for one event: positions with a constant per-source value each. An entry
+    (band, mag, vals) adds one position per value; mag may be a tuple of bins, giving
+    every position n_per_pos sources in each of those bins."""
     rows, sid = [], 0
     for band, mag, vals in band_values:
+        mags = mag if isinstance(mag, tuple) else (mag,)
         for v in vals:
             pos = len({r["pos_id"] for r in rows})
-            for _ in range(n_per_pos):
-                rows.append(dict(duration=300.0, shape="box", k=2, source_id=sid, pos_id=pos,
-                                 beta_band=band, mag_bin=mag, density_class=0,
-                                 frac=v, frac_out=v, frac_both=v))
-                sid += 1
+            for m in mags:
+                for _ in range(n_per_pos):
+                    rows.append(dict(duration=300.0, shape="box", k=2, source_id=sid, pos_id=pos,
+                                     beta_band=band, mag_bin=m, density_class=0,
+                                     frac=v, frac_out=v, frac_both=v))
+                    sid += 1
     return pd.DataFrame(rows)
+
+
+EV = (300.0, "box", 2)
 
 
 def test_bootstrap_weighted_constant_within_band():
     pd = _pandas()
     # every position in a band has the same value: every replicate equals the point value
     res = _boot_res(pd, [(0, 0, [0.2, 0.2, 0.2]), (1, 1, [0.8, 0.8])])
-    w = {"b0|m0|d0": 1.0, "b1|m1|d0": 3.0}
+    w = {"b0|m0": 1.0, "b1|m1": 3.0}
     point = f1.weighted(res, w, [0, 1, 2])["value"].iloc[0]
     assert point == pytest.approx((0.2 + 3 * 0.8) / 4)
-    boot = f1.bootstrap_weighted(res, w, [0, 1, 2], (300.0, "box", 2), 50, seed=1)
-    assert boot.shape == (50,) and np.allclose(boot, point)
+    boot, invalid = f1.bootstrap_weighted(res, w, [0, 1, 2], EV, 50, seed=1)
+    assert boot.shape == (50,) and not invalid.any() and np.allclose(boot, point)
 
 
 def test_bootstrap_weighted_resamples_positions_within_band():
@@ -267,16 +299,47 @@ def test_bootstrap_weighted_resamples_positions_within_band():
     # A replicate draws 2 positions with replacement in band 0: stratum mean 0, 0.5 or 1
     # with probabilities 1/4, 1/2, 1/4; weights 1 : 3 -> value (x + 1.5) / 4.
     res = _boot_res(pd, [(0, 0, [0.0, 1.0]), (1, 1, [0.5, 0.5])])
-    w = {"b0|m0|d0": 1.0, "b1|m1|d0": 3.0}
-    boot = f1.bootstrap_weighted(res, w, [0, 1, 2], (300.0, "box", 2), 800, seed=2)
+    w = {"b0|m0": 1.0, "b1|m1": 3.0}
+    boot, invalid = f1.bootstrap_weighted(res, w, [0, 1, 2], EV, 800, seed=2)
+    assert not invalid.any()
     x = boot * 4 - 1.5
     assert np.allclose(np.sort(np.unique(np.round(x, 9))), [0.0, 0.5, 1.0])
     share = [np.mean(np.isclose(x, v)) for v in (0.0, 0.5, 1.0)]
     assert share == pytest.approx([0.25, 0.5, 0.25], abs=0.07)      # sd <= 0.018
     # reproducible for a seed; other events are ignored
     other = res.assign(duration=30.0, frac_out=9.0)
-    b2 = f1.bootstrap_weighted(pd.concat([res, other]), w, [0, 1, 2], (300.0, "box", 2), 800, seed=2)
+    b2, _ = f1.bootstrap_weighted(pd.concat([res, other]), w, [0, 1, 2], EV, 800, seed=2)
     assert np.array_equal(boot, b2)
+
+
+def test_bootstrap_keeps_every_band():
+    pd = _pandas()
+    # band 0 has one position, band 1 has six. Unstratified resampling over all seven
+    # would leave band 0 out in (6/7)^7 = 34 % of replicates; stratified it is always in,
+    # so no replicate is invalid.
+    res = _boot_res(pd, [(0, 0, [0.9]), (1, 1, [0.0, 0.1, 0.2, 0.3, 0.4, 0.5])])
+    boot, invalid = f1.bootstrap_weighted(res, {"b0|m0": 1.0, "b1|m1": 1.0}, [0, 1, 2], EV, 400, seed=3)
+    assert not invalid.any() and np.isfinite(boot).all()
+    # equal weights: same strata, same answer
+    beq, ieq = f1.bootstrap_weighted(res, None, [0, 1, 2], EV, 400, seed=3)
+    assert not ieq.any() and np.allclose(beq, boot)
+
+
+def test_bootstrap_replicate_with_empty_stratum_is_invalid():
+    pd = _pandas()
+    # band 0: position A has sources in m0 and m1, position B only in m0. Stratum b0|m1
+    # rests on A alone and is empty when both draws pick B: probability 1/4.
+    res = _boot_res(pd, [(0, (0, 1), [0.2]), (0, 0, [0.6]), (1, 2, [0.5, 0.5])])
+    w = {"b0|m0": 1.0, "b0|m1": 1.0, "b1|m2": 1.0}
+    boot, invalid = f1.bootstrap_weighted(res, w, [0, 1, 2], EV, 2000, seed=4)
+    assert invalid.mean() == pytest.approx(0.25, abs=0.04)          # sd 0.01
+    assert np.isnan(boot[invalid]).all() and np.isfinite(boot[~invalid]).all()
+    # valid replicates contain A at least once: b0|m1 = 0.2 always;
+    # b0|m0 = 0.2 (A twice) or 0.4 (A and B); value = (b0|m0 + 0.2 + 0.5) / 3
+    vals = np.unique(np.round(boot[~invalid], 9))
+    assert np.allclose(vals, [(0.2 + 0.7) / 3, (0.4 + 0.7) / 3])
+    _, ieq = f1.bootstrap_weighted(res, None, [0, 1, 2], EV, 2000, seed=4)
+    assert np.array_equal(ieq, invalid)
 
 
 def test_verdict_thresholds():

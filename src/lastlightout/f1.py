@@ -20,6 +20,7 @@ Definitions (PLAN.md, with the choices the plan leaves open stated here):
 from __future__ import annotations
 
 import datetime as _dt
+import re
 
 import numpy as np
 
@@ -159,7 +160,10 @@ def run_recovery(epochs: pd.DataFrame, sources: pd.DataFrame, *, start_jd: float
                  depth: float, faint_limit: float, visit_gap: float, ks=(1, 2, 3),
                  missing_as_zero: bool = True) -> "pd.DataFrame":
     """Per source x event x k fractions. ``epochs`` columns: source_id, g_obs_time
-    (already filtered to usable transits). Times are converted to JD with time_offset_jd;
+    (already filtered to usable transits). ``sources`` should hold only sources with
+    epoch rows (ids without any rows are reported apart, not scored); a listed source
+    without usable transits scores zero if missing_as_zero, else is skipped.
+    Times are converted to JD with time_offset_jd;
     times outside [start_jd, end_jd] are dropped before visits are formed (callers that
     report the count use ``in_window_mask`` first)."""
     import pandas as pd
@@ -202,54 +206,95 @@ def stratum_table(res, by: list[str]):
     return t.reset_index()
 
 
-def stratum_key(band, mag, dens) -> str:
-    return f"b{int(band)}|m{int(mag)}|d{int(dens)}"
+# Weighting strata (D004): |ecliptic latitude| band x magnitude bin. Density is a
+# reporting dimension only and never part of a weight key.
+_KEY = re.compile(r"^b(\d+)\|m(\d+)$")
 
 
-def _target_weights(weights: dict, target_bins) -> dict:
+def stratum_key(band, mag) -> str:
+    return f"b{int(band)}|m{int(mag)}"
+
+
+def parse_weights(weights: dict, target_bins) -> dict:
+    """Validate a weights mapping {"b<band>|m<mag>": weight} and return the entries in the
+    target magnitude bins. Any other key form (e.g. with a density part) is an error."""
     tb = {int(b) for b in target_bins}
     out = {}
     for s, v in weights.items():
-        parts = s.split("|")
-        if len(parts) != 3 or not (parts[0][:1], parts[1][:1], parts[2][:1]) == ("b", "m", "d"):
-            raise ValueError(f"weight key {s!r} is not of the form b<band>|m<mag>|d<density>")
-        if float(v) < 0 or not np.isfinite(float(v)):
+        m = _KEY.match(str(s))
+        if not m:
+            raise ValueError(f"weight key {s!r} is not of the form b<band>|m<mag> (strata are "
+                             f"|ecliptic latitude| band x magnitude bin; density is not a weight, D004)")
+        v = float(v)
+        if not np.isfinite(v) or v < 0:
             raise ValueError(f"weight for {s!r} must be finite and >= 0")
-        if int(parts[1][1:]) in tb:
-            out[s] = float(v)
+        if int(m.group(2)) in tb:
+            out[s] = v
     return out
 
 
-def missing_strata(res, weights: dict, target_bins) -> list[str]:
-    """Strata (in the target magnitude bins) that carry weight > 0 but have no source with
-    epoch data in ``res`` (a stratum made only of sources without epochs counts as
-    missing)."""
+def sampled_strata(res, target_bins) -> set:
+    """Strata (target magnitude bins) with at least one scored source in ``res``. Callers
+    remove sources without any epoch rows beforehand (they are reported separately);
+    a scored source without usable transits is data (recoverability zero)."""
     r = res[res["mag_bin"].isin(list(target_bins))]
-    if "has_epochs" in r.columns:
-        r = r[r["has_epochs"].astype(bool)]
-    have = {stratum_key(b, m, d) for b, m, d in zip(r.beta_band, r.mag_bin, r.density_class)}
-    return sorted(s for s, v in _target_weights(weights, target_bins).items()
-                  if v > 0 and s not in have)
+    return {stratum_key(b, m) for b, m in zip(r.beta_band, r.mag_bin)}
 
 
-def weighted(res, weights: dict | None, target_bins, stat: str = "frac_out"):
-    """Population-weighted mean over strata (beta_band, mag_bin, density_class) restricted
-    to target magnitude bins. weights None -> equal weight for every stratum with data.
-    Strata with weight but no data are dropped here and reported via 'weight_coverage';
-    callers must check ``missing_strata`` first and refuse (or label) an incomplete run."""
+def strata_mismatch(res, weights: dict, target_bins) -> tuple[list, list]:
+    """Both directions: (weighted strata without data, sampled strata without a positive
+    weight). A verdict needs both lists empty."""
+    have = sampled_strata(res, target_bins)
+    tw = parse_weights(weights, target_bins)
+    no_data = sorted(s for s, v in tw.items() if v > 0 and s not in have)
+    no_weight = sorted(s for s in have if tw.get(s, 0.0) <= 0)
+    return no_data, no_weight
+
+
+def mismatch_message(no_data, no_weight) -> str:
+    parts = []
+    if no_data:
+        parts.append(f"{len(no_data)} weighted strata have no data: {', '.join(no_data)}")
+    if no_weight:
+        parts.append(f"{len(no_weight)} sampled strata have no weight: {', '.join(no_weight)}")
+    return "; ".join(parts)
+
+
+def _strata_weights(res, weights, target_bins, allow_mismatch: bool) -> dict:
+    """{stratum: weight} used for the weighted mean: every sampled stratum (equal weights)
+    or every weighted stratum (weights given; must match the sampled strata exactly
+    unless allow_mismatch, in which case the intersection is used)."""
+    have = sampled_strata(res, target_bins)
+    if weights is None:
+        return {s: 1.0 for s in sorted(have)}
+    no_data, no_weight = strata_mismatch(res, weights, target_bins)
+    if (no_data or no_weight) and not allow_mismatch:
+        raise ValueError(mismatch_message(no_data, no_weight))
+    tw = parse_weights(weights, target_bins)
+    return {s: v for s, v in sorted(tw.items()) if v > 0 and s in have}
+
+
+def weighted(res, weights: dict | None, target_bins, stat: str = "frac_out",
+             allow_mismatch: bool = False):
+    """Population-weighted mean over strata (beta_band x mag_bin) in the target magnitude
+    bins; a stratum's value is the mean over its sources. weights None -> equal weight
+    for every sampled stratum. With weights, a weighted stratum without data or a sampled
+    stratum without weight raises ValueError; allow_mismatch=True (PROVISIONAL, no
+    verdict) uses the strata that have both, and 'weight_coverage' gives the share of the
+    target weight they carry."""
     import pandas as pd
+    sw = _strata_weights(res, weights, target_bins, allow_mismatch)
+    total = sum(parse_weights(weights, target_bins).values()) if weights is not None else None
     r = res[res["mag_bin"].isin(list(target_bins))].copy()
-    r["stratum"] = [stratum_key(b, m, d) for b, m, d in zip(r.beta_band, r.mag_bin, r.density_class)]
+    r["stratum"] = [stratum_key(b, m) for b, m in zip(r.beta_band, r.mag_bin)]
     st = r.groupby(["duration", "shape", "k", "stratum"])[stat].mean().reset_index()
     out = []
     for (D, sh, k), g in st.groupby(["duration", "shape", "k"]):
+        w = np.array([sw.get(s, 0.0) for s in g["stratum"]], dtype=float)
         if weights is None:
-            w = np.ones(len(g))
             cov = 1.0
         else:
-            tw = _target_weights(weights, target_bins)
-            w = np.array([tw.get(s, 0.0) for s in g["stratum"]], dtype=float)
-            cov = float(w.sum() / sum(tw.values())) if sum(tw.values()) > 0 else 0.0
+            cov = float(w.sum() / total) if total > 0 else 0.0
         val = float(np.sum(w * g[stat].to_numpy()) / w.sum()) if w.sum() > 0 else np.nan
         out.append(dict(duration=D, shape=sh, k=k, stat=stat, value=val, n_strata=int((w > 0).sum()),
                         weight_coverage=cov))
@@ -267,19 +312,52 @@ def verdict(value: float, pass_at: float = 0.30, stop_below: float = 0.10) -> st
 
 
 def bootstrap_weighted(res, weights, target_bins, event, n_boot: int, seed: int,
-                       stat: str = "frac_out") -> np.ndarray:
-    """Weighted metric for one event (duration, shape, k), resampling positions with
-    replacement within each |beta| band (positions are the cluster unit)."""
-    import pandas as pd
+                       stat: str = "frac_out", allow_mismatch: bool = False):
+    """Weighted metric for one event (duration, shape, k) under a stratified position
+    bootstrap: within each |beta| band, as many positions as the band has are drawn with
+    replacement, so every band keeps its share (positions are the cluster unit; a drawn
+    position brings all its sources).
+
+    The strata of the point estimate (see ``weighted``) are fixed. A replicate in which
+    one of them has no source is invalid (value NaN): it cannot be weighted without
+    imputation. Returns (values, invalid) with ``invalid`` a boolean array; report
+    ``invalid.mean()`` alongside any interval taken from the valid replicates.
+    With every position drawn once the value equals ``weighted``."""
     D, sh, k = event
     r = res[(res.duration == D) & (res["shape"] == sh) & (res.k == k)]
+    sw = _strata_weights(r, weights, target_bins, allow_mismatch)
+    strata = list(sw)
+    w = np.array([sw[s] for s in strata], dtype=float)
+    pos = np.unique(r["pos_id"].to_numpy())
+    band_of = r.groupby("pos_id")["beta_band"].nunique()
+    if (band_of > 1).any():
+        raise ValueError("a position lies in more than one beta band")
+    pband = r.groupby("pos_id")["beta_band"].first().reindex(pos).to_numpy()
+    pidx = {p: i for i, p in enumerate(pos)}
+    sidx = {s: j for j, s in enumerate(strata)}
+    S = np.zeros((len(pos), len(strata)))           # per position x stratum: sum of stat
+    N = np.zeros((len(pos), len(strata)))           # and number of sources
+    rt = r[r["mag_bin"].isin(list(target_bins))]
+    for p, b, m, v in zip(rt["pos_id"], rt["beta_band"], rt["mag_bin"], rt[stat].to_numpy(float)):
+        j = sidx.get(stratum_key(b, m))
+        if j is not None:
+            S[pidx[p], j] += v
+            N[pidx[p], j] += 1
+    bands = [np.flatnonzero(pband == b) for b in np.unique(pband)]
     rng = np.random.default_rng(seed)
-    pos_by_band = {b: g["pos_id"].unique() for b, g in r.groupby("beta_band")}
-    parts = {p: g for p, g in r.groupby("pos_id")}
-    vals = np.empty(n_boot)
+    vals = np.full(n_boot, np.nan)
+    invalid = np.zeros(n_boot, dtype=bool)
+    if not strata:
+        invalid[:] = True
+        return vals, invalid
     for i in range(n_boot):
-        pick = [p for b, ps in pos_by_band.items() for p in rng.choice(ps, size=len(ps), replace=True)]
-        rb = pd.concat([parts[p] for p in pick], ignore_index=True)
-        w = weighted(rb, weights, target_bins, stat)
-        vals[i] = w["value"].iloc[0] if len(w) else np.nan
-    return vals
+        c = np.zeros(len(pos))
+        for members in bands:                       # stratified: n_b draws within band b
+            c += np.bincount(members[rng.integers(0, len(members), size=len(members))],
+                             minlength=len(pos))
+        n = c @ N
+        if (n == 0).any():
+            invalid[i] = True
+            continue
+        vals[i] = float(np.sum(w * (c @ S) / n) / w.sum())
+    return vals, invalid

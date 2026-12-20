@@ -138,14 +138,19 @@ def parse_tap_csv(content: bytes, expected_cols=None):
     With ``expected_cols`` (list of names) the body must start with exactly that header
     line; anything else (empty body, HTML or VOTable error page, other columns) raises
     TapFormatError, so a faulty response can never be read as an empty result.
-    A header with no data rows is a valid empty result.
+    A body with no data rows is a valid empty result only if it is exactly the header
+    line followed by one line end (a header without line end may be truncated; blank or
+    other trailing lines are not a CSV the server writes): otherwise TapFormatError.
+    Response-level checks for empty results are in ``check_empty_tap_response``.
     """
     import pandas as pd
     if expected_cols is None:
         if not content.strip():
             return pd.DataFrame()
         return pd.read_csv(io.BytesIO(content))
-    first = content.lstrip(b"\xef\xbb\xbf").split(b"\n", 1)[0].strip()
+    body = content.lstrip(b"\xef\xbb\xbf")
+    first, sep, rest = body.partition(b"\n")
+    first = first.strip()
     got = [c.strip().strip('"') for c in first.decode("utf-8", "replace").split(",")]
     if got != list(expected_cols):
         raise TapFormatError(f"TAP response without the expected CSV header {list(expected_cols)} "
@@ -156,7 +161,24 @@ def parse_tap_csv(content: bytes, expected_cols=None):
         raise TapFormatError(f"TAP CSV body not parseable: {e}") from e
     if list(df.columns) != list(expected_cols):
         raise TapFormatError(f"TAP CSV columns {list(df.columns)} != {list(expected_cols)}")
+    if len(df) == 0 and (sep != b"\n" or rest != b""):
+        raise TapFormatError(f"header-only TAP response is not well formed ({len(content)} bytes: "
+                             f"{'no line end after the header' if not sep else 'trailing content'})")
     return df
+
+
+def check_empty_tap_response(resp: Response) -> None:
+    """For a TAP reply that parsed to zero rows: raise TapFormatError unless the response
+    itself is well formed (HTTP 200 and no HTML/XML content type), so an error page or a
+    cut-off reply is never taken for an empty result."""
+    if int(resp.status) != 200:
+        raise TapFormatError(f"header-only TAP response with HTTP status {resp.status}")
+    ctype = ""
+    for k, v in (resp.headers or {}).items():
+        if k.lower() == "content-type":
+            ctype = str(v).lower()
+    if "html" in ctype or "xml" in ctype:
+        raise TapFormatError(f"header-only TAP response with content type {ctype!r}")
 
 
 def tap_sync(query: str, *, maxrec: int | None = None, manifest_path: str | None = None,

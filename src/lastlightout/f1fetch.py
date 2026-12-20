@@ -53,16 +53,40 @@ def load_ids(sources_parquet: str) -> np.ndarray:
     return np.unique(ids)                      # sorted, unique
 
 
+def _fetch_reduced(fetch_fn, ids) -> tuple[pd.DataFrame, dict, int, object]:
+    """One DataLink call, reduced in memory; rows for ids not requested are dropped.
+    Returns (df, meta, n_unexpected_rows, response)."""
+    resp = fetch_fn([int(x) for x in ids])
+    df, meta = reduce_votable(resp.content)          # fluxes dropped here, in memory
+    n_unexp = int((~df["source_id"].isin(ids)).sum()) if len(df) else 0
+    if n_unexp:
+        df = df[df["source_id"].isin(ids)]
+    return df, meta, n_unexp, resp
+
+
+def ids_without_rows(ids, df) -> list[int]:
+    have = set(df["source_id"].astype("int64").tolist()) if len(df) else set()
+    return [int(x) for x in ids if int(x) not in have]
+
+
 def run_fetch(sources_parquet: str, outdir: str, fetch_fn=None, manifest_path: str | None = None,
               batch_size: int = 50, max_batches: int | None = None, log=print,
-              allow_empty_batch: bool = False) -> dict:
+              allow_empty_batch: bool = False, retry_batch_size: int = 1) -> dict:
     """fetch_fn(list_of_ids) -> archive.Response (content bytes, url, headers).
 
     A batch for which no requested source returns rows raises (and stays undone) unless
     allow_empty_batch: an empty answer for all ids is more likely a service fault than data.
+
+    Per-id completeness: ids of a batch that return no rows are requested once more in
+    calls of ``retry_batch_size`` ids (1 = singly). Ids still without rows are recorded
+    in the batch record (batch_<k>.json, key ``no_epoch_rows``) together with the ids
+    retried and those recovered by the retry. The batch record is written before the
+    batch Parquet (whose presence marks the batch done), so a done batch always has it.
     """
     if batch_size > archive.DATALINK_MAX_IDS:
         raise ValueError("anonymous DataLink takes at most 50 ids per call")
+    if not 1 <= retry_batch_size <= archive.DATALINK_MAX_IDS:
+        raise ValueError("retry_batch_size must be 1..50")
     fetch_fn = fetch_fn or archive.datalink_epoch
     manifest_path = manifest_path or os.path.join(outdir, "MANIFEST.tsv")
     ids = load_ids(sources_parquet)
@@ -83,7 +107,8 @@ def run_fetch(sources_parquet: str, outdir: str, fetch_fn=None, manifest_path: s
     batches = [ids[i:i + batch_size] for i in range(0, len(ids), batch_size)]
     meta_p = os.path.join(outdir, "votable_meta.json")
     stats = dict(n_batches=len(batches), done_before=0, fetched=0, rows=0, sources_with_rows=0,
-                 sources_without_rows=0, unexpected_ids=0)
+                 sources_without_rows=0, unexpected_ids=0, retried=0, recovered_on_retry=0,
+                 retry_calls=0)
     for k, b in enumerate(batches):
         p = batch_path(outdir, k)
         if os.path.exists(p):
@@ -91,36 +116,58 @@ def run_fetch(sources_parquet: str, outdir: str, fetch_fn=None, manifest_path: s
             continue
         if max_batches is not None and stats["fetched"] >= max_batches:
             break
-        resp = fetch_fn([int(x) for x in b])
-        df, meta = reduce_votable(resp.content)          # fluxes dropped here, in memory
-        n_unexp = int((~df["source_id"].isin(b)).sum()) if len(df) else 0
-        if n_unexp:
-            df = df[df["source_id"].isin(b)]
+        df, meta, n_unexp, resp = _fetch_reduced(fetch_fn, b)
         if len(df) == 0 and not allow_empty_batch:
             raise RuntimeError(f"batch {k + 1}: no rows for any of {len(b)} sources "
                                f"({len(resp.content)} bytes received); batch left undone")
+        responses, metas, frames = [resp], [meta], [df]
+        empty_first = ids_without_rows(b, df)
+        for i in range(0, len(empty_first), retry_batch_size):   # per-id retry
+            sub = empty_first[i:i + retry_batch_size]
+            d2, m2, u2, r2 = _fetch_reduced(fetch_fn, sub)
+            responses.append(r2)
+            metas.append(m2)
+            frames.append(d2)
+            n_unexp += u2
+        nonempty = [f for f in frames if len(f)]
+        df = pd.concat(nonempty, ignore_index=True) if len(nonempty) > 1 else (nonempty[0] if nonempty else df)
+        no_rows = ids_without_rows(b, df)
+        recovered = sorted(set(empty_first) - set(no_rows))
         assert_no_photometry(df)
+        cols = sorted({c for m in metas for c in received_columns(m)})
+        layouts = sorted({m.get("layout") for m in metas if m.get("layout") not in (None, "empty")})
+        rec = dict(layout=",".join(layouts) or "empty", n_ids=int(len(b)), rows=int(len(df)),
+                   sources_with_rows=int(df["source_id"].nunique()) if len(df) else 0,
+                   unexpected_rows_dropped=n_unexp, columns_received=cols,
+                   g_valid_present=VALID_COL in df.columns,
+                   retry_batch_size=int(retry_batch_size), retry_calls=len(responses) - 1,
+                   retried=[int(x) for x in empty_first], recovered_on_retry=recovered,
+                   no_epoch_rows=no_rows)
+        rec_p = os.path.join(outdir, "batches", f"batch_{k:05d}.json")
+        with open(rec_p + ".tmp", "w") as f:
+            json.dump(rec, f)
+        os.replace(rec_p + ".tmp", rec_p)              # record first, then the done marker
         tmp = p + ".tmp"
         df.to_parquet(tmp, index=False)
         os.replace(tmp, p)
-        archive.record(resp, manifest_path)
-        cols = received_columns(meta)
-        update_meta(meta_p, meta, cols)
-        with open(os.path.join(outdir, "batches", f"batch_{k:05d}.json"), "w") as f:
-            json.dump(dict(layout=meta.get("layout"), n_ids=int(len(b)), rows=int(len(df)),
-                           sources_with_rows=int(df["source_id"].nunique()) if len(df) else 0,
-                           unexpected_rows_dropped=n_unexp, columns_received=cols,
-                           g_valid_present=VALID_COL in df.columns), f)
-        n_with = int(df["source_id"].nunique()) if len(df) else 0
+        for r_, m_ in zip(responses, metas):
+            archive.record(r_, manifest_path)
+            update_meta(meta_p, m_, received_columns(m_))
+        n_with = rec["sources_with_rows"]
         stats["fetched"] += 1
         stats["rows"] += int(len(df))
         stats["sources_with_rows"] += n_with
-        stats["sources_without_rows"] += int(len(b)) - n_with
+        stats["sources_without_rows"] += len(no_rows)
         stats["unexpected_ids"] += n_unexp
-        log(f"batch {k + 1}/{len(batches)}: rows {len(df)}, sources with rows {n_with}/{len(b)}, "
-            f"layout {meta.get('layout')}")
+        stats["retried"] += len(empty_first)
+        stats["recovered_on_retry"] += len(recovered)
+        stats["retry_calls"] += len(responses) - 1
+        log(f"batch {k + 1}/{len(batches)}: rows {len(df)}, sources with rows {n_with}/{len(b)} "
+            f"(retried {len(empty_first)}, recovered {len(recovered)}, no epoch rows {len(no_rows)}), "
+            f"layout {rec['layout']}")
     done = sum(os.path.exists(batch_path(outdir, k)) for k in range(len(batches)))
     stats["done_total"] = done
     log(f"done {done}/{len(batches)} batches (skipped {stats['done_before']} already done, "
-        f"fetched {stats['fetched']} now)")
+        f"fetched {stats['fetched']} now); ids without epoch rows after retry this run: "
+        f"{stats['sources_without_rows']}")
     return stats

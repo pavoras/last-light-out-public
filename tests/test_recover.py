@@ -30,7 +30,7 @@ N_STARTS = 23050                         # midpoint grid over [s - D, e]: step 0
 #    C also has one transit 20 d before mission start (inside the time-detection margin):
 #    kept, it would make every start "before" (measure 300); it must be dropped.
 FRAC_OUT = dict(A=2154.625 / 2305, B=345.625 / 2305, C=200.0 / 2305)
-WEIGHTS = {"b0|m0|d0": 1.0, "b1|m1|d0": 2.0, "b2|m2|d1": 5.0, "b0|m3|d0": 100.0}
+WEIGHTS = {"b0|m0": 1.0, "b1|m1": 2.0, "b2|m2": 5.0, "b0|m3": 100.0}
 EXPECT_WEIGHTED = (1 * FRAC_OUT["A"] + 2 * FRAC_OUT["B"] + 5 * FRAC_OUT["C"]) / 8   # 0.20856
 EXPECT_EQUAL = (FRAC_OUT["A"] + FRAC_OUT["B"] + FRAC_OUT["C"]) / 3                 # 0.39049
 
@@ -53,11 +53,16 @@ SOURCES = [
 ]
 
 
-def build(tmp_path, *, batch_size=50, weights=None, drop_g_valid=False):
+def build(tmp_path, *, batch_size=50, weights=None, drop_g_valid=False, no_rows=(),
+          max_no_rows=None, extra_sources=()):
+    """no_rows: listed source ids for which the fetch returned no epoch rows (after the
+    retry); extra_sources: further SOURCES-like tuples (schedule None = no rows)."""
     with open(os.path.join(ROOT, "experiments", "T001", "config.json")) as f:
         cfg = json.load(f)
     rc = cfg["recover"]
     rc["n_starts"], rc["n_boot"] = N_STARTS, 30
+    if max_no_rows is not None:
+        rc["no_epoch_rows_max_fraction"] = max_no_rows
     if weights is not None:
         wp = tmp_path / "weights.json"
         wp.write_text(json.dumps(dict(weights=weights, label="test weights")))
@@ -67,13 +72,15 @@ def build(tmp_path, *, batch_size=50, weights=None, drop_g_valid=False):
 
     src = pd.DataFrame([dict(source_id=s, pos_id=p, beta_band=b, lon_bin=0, hemisphere="N",
                              mag_bin=m, G=g, n_cell=100, density_deg2=d, capped=False)
-                        for s, p, b, m, g, d, _ in SOURCES])
+                        for s, p, b, m, g, d, _ in [*SOURCES, *extra_sources]])
     sel = tmp_path / "sel"
     sel.mkdir()
     src.to_parquet(sel / "sources.parquet", index=False)
 
     rows = []
-    for s, *_, kind in SOURCES:
+    for s, *_, kind in [*SOURCES, *extra_sources]:
+        if kind is None or s in no_rows:
+            continue
         for t in schedule(kind):
             rows.append(dict(source_id=s, g_obs_time=t - OFF, g_valid=True))
         if kind == "A":     # invalid transits between the visits: must be ignored
@@ -92,7 +99,11 @@ def build(tmp_path, *, batch_size=50, weights=None, drop_g_valid=False):
     (fetch / "plan.json").write_text(json.dumps(dict(
         source_list_sha256=source_list_sha256(ids), n_sources=len(ids), batch_size=batch_size)))
     for k in range(0, len(ids), batch_size):
-        part = ep[ep.source_id.isin(ids[k:k + batch_size])]
+        b = ids[k:k + batch_size]
+        part = ep[ep.source_id.isin(b)]
+        empty = sorted(int(x) for x in b if x not in set(part.source_id))
+        (fetch / "batches" / f"batch_{k // batch_size:05d}.json").write_text(json.dumps(dict(
+            n_ids=len(b), retried=empty, recovered_on_retry=[], no_epoch_rows=empty)))
         part.to_parquet(fetch / "batches" / f"batch_{k // batch_size:05d}.parquet", index=False)
     return sel, fetch, cfg_p
 
@@ -149,18 +160,122 @@ def test_equal_weights_provisional(tmp_path, grid_starts):
     assert (out / "verdict.txt").read_text().startswith("PROVISIONAL (equal weights) F1 VERDICT: pass")
 
 
-def test_weighted_stratum_without_data_aborts(tmp_path, grid_starts, capsys):
+def test_weighted_stratum_without_data_aborts(tmp_path, grid_starts):
     w = dict(WEIGHTS)
-    w["b3|m0|d0"] = 1.0
+    w["b3|m0"] = 1.0
     sel, fetch, cfg_p = build(tmp_path, weights=w)
-    with pytest.raises(SystemExit, match=r"b3\|m0\|d0"):
+    with pytest.raises(SystemExit, match=r"weighted strata have no data: b3\|m0"):
         run(tmp_path, sel, fetch, cfg_p)
+    assert not (tmp_path / "out").exists()
+    # the imputation option is gone; --allow-partial does not excuse a complete run
+    with pytest.raises(SystemExit):
+        run(tmp_path, sel, fetch, cfg_p, "--allow-missing-strata")
+    with pytest.raises(SystemExit, match=r"b3\|m0"):
+        run(tmp_path, sel, fetch, cfg_p, "--allow-partial")
     assert not (tmp_path / "out" / "verdict.txt").exists()
-    out = run(tmp_path, sel, fetch, cfg_p, "--allow-missing-strata")
+
+
+@pytest.mark.parametrize("change", ["drop", "zero"])
+def test_sampled_stratum_without_weight_aborts(tmp_path, grid_starts, change):
+    w = dict(WEIGHTS)
+    if change == "drop":
+        del w["b2|m2"]
+    else:
+        w["b2|m2"] = 0.0
+    sel, fetch, cfg_p = build(tmp_path, weights=w)
+    with pytest.raises(SystemExit, match=r"sampled strata have no weight: b2\|m2"):
+        run(tmp_path, sel, fetch, cfg_p)
+    assert not (tmp_path / "out").exists()
+
+
+def test_density_keyed_weights_refused(tmp_path, grid_starts):
+    w = {f"{k}|d0": v for k, v in WEIGHTS.items()}
+    sel, fetch, cfg_p = build(tmp_path, weights=w)
+    with pytest.raises(SystemExit, match="D004"):
+        run(tmp_path, sel, fetch, cfg_p)
+
+
+def test_mismatch_in_partial_run_is_provisional(tmp_path, grid_starts):
+    w = dict(WEIGHTS)
+    w["b3|m0"] = 1.0
+    sel, fetch, cfg_p = build(tmp_path, batch_size=4, weights=w)    # sources 101..202 | 301..401
+    os.remove(fetch / "batches" / "batch_00001.parquet")
+    out = run(tmp_path, sel, fetch, cfg_p, "--allow-partial")
     line = (out / "verdict.txt").read_text()
-    assert line.startswith("PROVISIONAL (weighted strata without data: b3|m0|d0) F1 VERDICT:")
-    assert "b3|m0|d0" in capsys.readouterr().out
-    assert verdict_value(out) == pytest.approx(EXPECT_WEIGHTED, abs=3e-4)   # renormalised
+    assert line.startswith("PARTIAL (1/2 batches) PROVISIONAL (strata mismatch: ")
+    assert "b2|m2" in line and "b3|m0" in line and "F1 RESULT (no verdict)" in line
+    meta = json.loads((out / "run_meta.json").read_text())
+    assert meta["verdict"] is None
+    assert meta["weighted_strata_without_data"] == ["b2|m2", "b3|m0"]
+
+
+def test_ids_without_epoch_rows_excluded_and_reported(tmp_path, grid_starts, capsys):
+    # 202 (b1|m1) has no epoch rows at all: excluded from the fractions (b1|m1 keeps its
+    # value from 201; scored as zero it would halve), reported per stratum.
+    # 1/7 = 14.3 % > 5 %: no verdict by default
+    sel, fetch, cfg_p = build(tmp_path, weights=WEIGHTS, no_rows=(202,))
+    with pytest.raises(SystemExit, match=r"1 of 7 requested ids \(14.3%\) returned no epoch rows"):
+        run(tmp_path, sel, fetch, cfg_p)
+    assert not (tmp_path / "out").exists()
+    # with a limit of 20 % (configurable) the verdict is given, value unchanged
+    cfg = json.loads(cfg_p.read_text())
+    cfg["recover"]["no_epoch_rows_max_fraction"] = 0.2
+    cfg_p.write_text(json.dumps(cfg))
+    out = run(tmp_path, sel, fetch, cfg_p)
+    assert verdict_value(out) == pytest.approx(EXPECT_WEIGHTED, abs=3e-4)
+    line = (out / "verdict.txt").read_text()
+    assert line.startswith("F1 VERDICT: restrict;")
+    assert "ids without epoch rows 1/7 (14.3%, excluded)" in line
+    nr = pd.read_csv(out / "no_epoch_rows_band_x_mag.csv").set_index(["beta_band", "mag_bin"])
+    assert nr.loc[(1, 1), "n_requested"] == 2 and nr.loc[(1, 1), "n_no_epoch_rows"] == 1
+    assert nr.loc[(1, 1), "frac_no_epoch_rows"] == pytest.approx(0.5)
+    assert nr["n_no_epoch_rows"].sum() == 1
+    assert (out / "no_epoch_rows_density_x_mag.csv").exists()
+    meta = json.loads((out / "run_meta.json").read_text())
+    assert meta["n_no_epoch_rows"] == 1 and meta["n_sources_scored"] == 6
+    assert 202 not in set(pd.read_parquet(out / "per_source.parquet").source_id)
+    assert "b1|m1': '1/2'" in capsys.readouterr().out
+
+
+def test_too_many_ids_without_rows_partial_is_incomplete(tmp_path, grid_starts):
+    sel, fetch, cfg_p = build(tmp_path, no_rows=(202, 302))
+    out = run(tmp_path, sel, fetch, cfg_p, "--allow-partial")
+    line = (out / "verdict.txt").read_text()
+    assert line.startswith("INCOMPLETE (2/7 ids without epoch rows, 28.6% > 5.0%) ")
+    assert "F1 RESULT (no verdict)" in line and "VERDICT:" not in line
+    assert json.loads((out / "run_meta.json").read_text())["verdict"] is None
+
+
+def test_stratum_made_only_of_empty_ids_is_missing(tmp_path, grid_starts):
+    # both b2|m2 sources without epoch rows: the weighted stratum has no data -> abort
+    sel, fetch, cfg_p = build(tmp_path, weights=WEIGHTS, no_rows=(301, 302), max_no_rows=0.5)
+    with pytest.raises(SystemExit, match=r"weighted strata have no data: b2\|m2"):
+        run(tmp_path, sel, fetch, cfg_p)
+
+
+def test_batch_record_required_and_consistent(tmp_path, grid_starts):
+    sel, fetch, cfg_p = build(tmp_path, no_rows=(202,), max_no_rows=0.2)
+    rec_p = fetch / "batches" / "batch_00000.json"
+    rec = json.loads(rec_p.read_text())
+    rec_p.write_text(json.dumps(dict(rec, no_epoch_rows=[])))         # disagrees with Parquet
+    with pytest.raises(SystemExit, match="do not match the batch record"):
+        run(tmp_path, sel, fetch, cfg_p)
+    del rec["no_epoch_rows"]                                          # fetched without retry
+    rec_p.write_text(json.dumps(rec))
+    with pytest.raises(SystemExit, match="no_epoch_rows"):
+        run(tmp_path, sel, fetch, cfg_p)
+    os.remove(rec_p)
+    with pytest.raises(SystemExit, match="no batch record"):
+        run(tmp_path, sel, fetch, cfg_p)
+
+
+def test_bootstrap_invalid_share_reported(tmp_path, grid_starts, capsys):
+    sel, fetch, cfg_p = build(tmp_path, weights=WEIGHTS)
+    out = run(tmp_path, sel, fetch, cfg_p)
+    meta = json.loads((out / "run_meta.json").read_text())
+    assert meta["bootstrap_n"] == 30 and 0.0 <= meta["bootstrap_invalid_fraction"] < 1.0
+    assert "invalid replicates" in (out / "verdict.txt").read_text()
+    assert "bootstrap: 30 replicates" in capsys.readouterr().out
 
 
 def test_partial_fetch_gives_no_verdict(tmp_path, grid_starts):

@@ -29,6 +29,8 @@ def load_cfg():
 
 def test_grid():
     _need("pandas", "astropy")
+    ahp = _need("astropy_healpix")
+    import astropy.units as u
     from lastlightout.holdout import cell_is_held_out
     from lastlightout.hpx import ang2pix_nest_numpy
     g = fs.make_grid(5, 6, 5, seed=load_cfg()["select"]["seed"])
@@ -40,8 +42,12 @@ def test_grid():
     ab = g.ecl_lat.abs().to_numpy()
     assert ((ab >= edges[g.beta_band]) & (ab <= edges[g.beta_band + 1])).all()
     assert ((g.ecl_lon >= g.lon_bin * 60) & (g.ecl_lon <= (g.lon_bin + 1) * 60)).all()
-    # every centre lies in its level-8 cell; cells distinct and none held out
-    assert np.array_equal(ang2pix_nest_numpy(256, g.ra.to_numpy(), g.dec.to_numpy()), g.cell.to_numpy())
+    # every centre lies in its level-8 cell, checked against astropy_healpix called here
+    # directly (independent of lastlightout.hpx) and against the numpy port
+    ref = np.asarray(ahp.lonlat_to_healpix(g.ra.to_numpy() * u.deg, g.dec.to_numpy() * u.deg,
+                                           256, order="nested"), dtype=np.int64)
+    assert np.array_equal(g.cell.to_numpy(), ref)
+    assert np.array_equal(ang2pix_nest_numpy(256, g.ra.to_numpy(), g.dec.to_numpy()), ref)
     assert g.cell.is_unique
     assert not any(cell_is_held_out(c) for c in g.cell)
     assert g.n_redraws.sum() > 0          # about 20 % of first draws are held out
@@ -85,19 +91,29 @@ def csv_bytes(df):
 class FakeTap:
     """Answers per-cell queries with sources inside the queried id range."""
 
-    def __init__(self, seed=5, first_capped=True, extra_ids=(), bad_first=0):
+    def __init__(self, seed=5, first_capped=True, extra_ids=(), bad_first=0, bad_counts=(),
+                 empty_selects=()):
+        """bad_counts: bodies returned by the first COUNT calls, in order; empty_selects:
+        (body, status, headers) returned by the first select calls, in order."""
         self.rng = np.random.default_rng(seed)
         self.issued, self.first_capped = [], first_capped
         self.extra_ids, self.bad_first = list(extra_ids), bad_first
+        self.bad_counts, self.empty_selects = list(bad_counts), list(empty_selects)
+        self.n_selects = 0
 
     def __call__(self, q):
         self.issued.append(q)
         if len(self.issued) <= self.bad_first:            # error page with HTTP 200
             return archive.Response("POST tap " + q, 200, b"<html>busy</html>", {})
         if q.startswith("SELECT COUNT"):
-            return archive.Response("POST tap " + q, 200, b"n\n123456\n", {})
+            body = self.bad_counts.pop(0) if self.bad_counts else b"n\n123456\n"
+            return archive.Response("POST tap " + q, 200, body, {})
+        self.n_selects += 1
+        if self.empty_selects:
+            body, status, headers = self.empty_selects.pop(0)
+            return archive.Response("POST tap " + q, status, body, headers)
         lo, hi = map(int, BETWEEN.search(q).groups())
-        n = 50_000 if (self.first_capped and len(self.issued) == 1) else int(self.rng.integers(30, 400))
+        n = 50_000 if (self.first_capped and self.n_selects == 1) else int(self.rng.integers(30, 400))
         df = fake_cell(lo, hi, n, self.rng, self.extra_ids)
         return archive.Response("POST tap " + q, 200, csv_bytes(df), {"Last-Modified": ""})
 
@@ -281,11 +297,99 @@ def test_parse_tap_csv_requires_header():
     pd = _need("pandas")
     cols = ["source_id", "phot_g_mean_mag", "random_index"]
     assert len(archive.parse_tap_csv(b"source_id,phot_g_mean_mag,random_index\n", cols)) == 0
+    assert len(archive.parse_tap_csv(b"source_id,phot_g_mean_mag,random_index\r\n", cols)) == 0
     df = archive.parse_tap_csv(b"source_id,phot_g_mean_mag,random_index\r\n5,16.5,0\r\n", cols)
     assert df.source_id.tolist() == [5]
     for body in (b"", b"  \n", b"<?xml version='1.0'?><VOTABLE/>", b"source_id,random_index\n1,2\n"):
         with pytest.raises(archive.TapFormatError):
             archive.parse_tap_csv(body, cols)
+
+
+@pytest.mark.parametrize("body", [
+    b"source_id,phot_g_mean_mag,random_index",            # no line end: may be cut off
+    b"source_id,phot_g_mean_mag,random_index\n\n",        # trailing blank line
+    b"source_id,phot_g_mean_mag,random_index\n   \n",
+])
+def test_header_only_body_must_be_well_formed(body):
+    _need("pandas")
+    with pytest.raises(archive.TapFormatError, match="header-only"):
+        archive.parse_tap_csv(body, ["source_id", "phot_g_mean_mag", "random_index"])
+
+
+def test_check_empty_tap_response():
+    ok = archive.Response("u", 200, b"x\n", {"Content-Type": "text/csv;charset=UTF-8"})
+    archive.check_empty_tap_response(ok)
+    archive.check_empty_tap_response(archive.Response("u", 200, b"x\n", {}))
+    for bad in (archive.Response("u", 204, b"x\n", {}),
+                archive.Response("u", 200, b"x\n", {"content-type": "text/html"}),
+                archive.Response("u", 200, b"x\n", {"Content-Type": "application/x-votable+xml"})):
+        with pytest.raises(archive.TapFormatError):
+            archive.check_empty_tap_response(bad)
+
+
+HDR = b"source_id,phot_g_mean_mag,random_index\n"
+
+
+def test_select_well_formed_empty_cell_is_cached_and_logged(tmp_path):
+    pd = _need("pandas", "astropy", "pyarrow")
+    import f1_select
+    out = str(tmp_path / "sel")
+    tap = FakeTap(first_capped=False, empty_selects=[(HDR, 200, {"Content-Type": "text/csv"})])
+    res = f1_select.run(out, small_cfg(), query_fn=tap)
+    ql = read_qlog(out)
+    assert ql.outcome.tolist()[0] == "ok_empty" and (ql.outcome.iloc[1:] == "ok").all()
+    assert len(tap.issued) == 30 and res["n_empty_cells"] == 1
+    p0 = res["pos"].iloc[0]
+    assert p0.n_cell == 0 and p0.n_picked == 0
+    assert ql.raw_file.iloc[0] != "" and os.path.exists(os.path.join(out, "raw", ql.raw_file.iloc[0]))
+    # cached: a rerun sends nothing and reads the cell as empty again
+    tap.issued.clear()
+    res2 = f1_select.run(out, small_cfg(), query_fn=tap)
+    assert tap.issued == [] and res2["n_empty_cells"] == 1
+
+
+@pytest.mark.parametrize("reply", [
+    (HDR.rstrip(b"\n"), 200, {}),                           # truncated
+    (HDR + b"\n", 200, {}),                                 # trailing blank line
+    (HDR, 200, {"Content-Type": "text/html"}),              # error page type
+    (HDR, 202, {}),                                         # not a plain 200
+])
+def test_select_malformed_empty_reply_is_retried_then_fatal(tmp_path, reply):
+    _need("pandas", "astropy", "pyarrow")
+    import f1_select
+    # once malformed, then a normal answer: retried, logged bad_format, then ok
+    out = str(tmp_path / "a")
+    tap = FakeTap(first_capped=False, empty_selects=[reply])
+    f1_select.run(out, small_cfg(), query_fn=tap)
+    assert read_qlog(out).outcome.tolist()[:2] == ["bad_format", "ok"]
+    # always malformed: fatal, never an empty cell, nothing cached
+    out = str(tmp_path / "b")
+    tap = FakeTap(first_capped=False, empty_selects=[reply] * f1_select.FORMAT_ATTEMPTS)
+    with pytest.raises(archive.TapFormatError):
+        f1_select.run(out, small_cfg(), query_fn=tap)
+    assert os.listdir(os.path.join(out, "raw")) == []
+    assert read_qlog(out).outcome.tolist() == ["bad_format"] * f1_select.FORMAT_ATTEMPTS
+
+
+@pytest.mark.parametrize("bad", [b"n\n", b"n\nabc\n", b"n\n1\n2\n", b"n\n-5\n", b"<html>busy</html>"])
+def test_malformed_count_reply_is_retried_and_logged(tmp_path, bad):
+    _need("pandas", "astropy", "pyarrow")
+    import f1_select
+    out = str(tmp_path / "a")
+    tap = FakeTap(first_capped=True, bad_counts=[bad, bad])      # 1st cell capped -> COUNT
+    res = f1_select.run(out, small_cfg(), query_fn=tap)
+    ql = read_qlog(out)
+    assert ql.kind.tolist()[:4] == ["select", "count", "count", "count"]
+    assert ql.outcome.tolist()[:4] == ["ok", "bad_format", "bad_format", "ok"]
+    assert res["pos"].iloc[0].n_cell == 123456
+    # always malformed: fatal after FORMAT_ATTEMPTS, the count is never cached
+    out = str(tmp_path / "b")
+    tap = FakeTap(first_capped=True, bad_counts=[bad] * f1_select.FORMAT_ATTEMPTS)
+    with pytest.raises(archive.TapFormatError):
+        f1_select.run(out, small_cfg(), query_fn=tap)
+    ql = read_qlog(out)
+    assert ql.outcome.tolist() == ["ok"] + ["bad_format"] * f1_select.FORMAT_ATTEMPTS
+    assert [f for f in os.listdir(os.path.join(out, "raw")) if "_count_" in f] == []
 
 
 def test_source_list_hash():

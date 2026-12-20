@@ -58,14 +58,23 @@ def fake_votable(ids, n_transits=4, drop_last=True):
 
 
 class FakeFetch:
-    def __init__(self):
-        self.calls = 0
+    """Drops the last id of every multi-id call (a partial DataLink answer); ids in
+    ``never`` never return rows; calls listed in ``fail_on`` (1-based) raise."""
+
+    def __init__(self, never=(), fail_on=()):
+        self.calls, self.sizes = 0, []
+        self.never, self.fail_on = {int(x) for x in never}, set(fail_on)
 
     def __call__(self, ids):
         assert len(ids) <= 50
         self.calls += 1
+        self.sizes.append(len(ids))
+        if self.calls in self.fail_on:
+            raise archive.ArchiveError("HTTP 503: busy")
+        keep = [i for i in ids if int(i) not in self.never]
+        content = fake_votable(keep, drop_last=len(ids) > 1) if keep else b""
         return archive.Response(url=archive.datalink_epoch_url(ids), status=200,
-                                content=fake_votable(ids), headers={"Last-Modified": "Sun, 20 Dec 2026"})
+                                content=content, headers={"Last-Modified": "Sun, 20 Dec 2026"})
 
 
 def write_list(tmp_path, ids):
@@ -94,8 +103,9 @@ def test_flux_never_reaches_disk(tmp_path):
     out = tmp_path / "fetch"
     fake = FakeFetch()
     stats = run_fetch(write_list(tmp_path, ids), str(out), fetch_fn=fake, log=lambda *a: None)
-    assert fake.calls == 3 and stats["done_total"] == 3
-    assert stats["sources_without_rows"] == 3           # fake drops one id per batch
+    # fake drops one id per batch call; each is requested once more singly and recovered
+    assert fake.calls == 6 and fake.sizes == [50, 1, 50, 1, 20, 1] and stats["done_total"] == 3
+    assert stats["sources_without_rows"] == 0 and stats["recovered_on_retry"] == 3
     files = all_files(out)
     rel = sorted(os.path.relpath(f, out).replace("\\", "/") for f in files)
     assert rel == sorted(["MANIFEST.tsv", "plan.json", "votable_meta.json"]
@@ -112,7 +122,49 @@ def test_flux_never_reaches_disk(tmp_path):
             assert "987654" not in text
     man = (out / "MANIFEST.tsv").read_text().splitlines()
     assert man[0].split("\t") == ["url", "bytes", "last_modified", "sha256", "utc"]
-    assert len(man) == 4 and all(len(l.split("\t")) == 5 for l in man)
+    assert len(man) == 7 and all(len(l.split("\t")) == 5 for l in man)    # 3 batches + 3 retries
+    for k in range(3):
+        rec = json.loads((out / "batches" / f"batch_{k:05d}.json").read_text())
+        assert rec["no_epoch_rows"] == [] and len(rec["retried"]) == 1
+        assert rec["recovered_on_retry"] == rec["retried"] and rec["retry_calls"] == 1
+        df = pd.read_parquet(out / "batches" / f"batch_{k:05d}.parquet")
+        assert df.source_id.nunique() == rec["n_ids"] == rec["sources_with_rows"]
+
+
+def test_per_id_retry_records_ids_without_rows(tmp_path):
+    ids = np.sort(make_ids(60))                          # sorted, as batched: 50 and 10
+    never = [int(ids[3]), int(ids[7]), int(ids[55])]
+    out = tmp_path / "fetch"
+    fake = FakeFetch(never=never)
+    s = run_fetch(write_list(tmp_path, ids), str(out), fetch_fn=fake, log=lambda *a: None,
+                  retry_batch_size=2)
+    # batch 0: ids 3, 7 never answer, 49 is dropped by the partial answer -> 3 ids retried
+    # in calls of 2 ([3, 7]: still nothing) and 1 ([49]: recovered).
+    # batch 1: 55 never answers, 59 dropped -> one retry call of 2, 59 recovered
+    rec0 = json.loads((out / "batches" / "batch_00000.json").read_text())
+    assert rec0["retried"] == sorted([never[0], never[1], int(ids[49])])
+    assert rec0["retry_batch_size"] == 2 and rec0["retry_calls"] == 2
+    assert fake.sizes[:3] == [50, 2, 1]
+    assert rec0["recovered_on_retry"] == [int(ids[49])]
+    assert rec0["no_epoch_rows"] == sorted(never[:2])
+    rec1 = json.loads((out / "batches" / "batch_00001.json").read_text())
+    assert rec1["no_epoch_rows"] == [never[2]]
+    assert s["sources_without_rows"] == 3 and s["retried"] == 5 and s["recovered_on_retry"] == 2
+    # the record agrees with the Parquet: exactly the recorded ids have no rows
+    df = pd.concat([pd.read_parquet(out / "batches" / f"batch_{k:05d}.parquet") for k in range(2)])
+    assert sorted(set(ids.tolist()) - set(df.source_id.tolist())) == sorted(never)
+
+
+def test_failed_retry_leaves_batch_undone(tmp_path):
+    ids = make_ids(5)
+    out = tmp_path / "fetch"
+    with pytest.raises(archive.ArchiveError):
+        run_fetch(write_list(tmp_path, ids), str(out), fetch_fn=FakeFetch(fail_on={2}),
+                  log=lambda *a: None)
+    assert not (out / "batches" / "batch_00000.parquet").exists()
+    assert not (out / "MANIFEST.tsv").exists()
+    s = run_fetch(write_list(tmp_path, ids), str(out), fetch_fn=FakeFetch(), log=lambda *a: None)
+    assert s["done_total"] == 1 and s["sources_without_rows"] == 0
 
 
 def test_resumable(tmp_path):
@@ -121,10 +173,10 @@ def test_resumable(tmp_path):
     out = str(tmp_path / "fetch")
     f1 = FakeFetch()
     run_fetch(lst, out, fetch_fn=f1, max_batches=1, log=lambda *a: None)
-    assert f1.calls == 1
+    assert f1.calls == 2                                  # batch + one single-id retry
     f2 = FakeFetch()
     s = run_fetch(lst, out, fetch_fn=f2, log=lambda *a: None)
-    assert f2.calls == 2 and s["done_before"] == 1 and s["done_total"] == 3
+    assert f2.calls == 4 and s["done_before"] == 1 and s["done_total"] == 3
     f3 = FakeFetch()
     run_fetch(lst, out, fetch_fn=f3, log=lambda *a: None)
     assert f3.calls == 0
@@ -146,8 +198,10 @@ def test_empty_response(tmp_path):
         run_fetch(lst, str(tmp_path / "f"), fetch_fn=fetch, log=lambda *a: None)
     assert not (tmp_path / "f" / "batches" / "batch_00000.parquet").exists()
     s = run_fetch(lst, str(tmp_path / "f"), fetch_fn=fetch, log=lambda *a: None, allow_empty_batch=True)
-    assert s["sources_without_rows"] == 3
+    assert s["sources_without_rows"] == 3 and s["retry_calls"] == 3       # each id retried singly
     assert len(pd.read_parquet(tmp_path / "f" / "batches" / "batch_00000.parquet")) == 0
+    rec = json.loads((tmp_path / "f" / "batches" / "batch_00000.json").read_text())
+    assert rec["no_epoch_rows"] == sorted(int(x) for x in ids)
 
 
 def test_array_per_source_layout():
