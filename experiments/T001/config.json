@@ -54,7 +54,7 @@
     "no_epoch_rows_max_fraction": 0.05,
     "density_class_edges_deg2": [5000, 30000],
     "target_mag_bins": [0, 1, 2],
-    "weights_file": "experiments/T001/weights.json",
+    "weights_file": "weights.json",
     "n_boot": 1000,
     "verdict": {
       "duration_days": 300,
