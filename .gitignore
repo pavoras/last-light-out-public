@@ -1,0 +1,16 @@
+# Data lives outside git under D:\LastLightOut\ (PC) or in Kaggle datasets
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+*.log
+/tmp/
+# large or binary run output; small metrics (json/csv/md) and small png are committed on purpose
+*.npy
+*.npz
+*.parquet
+*.h5
+*.fits
+*.vot
+*.xml.gz
