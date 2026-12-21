@@ -1,0 +1,37 @@
+{
+  "experiment": "S2",
+  "description": "Rules and parameters of the merge steps after J1 (scripts/s2_m1.py, s2_m3.py). Kept apart from config.json so that the hash of the J1 config does not change. Values marked needs_decision are not fixed by the spec or D010: they are placeholders that let the chain run and are recorded with every output.",
+  "m1": {
+    "tmax": {
+      "split_frac_max": 0.001,
+      "nonpolar_bands": [0, 1, 2],
+      "_note": "spec 1.3: T_max so that < 0.1 % of visits outside the two polar bands are split. J1 measures durations with the cap applied, so the split fraction is bounded from above by the fraction of visits lasting >= T_max - gap (a split visit ends within one gap of the cap). Kept if the bound is below the limit, else the check fails (a different T_max needs a J1 rerun)."
+    },
+    "gap": {
+      "halfwidth_dex": 0.1,
+      "max_frac": 0.0,
+      "_needs_decision": "spec 1.3 says the 2 d gap must lie in an empty stretch of the gap histogram; the width of the stretch around 2 d (halfwidth_dex) and what counts as empty (max_frac of the band's gaps) are not fixed"
+    },
+    "weighting": {
+      "z_out": 5.0,
+      "rate_gain_min": 0.2,
+      "core_wider_max": 0.05,
+      "bias_max": 0.1,
+      "bias_min_visits": 1000,
+      "_needs_decision": "bias_min_visits: smallest G bin evaluated for the bias check (spec: per magnitude bin, no minimum)"
+    },
+    "sb": {
+      "significant_digits": 4
+    },
+    "fold": 64
+  },
+  "m3": {
+    "n_boot": 200,
+    "seed": 1,
+    "shift_sigma": 4.0,
+    "shift_min": 0.05,
+    "min_n": 20,
+    "max_stack_bytes": 2147483648,
+    "_needs_decision": "n_boot, seed, shift_sigma, shift_min and min_n are the defaults of s2noise.exit_report; the spec asks for a bootstrap over files and per-time-bin reports but fixes none of them"
+  }
+}
