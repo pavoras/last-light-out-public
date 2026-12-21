@@ -47,3 +47,11 @@ An evaluation of the measured access facts, the DR4 literature of the first week
 
 - A drawn file spans about 270 level-8 cells on average; only its first and last cell can continue into a neighbouring file (D008). Completing them would add up to two neighbouring files per drawn file, roughly tripling the download for about 1 % more cells. The cut edge cells are therefore excluded from the S1 analysis and listed; every analysed cell is complete. Neighbour-based artefact tests use the complete interior cells.
 - The draw takes a file into a stratum only while that brings the stratum's rows closer to its target; the minimum of 12 files per stratum raises the subset to 348 files and 1.29 bn rows (1.06 % of the archive).
+
+## D010 — Noise model and detector statistics (S2/S3) fixed for the first run (2026-12-21)
+Commit 64c0e29. After three adversarial review rounds and a closing check:
+- Dip scores D1/D2 include the variance of the baseline median and are mapped as Student t with nu = 0.37 n_out + 10; they then pass, like every detector score, through the group-wise empirical normalisation. Null 99.9 % quantiles on simulated white noise: 3.0-4.3 (n = 8-200); 4.2-4.9 when the true scatter is twice the model.
+- Normalisation is empirical per (magnitude group, visit class) cell with a generalised Pareto tail fitted to the top 10 % and anchored at the cell maximum; scores beyond the data gain at most one decade and are flagged. Cells with fewer than 1000 sources are merged with neighbours (merge span <= 2 mag, fallback <= 1 mag) or marked unnormalised and excluded from ranking. Every score carries status bits (beyond data, merged, unnormalised, fallback, small group); no default silently fills a missing noise model, floor or flag.
+- An additive noise floor c_g per group enters all kernels and the isolated-transit statistic.
+- Leave-one-file-out normalisation excludes the scored file by key.
+Reason: the first version fired far too often on noise (null quantiles up to 11.8) and gave spurious significance in sparse cells. Not yet checked on real data: whether min_cell = 1000 fits, the identifiability of c_g, and the GPD fit on real score distributions; these are the first checks of the S2 run.
