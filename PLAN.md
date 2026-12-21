@@ -72,14 +72,14 @@ Rule for the design: the archive is read in full once. Phase P therefore stores,
 - File index, built on the hosted platform from the Parquet footers of all 33,470 files and `_MD5SUM.txt`: rows, source_id range, level-8 cells touched, whether held-out cells occur. It is the work ledger for S, P and the final test.
 - Boundary check: are files sorted by source_id, do ranges overlap, does a source or a level-8 cell continue in the next file? All later processing works on complete cells with carry-over across files; a source is scored once.
 - Population and auxiliary join, staged on the hosted platform from the bulk files (TAP truncates silently at 50,000 rows): per source mean G, BP, RP, `in_gaia_source`, primary/secondary, `spurious_signal` and `vari_*` summary columns. Completeness is verified: each epoch source has one row; unmatched sources are counted and flagged. `science_alerts`, `alerts_mixedin_sourceids` and `gaia_gaps` are downloaded in full.
-- Platform limits measured by small tests: account quotas; two simultaneous CPU sessions; one output shard saved, retrieved, hash-verified and re-mounted as a private dataset; recovery after an interruption; dataset size limits.
+- Platform and transfer limits measured by small tests: account quotas; two simultaneous CPU sessions; the output cap per session; one representative output shard pulled to the archive disk and hash-verified, with the pull rate from the platform and the copy rate inside the local network; how long a finished session's output stays retrievable; recovery after an interruption. The platform is treated as transient storage only.
 - Controls: the 19 published events are resolved to DR4 identifiers by position, and hold-out status is recomputed from them before epoch data are requested. At present 4 are held out and 1 is unresolved; 14 remain, 4 of them microlensing.
 - *Exit:* index covers every file once; boundary rule fixed; join complete; loader tests pass; limits recorded.
 
 **S1 Subset.** 335 files (1.0 %: 71 GB, 1.2 bn rows, about 0.94 bn open; about 22 M open sources, 4.6 M with G < 19).
 - Files are drawn by salted hash in 15 strata (five |β| bands × three row-density classes), proportional to rows, at least 12 per stratum. Cells cut by the edge of a drawn file are always completed from the adjacent files, which are added to the download; no incomplete cell is processed.
 - The list is hashed before download. Development and validation are assigned by level-8 cell (salted hash, two thirds to one third).
-- All open rows are kept lossless in reduced form: 19–55 GB at 20–58 bytes per row, to be measured. One copy stays on the hosted platform; one is downloaded once to the main laptop and copied to the second laptop over the local network.
+- All open rows are kept lossless in reduced form: 19–55 GB at 20–58 bytes per row, to be measured. A copy stays on the hosted platform only while its quota allows; the primary copy goes to the archive disk and is downloaded once to the main laptop and copied to the second laptop over the local network.
 - Storage measurement: every phase-P product is encoded for the subset with the production encoder, list-valued flags included; sizes and visits per source are reported per stratum and scaled by rows. Product sizes and session counts are fixed from these numbers only.
 
 Patches instead of random sources: patches are phase P's work unit and allow neighbour-based artefact tests; the cost is clustering, so uncertainties come from a bootstrap over files.
@@ -103,7 +103,7 @@ Raw series are used; DPAC's outlier rejection is only a flag. Data are streamed 
 
 *Computed after P from the stored visit series (product V), again for every source:* D1–D3, the same searches with the noise scale taken outside the tested window and all window lengths; D6, isolation score within the group; colour change per window, labelled grey or reddened.
 
-*Refinement above the loose thresholds:* D4 Paczyński fits with blending and parallax, no colour or G0 cut (on V); D5 Lomb-Scargle, 0.0004–25 d⁻¹, scan-law comb marked (on transit-level product C).
+*Refinement above the loose thresholds:* D4 Paczyński fits with blending and parallax, no colour or G0 cut (on V); D5 Lomb-Scargle, 0.0004–25 d⁻¹, scan-law comb marked, on the transit rows (C, W) of tight candidates, controls and a random comparison sample (≤ 10⁶ sources).
 
 **S4 Sensitivity and false alarms, measured before any candidate list is opened.**
 
@@ -144,7 +144,7 @@ False-alarm budget:
 - Equivalence: on the subset, D1–D3, D6, D4 fits and every veto are run once from the lossless rows and once from the encoded products V, B, D and X alone. Recovery per injected family and stratum may differ by at most 0.01, and the tight candidate lists must overlap by ≥ 99 %. This fixes the quantisation, the visit definition and the per-transit mask.
 - Margin for transit-level data, shown on validation cells before P is started: sources are ranked by their T1–T4 statistics relative to the tight thresholds. Product C takes those above half the tight value (≤ 2 % of sources), product W those above a quarter (≤ 8 % more). Under every declared variant (noise scales × 0.8–1.25, all window lengths, D1–D3 and D6 in place of T1–T4, tight thresholds lowered to 0.7 of their value) the tight selection must lie inside C for 100 % of real validation candidates and ≥ 99.9 % of recovered injections, and inside C + W for all of them. If not, the margins are widened and re-measured. P is not started until this is shown.
 - The phase-P code runs on the subset on the hosted platform and on 10 files on each laptop; integer-quantised outputs must be byte-identical on all three machines.
-- *Entry to P:* S4 evaluated; equivalence and retention passed; a triage of the 200 top candidates per detector shows no artefact needing a quantity absent from the products; cost ≤ 15 µs CPU per open row, decoding included; measured storage fits the hosted limits.
+- *Entry to P:* S4 evaluated; equivalence and retention passed; a triage of the 200 top candidates per detector shows no artefact needing a quantity absent from the products; cost ≤ 15 µs CPU per open row, decoding included; measured product sizes fit the archive disk, and the pull of session outputs is shown to keep up.
 - Frozen: loader, index, boundary rule, per-transit flag mask, visit grouping, within-visit weighting, encodings, T1–T4, loose thresholds and margins, schema, environment, auxiliary join. Not frozen: noise tables, D1–D6, tight thresholds, vetoes and vetting, which all work from stored products.
 
 ### Phase P: the single pass
@@ -168,7 +168,7 @@ What can be changed after P without reading the archive again:
 | Later change | Recoverable from | |
 |---|---|---|
 | Noise tables, groups, scalings | V, X | yes |
-| New or changed triggers and detectors on visit series; all thresholds; a failed retention or sensitivity target | V | yes: rerun on the hosted platform |
+| New or changed triggers and detectors on visit series; all thresholds; a failed retention or sensitivity target | V | yes: rerun at home from the archive disk |
 | Neighbour and missed-visit statistics, patch-epoch table, vetoes | V (all sources of a cell), D, X | yes |
 | Eligibility (minimum transits, magnitude limit) | V, A | yes |
 | D5 or transit-level vetoes for sources outside C | W (margin shown in S6); beyond W by DataLink, about 10⁴ sources per day | yes inside C + W. Rule: a later change that puts more than 2 × 10⁴ candidates outside C + W is not adopted |
@@ -177,9 +177,21 @@ What can be changed after P without reading the archive again:
 | Anything inside a visit for all sources (events under a few days, periodograms, per-transit scan angle) | C only | no: outside the scope, see "Left out" |
 | Hold-out cells, cell boundary rule | — | no: fixed in S0 |
 
-Where products live: on the hosted platform as private datasets, written by the sessions that compute them. All follow-up runs there. Home receives only compact products: ledger, product D, candidate tables, and the V, B and C entries of candidates and controls, together under 10 GB. Nothing is uploaded in bulk. A local copy of all products (852–1,183 GB, 20–27 h, to the archive disk) is made only if the S0 test shows that the platform cannot hold them, or if a second copy is decided at the freeze as insurance: the hosted datasets are otherwise the only copy, and their loss would cost a second pass.
+Where products live: the archive disk at home (2.2 TB free) is the primary store of all products. Each session writes at most about 20 GB; its output is pulled to the archive disk and hash-verified against the session ledger right after the session, and a file range counts as done only then. Hosted copies are transient: deleted after verification, or kept only while the quota allows. A session whose output is lost before verification is rerun for its file range alone.
 
-**Hold-out (decision).** Held-out rows are dropped in P and never computed on. The final test is a separate, planned pass with frozen, reviewed code over only the files that contain held-out rows, run once after all exploration is finished. In the F3 sample 301 of 400 files contain such rows (77 % of bytes): about 5.45 TB, 13 h of transfer and 127 CPU-hours. The file list comes from the index and the per-file counts of P. The test is pre-registered after the last possible change: when the detectors, tight thresholds and vetoes have been fixed on the phase-P products; nothing changes between registration and the test. Sealed, encrypted held-out outputs written during P were not chosen: they put computation on reserved data inside the exploratory pass and make the barrier depend on key custody.
+Pull rate: 20 GB take 28 min at 12 MB/s, and the line carries 43 GB per hour. Sessions in series deliver 20 GB every 2–2.7 h (2.1–3.4 MB/s on average), two parallel sessions twice that; up to four parallel sessions stay within the line. P is therefore paced by the platform, not by the download: 98–115 h of session time in series, with 20–27 h of pulling inside that time.
+
+Follow-up runs at home on the two laptops (CPU only, compiled array code, no GPU assumed), as independent jobs per file range taken from the shared queue; each laptop copies its working set from the archive disk once and returns scores to it.
+- D1–D3, D6 on V for 1.5 bn sources at 0.5 ms: 210 CPU-hours.
+- D4 on V: point-lens fits for the ≤ 30 M sources of the trigger allowance at 10 ms (a), 83 CPU-hours; parallax fits for ≤ 10⁶ survivors at 0.2 s (a), 56 CPU-hours.
+- D5 for ≤ 10⁶ sources at 0.2 s (a): 56 CPU-hours.
+- Together about 400 CPU-hours: 1.5–3 days on the two laptops (a: 12 cores).
+- Working sets: main laptop two thirds of V (324–477 GB), the needed columns of X and D (≤ 60 GB) and the subset (19–55 GB), 403–592 GB against about 800 GB free; second laptop one third of V with the same extras, 241–353 GB. C and W are read from the archive disk per job.
+- Only a bounded subset may go back to a hosted GPU: periodograms for all 30 M trigger sources would need an upload of ≤ 11 GB (quantised transit rows) and 8–25 GPU-hours. This is not part of the plan unless that upload is explicitly budgeted.
+
+Archive disk total: products 852–1,183 GB, reduced subset 19–55 GB, detector scores about 30 GB (a), final-test products 231–321 GB (held-out rows are 27 % of the open ones): 1.13–1.59 TB of 2.2 TB.
+
+**Hold-out (decision).** Held-out rows are dropped in P and never computed on. The final test is a separate, planned pass with frozen, reviewed code over only the files that contain held-out rows, run once after all exploration is finished. In the F3 sample 301 of 400 files contain such rows (77 % of bytes): about 5.45 TB, 13 h of transfer and 127 CPU-hours on the hosted platform; its products (231–321 GB) are pulled to the archive disk like those of P, and the frozen follow-up runs on them at home (about 110 CPU-hours). The file list comes from the index and the per-file counts of P. The test is pre-registered after the last possible change: when the detectors, tight thresholds and vetoes have been fixed on the phase-P products; nothing changes between registration and the test. Sealed, encrypted held-out outputs written during P were not chosen: they put computation on reserved data inside the exploratory pass and make the barrier depend on key custody.
 
 ### Compute and wall time
 
@@ -188,29 +200,29 @@ Transfer columns: archive→hosted; hosted→home (down, 12 MB/s); home→hosted
 | Step | Where | Wall time | Archive→hosted | Down | Up |
 |---|---|---|---|---|---|
 | S0 index, join, limit tests | hosted CPU | 1–2 days | ≤ 1.5 TB (a) | < 0.1 GB | < 0.01 GB |
-| S1 subset, storage measurement | hosted CPU | < 3 h | 71 GB | 19–55 GB (0.4–1.3 h) | 0 |
+| S1 subset, storage measurement | hosted CPU | < 3 h | 71 GB | 19–55 GB (0.4–1.3 h), to the archive disk | 0 |
 | S1 controls (DataLink) | main laptop | 6 h | 0 (archive→home 0.05 GB) | 0 | 0 |
 | S2 noise model | main laptop | 1–2 days | 0 | 0 | 0 |
 | S3–S4 detectors, injections | main laptop | 3–5 days | 0 | 0 | 0 |
 | S4 structured null (about 30 CPU-h) | second laptop | 1 day | 0 | 0 | 0 |
-| D5, D4 on the subset | hosted GPU | 10–20 GPU-h | 0 | < 0.1 GB | < 0.1 GB |
+| D5, D4 on the subset | hosted GPU, on the hosted subset copy while it exists; else at home for sources above the loose thresholds | 10–20 GPU-h | 0 | < 0.1 GB | < 0.1 GB |
 | S5 | main laptop | 5–8 days | 0 (surveys→home < 1 GB) | 0 | 0 |
 | S6 | hosted CPU, both laptops | 1 day | 71 GB (archive→home 2.1 GB, shared locally) | hashes | < 0.1 GB |
-| P: ≤ 392 CPU-h, 17 h download | hosted CPU, 43–60 sessions of about 2–2.7 h | 98–115 h of session time in series, half with two parallel sessions if S0 shows they are allowed; no day count is claimed before that | 7.075 TB | < 0.1 GB | 0 |
-| D1–D3, D6 on V (210 CPU-h) | hosted CPU, 5 sessions | 2–3 days | 0 | 0 | 0 |
-| D4 fits on V, D5 on C | hosted GPU | 1–2 weeks | 0 | 0 | 0 |
-| Compact products | main laptop | < 1 h | 0 | < 10 GB | 0 |
-| Full copy, only if decided | archive disk | 20–27 h over 3–4 nights | 0 | 852–1,183 GB | 0 |
-| Final test (127 CPU-h) | hosted CPU, 4 sessions | 40 h | 5.45 TB | < 1 GB | 0 |
+| P: ≤ 392 CPU-h, 17 h download | hosted CPU, 43–60 sessions of about 2–2.7 h | 98–115 h of session time in series, half with two parallel sessions if S0 shows they are allowed; no day count is claimed before that | 7.075 TB | 852–1,183 GB, 28 min per session, 20–27 h in total | 0 |
+| D1–D3, D6, D4 on V; D5 on C, W (about 400 CPU-h) | both laptops | 1.5–3 days (a), after 5–7 h (a) of copying working sets from the archive disk | 0 | 0 | 0 |
+| Optional periodograms on a hosted GPU, only if budgeted | hosted GPU | 8–25 GPU-h | 0 | < 1 GB | ≤ 11 GB |
+| Final test (127 CPU-h hosted, 110 CPU-h at home) | hosted CPU, 4 sessions; both laptops | 40 h, then 1 day | 5.45 TB | 231–321 GB (5.3–7.4 h) | 0 |
 
-Total upload stays below 1 GB. The P budget follows from the entry gate: 15 µs for each of about 94 bn open rows. Phase P uses no GPU: its triggers are linear in the number of visits, and every many-parameter search runs afterwards on stored products. Work units are independent (file ranges; surrogate and injection batches) and are taken from a shared queue; a ledger holds result hashes, and the merge verifies that each unit ran exactly once. The first two hours of P are the sustained-rate test of D005.
+Total download to home is 1.10–1.56 TB; total upload stays below 1 GB unless the optional GPU run is budgeted. The P budget follows from the entry gate: 15 µs for each of about 94 bn open rows. Phase P uses no GPU: its triggers are linear in the number of visits, and every many-parameter search runs afterwards on stored products. Work units are independent (file ranges; surrogate and injection batches) and are taken from a shared queue; a ledger holds result hashes, and the merge verifies that each unit ran exactly once. The first two hours of P are the sustained-rate test of D005.
 
 ### Risks and checks
 
 | Risk | Check |
 |---|---|
 | Rate, session or storage limits differ | S0 tests; two-hour test in P; resumable per file |
-| Hosted products lost (single copy) | per-session hashes in the ledger; full local copy as a decision at the freeze |
+| A session's output is lost before it is pulled | output pulled and hash-verified after every session; hosted copy deleted only after verification; rerun of that file range alone |
+| Archive disk fails (single local copy) | hashes of all products in the ledger; the reduced subset and compact results also on the laptops; a second disk is the only full protection |
+| Pulls fall behind the sessions | pull rate measured in S0; at most four parallel sessions; the next session waits for the verification of the last |
 | Product sizes exceed storage | measured in S1; the margins of C and W are not cut below what S6 requires, V never |
 | Cells or sources split across files | boundary check; complete-cell processing |
 | Calibration faults mimic events | patch-epoch veto; structured null; no 30-d bin of candidate mid-times above three times its share |
