@@ -115,8 +115,11 @@ def validate_args(entry, args):
         number(args.get("step_seconds", 1), 0, 60)
     elif entry == "fetch_reduce":
         # Only archive-relative paths of a strict pattern; never a URL, host or local path.
-        fields(args, ("files", "md5_listing_sha256"))
+        # list_sha256 (optional): sha256 of the file list the job was cut from (provenance).
+        fields(args, ("files", "md5_listing_sha256"), ("list_sha256",))
         hex_value(args["md5_listing_sha256"])
+        if "list_sha256" in args:
+            hex_value(args["list_sha256"])
         files = args["files"]
         require(isinstance(files, list) and 1 <= len(files) <= FETCH_MAX_FILES, "invalid file list")
         names = set()

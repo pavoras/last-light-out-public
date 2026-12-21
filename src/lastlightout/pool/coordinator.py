@@ -2,6 +2,7 @@
 
 import hmac
 import json
+import logging
 import os
 import re
 import shutil
@@ -45,10 +46,14 @@ def check_content(directory, job):
 class Coordinator:
     def __init__(self, database, storage, approved_commits, tokens, admin_token,
                  *, lease_s=600, clock=time.monotonic, wall_clock=time.time, worker_platforms=None,
-                 release_backlog_max=3):
+                 release_backlog_max=3, allowed_list_sha256=None):
         self.storage = Path(storage)
         self.results = self.storage / "results"
         self.results.mkdir(parents=True, exist_ok=True)
+        # Submissions are checked here, beside results/ on the same volume (so the final
+        # rename stays a rename) but outside it: no reader of results/ sees an unchecked file.
+        self.pending = self.storage / "pending"
+        self.pending.mkdir(exist_ok=True)
         self.approved_commits = frozenset(approved_commits)
         self.tokens = dict(tokens)
         require(len({worker.casefold() for worker in self.tokens}) == len(self.tokens),
@@ -64,6 +69,13 @@ class Coordinator:
                 and len(set([admin_token, *tokens.values()])) == len(tokens) + 1,
                 "distinct nonempty tokens required")
         self.admin_token = admin_token
+        # File lists a fetch_reduce job may name (its args.list_sha256); None: any, logged.
+        self.allowed_list_sha256 = None
+        if allowed_list_sha256 is not None:
+            require(isinstance(allowed_list_sha256, (list, tuple, set, frozenset)) and all(
+                isinstance(h, str) and re.fullmatch(r"[0-9a-f]{64}", h) for h in allowed_list_sha256),
+                "allowed_list_sha256 must be a list of lowercase sha256 hex strings")
+            self.allowed_list_sha256 = frozenset(allowed_list_sha256)
         self.lease_s = lease_s
         number(release_backlog_max, 1, 100000, integer=True)
         self.release_backlog_max = release_backlog_max
@@ -149,6 +161,14 @@ class Coordinator:
 
     def enqueue(self, job):
         validate_job(job, self.approved_commits)
+        if job["entry"] == "fetch_reduce":
+            named = job["args"].get("list_sha256")
+            if self.allowed_list_sha256 is not None:
+                require(named in self.allowed_list_sha256, "fetch_reduce file list not allowed")
+            else:
+                logging.getLogger(__name__).warning(
+                    "job %s: no allowed_list_sha256 configured, list_sha256=%s accepted",
+                    job["job_id"], named)
         with self.lock, self.db:
             require(self.db.execute("SELECT 1 FROM jobs WHERE id=? COLLATE NOCASE", (job["job_id"],)).fetchone()
                     is None, "job already exists")
@@ -392,7 +412,7 @@ class Coordinator:
             validate_manifest(job, attempt, manifest)
             require(attempt not in self.submitting, "submission already in progress")
             self.submitting.add(attempt)
-        temporary = self.results / (".pending-" + attempt + "-" + uuid.uuid4().hex)
+        temporary = self.pending / (attempt + "-" + uuid.uuid4().hex)
         try:
             staging = self.storage / "staging" / worker / attempt
             plain_path(staging.parent)
@@ -444,11 +464,13 @@ class Coordinator:
                 else:
                     if row["state"] == "running":
                         self._finish(row, "done", manifest=canonical(manifest).decode())
-        for directory in self.results.glob(".pending-*"):
-            if (directory.is_dir() and not directory.is_symlink()
-                    and directory.resolve().parent == self.results.resolve()):
-                plain_path(directory)
-                shutil.rmtree(directory)
+        # Interrupted submissions: pending/ (and .pending-* inside results/ of older code).
+        for parent, pattern in ((self.pending, "*"), (self.results, ".pending-*")):
+            for directory in parent.glob(pattern):
+                if (directory.is_dir() and not directory.is_symlink()
+                        and directory.resolve().parent == parent.resolve()):
+                    plain_path(directory)
+                    shutil.rmtree(directory)
 
     def cleanup_staging(self):
         staging = self.storage / "staging"

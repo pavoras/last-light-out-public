@@ -7,6 +7,7 @@ import logging.handlers
 import os
 import platform
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,7 @@ from .protocol import (ERROR_SUMMARY, APIError, Client, PoolError, canonical, di
                        validate_progress, validate_resources, plain_path)
 from .resources import (HostWrites, JobControl, ProcessMeter, WindowsJob,
                         available_cores, available_ram, disk_write_bytes, kill_process, psutil,
+                        total_ram,
                         launch_job_process, write_amplification)
 from .thermal import Sensors, ThermalMonitor, ThermalPolicy
 
@@ -28,6 +30,21 @@ from .thermal import Sensors, ThermalMonitor, ThermalPolicy
 # same job on this worker (the worker passes the old staging directory as "resume").
 RESUMABLE_ENTRIES = {"fetch_reduce"}
 RESUMABLE_MAX = 16
+# Entries whose requires.ram_gb/threads are a minimum: the worker grants such a job the RAM
+# and cores it can currently offer (never less than declared). The job sizes its concurrency
+# from the grant, passed as memory_bytes/threads; the job object enforces the granted memory
+# and the affinity mask the granted cores (both still lowered by thermal throttling).
+ELASTIC_ENTRIES = {"fetch_reduce"}
+# Host reserve for an elastic grant (the grant is fixed at job start and may be held for the
+# whole job, also through a thermal pause): at least ELASTIC_RESERVE_GB, at least
+# ELASTIC_RESERVE_FRACTION of physical RAM; ram_reserve_gb still applies when larger.
+ELASTIC_RESERVE_GB = 2.0
+ELASTIC_RESERVE_FRACTION = 0.2
+# A failed attempt of an elastic entry counts as a memory failure when its reason names a
+# memory error or the worker's memory cap, or when the child died without its one-line
+# summary (an allocation failure inside Arrow can abort the process). The next attempt on
+# this worker then gets the count and halves its parallel reductions per failure.
+MEMORY_FAILURE = re.compile(r"MemoryError|memory cap exceeded|^entry point failed$")
 
 GB = 1_000_000_000
 THREAD_ENV = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
@@ -211,6 +228,7 @@ class Worker:
                 and self.prelaunch_backoff_s > 0 and self.max_pause_s > 0, "invalid worker retry policy")
         self.retry_at = 0
         self.pending_release = None
+        self.memory_failures = {}  # job_id -> memory failures of its attempts on this worker
         self.resumable = {}       # job_id -> staging directory of its last failed attempt
         self.resume_dir = None
         self.attempt_launched = False
@@ -245,6 +263,26 @@ class Worker:
                              shutil.disk_usage(stage).free / GB)
         cap["threads"] = min(cap["threads"], self.thermal.state.processes, len(self.cores))
         return cap
+
+    def grant(self, spec):
+        """(memory cap in bytes, CPU threads) for a job about to start: what it declares, or
+        for an elastic entry what this worker can offer now (free RAM minus the elastic host
+        reserve, within capabilities.ram_gb; configured threads within the available cores).
+        An elastic grant below the declared minimum refuses the start."""
+        memory = int(spec["requires"]["ram_gb"] * GB)
+        offer = self.current_capabilities()
+        require(memory <= offer["ram_gb"] * GB, "insufficient free RAM")
+        threads = spec["requires"]["threads"]
+        if spec["entry"] in ELASTIC_ENTRIES:
+            reserve = max(ELASTIC_RESERVE_GB * GB, ELASTIC_RESERVE_FRACTION * total_ram(),
+                          self.config.get("ram_reserve_gb", 0.5) * GB)
+            elastic = int(min(self.capabilities["ram_gb"] * GB, available_ram() - reserve))
+            # Below the declared minimum the job is not started (released before launch,
+            # no attempt consumed).
+            require(elastic >= memory, "insufficient free RAM for an elastic grant")
+            memory = elastic
+            threads = max(threads, min(self.capabilities["threads"], len(self.cores)))
+        return memory, threads
 
     def pause(self, reason):
         if not self.paused:
@@ -295,8 +333,10 @@ class Worker:
 
     def _execute(self, spec, output, heartbeat):
         self.wait_for_thermal(spec, heartbeat)
-        memory = int(spec["requires"]["ram_gb"] * GB)
-        require(memory <= self.current_capabilities()["ram_gb"] * GB, "insufficient free RAM")
+        memory, threads = self.grant(spec)
+        if spec["entry"] in ELASTIC_ENTRIES:
+            self.console.line(f"{self.name} {spec['job_id']} grant: {memory / GB:.1f} GB, "
+                              f"{threads} threads")
         root = self.clone / "src"
         # Before the first pool commit, the synthetic demo can use the installed
         # runner. All other jobs must execute the runner in the checked-out commit.
@@ -309,9 +349,12 @@ class Worker:
         env = dict(os.environ, PYTHONPATH=pythonpath, PYTHONHASHSEED="0", PYTHONDONTWRITEBYTECODE="1")
         env.update(dict.fromkeys(THREAD_ENV, "1"))
         request = {"entry": spec["entry"], "args": spec["args"], "output": str(output),
-                   "cache_root": str(self.cache), "data": spec.get("data"), "memory_bytes": memory}
+                   "cache_root": str(self.cache), "data": spec.get("data"), "memory_bytes": memory,
+                   "threads": threads}
         if spec["entry"] in RESUMABLE_ENTRIES and self.resume_dir is not None:
             request["resume"] = str(self.resume_dir)
+        if spec["entry"] in ELASTIC_ENTRIES:
+            request["memory_failures"] = self.memory_failures.get(spec["job_id"], 0)
         child_error = []
         process = None
         job = None
@@ -333,7 +376,7 @@ class Worker:
             process = launch_job_process([sys.executable, "-B", "-P", "-u", "-m",
                                           "lastlightout.pool.entrypoints"], self.clone, env, job)
             control = JobControl(process, job, self.cores)
-            control.set_limit(min(spec["requires"]["threads"], self.thermal.state.processes))
+            control.set_limit(min(threads, self.thermal.state.processes))
             meter = ProcessMeter(process.pid)
             events = queue.Queue(maxsize=256)
 
@@ -391,7 +434,7 @@ class Worker:
                         control.suspend()  # Also stop members created during the suspension.
                         if time.monotonic() - pause_started >= self.max_pause_s:
                             raise PauseExpired("maximum thermal pause exceeded")
-                    control.set_limit(min(spec["requires"]["threads"], state.processes))
+                    control.set_limit(min(threads, state.processes))
                     if not state.paused and control.suspended:
                         control.resume()
                         paused_seconds += time.monotonic() - pause_started
@@ -538,6 +581,12 @@ class Worker:
                 self.console.line(f"{self.name} {spec['job_id']} {outcome}: {reason} "
                                   f"writes={self.last_job_writes} host_daily_bytes={total}")
                 self.report_end(attempt, reason, release)
+                if (self.attempt_launched and spec.get("entry") in ELASTIC_ENTRIES
+                        and MEMORY_FAILURE.search(reason)):
+                    job_id = spec["job_id"]
+                    self.memory_failures[job_id] = self.memory_failures.pop(job_id, 0) + 1
+                    while len(self.memory_failures) > RESUMABLE_MAX:
+                        self.memory_failures.pop(next(iter(self.memory_failures)))
                 if (self.attempt_launched and spec.get("entry") in RESUMABLE_ENTRIES
                         and output.is_dir()):
                     self.resumable[spec["job_id"]] = output

@@ -5,6 +5,8 @@ import importlib.util
 import io
 import json
 import os
+import threading
+import time
 import urllib.error
 
 import numpy as np
@@ -178,6 +180,13 @@ def test_args_reject_bad_fields(mutate):
     mutate(args)
     with pytest.raises(PoolError):
         validate_args("fetch_reduce", args)
+
+
+def test_args_list_sha256_optional_and_checked():
+    validate_args("fetch_reduce", dict(good_args(), list_sha256="cd" * 32))
+    for bad in ("CD" * 32, "cd" * 31, 5):
+        with pytest.raises(PoolError):
+            validate_args("fetch_reduce", dict(good_args(), list_sha256=bad))
 
 
 def test_expected_outputs_and_manifest():
@@ -581,7 +590,8 @@ def test_entrypoint_dispatch(monkeypatch, tmp_path):
     if entrypoints.os.name != "nt":
         monkeypatch.setattr(entrypoints.os, "name", "nt")
     entrypoints.main()
-    assert seen == {"output": str(tmp_path), "resume": None, **good_args()}
+    assert seen == {"output": str(tmp_path), "resume": None, "memory_bytes": 4 * 10**9, "threads": 1,
+                    "memory_failures": 0, **good_args()}
 
 
 # ------------------------------------------------------------------ job builder
@@ -615,6 +625,7 @@ def test_s1_queue_builds_valid_jobs(tmp_path, capsys):
     for j in jobs:
         validate_job(j, {"a" * 40})
         assert j["args"]["md5_listing_sha256"] == sha["md5.txt"]
+        assert j["args"]["list_sha256"] == sha["list.txt"]
         assert j["requires"]["ram_gb"] == q.RAM_GB and j["entry"] == "fetch_reduce"
     assert q.main(argv + ["--out-dir", str(tmp_path / "jobs")]) == 0
     assert sorted(os.listdir(tmp_path / "jobs")) == [f"job-s1-000{k}.json" for k in (1, 2, 3)]
@@ -632,3 +643,283 @@ def test_s1_queue_builds_valid_jobs(tmp_path, capsys):
         q.main(argv)
     with open(os.path.join(ROOT, "experiments", "S1", "config.json"), encoding="utf-8") as f:
         assert json.load(f)["list_sha256"] == "662258f7878ba42793797ed26979af585db05ed16734fb850d1e638fc39ff130"
+
+
+# ------------------------------------------------------------------ concurrency
+GBYTES = 10**9
+REL4 = [f"data/region=000/sector_001/EpochPhotometry_000_001_{k:03d}.parquet" for k in range(1, 7)]
+
+
+def _run_many(out, bodies, **kw):
+    out.mkdir()
+    files = [item(REL4[k], b) for k, b in enumerate(bodies)]
+    calls = []
+    routes = kw.pop("routes", None) or {fr.BASE_URL + REL4[k]: [b] for k, b in enumerate(bodies)}
+    fr.fetch_reduce(str(out), files=files, md5_listing_sha256=LISTING_SHA, list_sha256="cd" * 32,
+                    opener=make_opener(routes, calls), sleep=lambda s: None, **kw)
+    return files, calls
+
+
+def test_plan_concurrency():
+    f = 230_000_000
+    assert fr.plan_concurrency(None, 12, 16, f) == (1, 1)
+    assert fr.plan_concurrency(int(3.5 * GBYTES), 1, 16, f) == (1, 1)     # the declared minimum
+    assert fr.plan_concurrency(int(3.5 * GBYTES), 12, 16, f) == (1, 1)
+    assert fr.plan_concurrency(6 * GBYTES, 6, 16, f) == (1, 2)
+    assert fr.plan_concurrency(17 * GBYTES, 12, 16, f) == (5, 2)
+    assert fr.plan_concurrency(40 * GBYTES, 4, 16, f) == (4, 2)           # cores bound
+    assert fr.plan_concurrency(40 * GBYTES, 12, 3, f) == (3, 2)           # files bound
+    assert fr.plan_concurrency(40 * GBYTES, 12, 1, f) == (1, 1)
+    assert fr.plan_concurrency(GBYTES, 12, 16, f) == (1, 1)
+    for memory in range(1, 60):                       # within the cap whenever above minimum
+        r, d = fr.plan_concurrency(memory * GBYTES, 64, 64, f)
+        assert (r, d) == (1, 1) or fr.BASE_BYTES + r * fr.REDUCE_PEAK_BYTES + d * f <= memory * GBYTES
+
+
+def test_outputs_identical_whatever_the_concurrency(tmp_path, monkeypatch):
+    """1 reducer / 1 download vs 4 reducers / 2 downloads with 4 Arrow threads: the same
+    output bytes, the same records (timings aside), and the files really overlap."""
+    tables = [synth_table(seed=40 + s, n_open=30, n_held=10) for s in range(6)]
+    bodies = [parquet_bytes(t) for t, _ in tables]
+    real = fr.reduce_file
+    active, peak = [0], [0]
+    lock = threading.Lock()
+
+    def tracked(raw, path, **kw):
+        with lock:
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+        try:
+            time.sleep(0.2)
+            return real(raw, path, **kw)
+        finally:
+            with lock:
+                active[0] -= 1
+    monkeypatch.setattr(fr, "reduce_file", tracked)
+    one, many = tmp_path / "one", tmp_path / "many"
+    files, _ = _run_many(one, bodies)
+    assert peak[0] == 1
+    arrow_threads = pa.cpu_count()
+    _run_many(many, bodies, memory_bytes=40 * GBYTES, threads=4)
+    assert peak[0] > 1 and pa.cpu_count() == arrow_threads       # Arrow pool restored
+    assert sorted(os.listdir(one)) == sorted(os.listdir(many))
+    for name in os.listdir(one):
+        if name != fr.FETCH_RECORD:
+            assert (one / name).read_bytes() == (many / name).read_bytes()
+    timing = {"download_s", "reduce_s"}
+    recs = [json.loads((d / fr.FETCH_RECORD).read_text(encoding="utf-8")) for d in (one, many)]
+    assert [{k: v for k, v in r.items() if k not in timing} for r in recs[0]["files"]] == \
+        [{k: v for k, v in r.items() if k not in timing} for r in recs[1]["files"]]
+    assert [r["relpath"] for r in recs[1]["files"]] == [f["relpath"] for f in files]  # job order
+    assert recs[0]["concurrency"]["reducers"] == 1 and recs[1]["concurrency"] == {
+        "reducers": 4, "downloads": 2, "arrow_threads": 4, "memory_bytes": 40 * GBYTES,
+        "memory_failures": 0}
+    assert recs[1]["list_sha256"] == "cd" * 32
+    args = {"files": files, "md5_listing_sha256": LISTING_SHA, "list_sha256": "cd" * 32}
+    assert fr.verify_result(many, args) == fr.verify_result(one, args)
+
+
+def test_failure_under_concurrency_keeps_finished_files_only(tmp_path):
+    bodies = [parquet_bytes(synth_table(seed=50 + s)[0]) for s in range(5)]
+    routes = {fr.BASE_URL + REL4[k]: [b] for k, b in enumerate(bodies)}
+    bad = fr.BASE_URL + REL4[2]
+    routes[bad] = [urllib.error.HTTPError(bad, 404, "nf", {}, io.BytesIO(b""))]
+    out = tmp_path / "out"
+    with pytest.raises(fr.FetchReduceError, match=r"^file 3 of 5 stage download: HTTPError 404$") as info:
+        _run_many(out, bodies, routes=routes, memory_bytes=40 * GBYTES, threads=3)
+    assert info.value.__cause__ is None and info.value.__suppress_context__
+    names = set(os.listdir(out)) - {fr.PARTIAL}
+    partial = json.loads((out / fr.PARTIAL).read_text(encoding="utf-8"))["files"]
+    assert names == {r["output"] for r in partial} and REL4[2].rsplit("/", 1)[1] not in names
+    assert [r["relpath"] for r in partial] == sorted(r["relpath"] for r in partial)
+    for r in partial:                                    # every kept output passed its checks
+        assert fr.verify_output(str(out / r["output"]), r["open_rows"]) == 0
+
+
+def test_reduce_failure_under_concurrency_is_reported_without_data(tmp_path, monkeypatch):
+    tables = [synth_table(seed=60 + s) for s in range(4)]
+    secret_table, held = tables[1]
+    held_id = int(secret_table.column("source_id").to_numpy()[held][0])
+    real = fr.reduce_file
+    bodies = [parquet_bytes(t) for t, _ in tables]
+
+    def leak(raw, path, **kw):
+        if bytes(raw[:len(bodies[1])]) == bodies[1]:
+            raise ValueError(f"SECRET {held_id}")
+        return real(raw, path, **kw)
+    monkeypatch.setattr(fr, "reduce_file", leak)
+    with pytest.raises(fr.FetchReduceError) as info:
+        _run_many(tmp_path / "out", bodies, memory_bytes=40 * GBYTES, threads=2)
+    assert str(info.value) == "file 2 of 4 stage reduce: ValueError"
+    assert REL4[1].rsplit("/", 1)[1] not in os.listdir(tmp_path / "out")
+
+
+def test_progress_moves_during_reduce(tmp_path, monkeypatch, capsys):
+    """The reduce stage reports a growing percent and a shrinking ETA (no frozen 80 %)."""
+    real = fr.reduce_file
+
+    def slow(raw, path, **kw):
+        time.sleep(0.6)
+        return real(raw, path, **kw)
+    monkeypatch.setattr(fr, "reduce_file", slow)
+    monkeypatch.setattr(fr, "PROGRESS_S", 0.05)
+    body = parquet_bytes(synth_table(seed=70)[0])
+    monkeypatch.setattr(fr, "REDUCE_S_PER_BYTE", 1.0 / len(body))      # expect 1 s per file
+    _run_many(tmp_path / "out", [body])
+    lines = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
+    assert all(validate_progress(x) is None for x in lines)
+    during = [x for x in lines if "1 reducing" in x["name"]]
+    assert len(during) >= 3
+    assert all(50 <= x["percent"] < 100 for x in during)
+    assert [x["percent"] for x in during] == sorted(x["percent"] for x in during)
+    assert during[-1]["percent"] > during[0]["percent"]
+    assert during[-1]["eta_step"] < during[0]["eta_step"]
+    assert lines[-1]["percent"] == 100 and lines[-1]["step"] == 1
+
+
+def test_coordinator_checks_submissions_outside_results(tmp_path, monkeypatch):
+    from lastlightout.pool import coordinator
+    from lastlightout.pool.protocol import digest, inventory
+    body = parquet_bytes(synth_table(seed=16)[0])
+    files = [item(REL[0], body)]
+    coord = _coordinator(tmp_path)
+    seen = []
+    real = coordinator.check_content
+
+    def spy(directory, job):
+        seen.append((directory, sorted(p.name for p in coord.results.rglob("*"))))
+        return real(directory, job)
+    monkeypatch.setattr(coordinator, "check_content", spy)
+    try:
+        coord.enqueue(_fetch_job(files))
+        claim = coord.claim("one")
+        staging = coord.storage / "staging" / "one" / claim["attempt_id"]
+        staging.mkdir(parents=True)
+        fr.fetch_reduce(str(staging), files=files, md5_listing_sha256=LISTING_SHA,
+                        opener=make_opener({fr.BASE_URL + REL[0]: [body]}, []), sleep=lambda s: None)
+        manifest = {"attempt_id": claim["attempt_id"], "job_digest": digest(claim["job"]),
+                    "files": inventory(staging), "versions": {}, "cpu_flags": [],
+                    "writes": {"bytes": None, "amplification": None, "host_daily_bytes": None}}
+        assert coord.submit("one", manifest)["ok"]
+        (directory, in_results), = seen
+        assert directory.parent == coord.storage / "pending" and in_results == []
+        assert os.listdir(coord.storage / "pending") == []
+        assert sorted(os.listdir(coord.results / "s1-0001")) == sorted(
+            [REL[0].rsplit("/", 1)[1], fr.FETCH_RECORD, "result.json"])
+    finally:
+        coord.close()
+    (coord.storage / "pending" / "x").mkdir()           # interrupted submission: removed at start
+    (coord.results / ".pending-y").mkdir()               # left by older code
+    again = coordinator.Coordinator(tmp_path / "state.sqlite", tmp_path / "share", ["a" * 40],
+                                    {"one": "token1"}, "admin")
+    try:
+        assert os.listdir(coord.storage / "pending") == []
+        assert sorted(os.listdir(coord.results)) == ["s1-0001"]
+    finally:
+        again.close()
+
+
+def test_outputs_identical_at_scale(tmp_path):
+    """>= 100k rows per file in several row groups, 20 % of sources held out: concurrency 1
+    vs 4 reductions with 4 Arrow threads give the same bytes."""
+    tables = [synth_table(seed=80 + s, n_open=2000, n_held=500, n_tr=48) for s in range(4)]
+    assert all(t.num_rows >= 100_000 for t, _ in tables)
+    bodies = [parquet_bytes(t, row_group_size=25_000) for t, _ in tables]
+    assert all(pq.ParquetFile(io.BytesIO(b)).metadata.num_row_groups >= 4 for b in bodies)
+    one, many = tmp_path / "one", tmp_path / "many"
+    _run_many(one, bodies)
+    _run_many(many, bodies, memory_bytes=40 * GBYTES, threads=4)
+    rec = json.loads((many / fr.FETCH_RECORD).read_text(encoding="utf-8"))
+    assert rec["concurrency"]["reducers"] == 4
+    names = sorted(os.listdir(one))
+    assert names == sorted(os.listdir(many)) and len(names) == 5
+    for name in names:
+        if name != fr.FETCH_RECORD:
+            assert (one / name).read_bytes() == (many / name).read_bytes()
+
+
+def test_memory_failures_halve_reductions(tmp_path):
+    bodies = [parquet_bytes(synth_table(seed=90 + s)[0]) for s in range(6)]
+    for failures, expected in ((0, (4, 2)), (1, (2, 2)), (2, (1, 2)), (3, (1, 1)), (40, (1, 1))):
+        out = tmp_path / f"f{failures}"
+        _run_many(out, bodies, memory_bytes=40 * GBYTES, threads=4, memory_failures=failures)
+        c = json.loads((out / fr.FETCH_RECORD).read_text(encoding="utf-8"))["concurrency"]
+        assert (c["reducers"], c["downloads"], c["memory_failures"]) == (*expected, failures)
+
+
+@pytest.mark.parametrize("reason, memory", [
+    ("entry point failed: file 2 of 4 stage reduce: MemoryError", True),
+    ("entry point failed: file 1 of 4 stage reduce: ArrowMemoryError", True),
+    ("process tree memory cap exceeded", True),
+    ("entry point failed", True),
+    ("entry point failed: file 1 of 4 stage download: HTTPError 404", False),
+    ("job timeout", False),
+    ("result content check failed: ValueError", False),
+])
+def test_memory_failure_classification(reason, memory):
+    from lastlightout.pool import worker as worker_module
+    assert bool(worker_module.MEMORY_FAILURE.search(reason)) is memory
+
+
+def _grant_worker(monkeypatch, available_gb, total_gb=16, reserve_gb=0.5, ram_gb=20):
+    from lastlightout.pool import worker as worker_module
+    w = worker_module.Worker.__new__(worker_module.Worker)       # grant() needs no other state
+    w.config = {"ram_reserve_gb": reserve_gb}
+    w.capabilities = {"ram_gb": ram_gb, "disk_gb": 10, "threads": 12, "gpu": False,
+                      "platform": "windows-x86", "env_lock": "b" * 64}
+    w.cores = list(range(8))
+    w.current_capabilities = lambda: dict(w.capabilities, threads=3, ram_gb=min(
+        ram_gb, available_gb - reserve_gb))
+    monkeypatch.setattr(worker_module, "available_ram", lambda: int(available_gb * GBYTES))
+    monkeypatch.setattr(worker_module, "total_ram", lambda: int(total_gb * GBYTES))
+    return w
+
+
+def test_worker_grants_elastic_entries_capacity_minus_host_reserve(monkeypatch):
+    job = _fetch_job([item(REL[0], b"x" * 10)])
+    selftest = dict(job, entry="selftest", args={})
+    # 16 GB host: reserve max(2 GB, 3.2 GB) = 3.2 GB.
+    assert _grant_worker(monkeypatch, 12).grant(job) == (int(8.8 * GBYTES), 8)
+    # 8 GB host: reserve 2 GB; capped by capabilities.ram_gb.
+    assert _grant_worker(monkeypatch, 7, total_gb=8, ram_gb=4).grant(job) == (4 * GBYTES, 8)
+    # ram_reserve_gb larger than both.
+    assert _grant_worker(monkeypatch, 12, reserve_gb=5).grant(job) == (7 * GBYTES, 8)
+    # Non-elastic entries get what they declare.
+    assert _grant_worker(monkeypatch, 12).grant(selftest) == (int(3.5 * GBYTES), 1)
+    # Free RAM covers the declared 3.5 GB but not with the host reserve: not started.
+    with pytest.raises(PoolError, match="insufficient free RAM for an elastic grant"):
+        _grant_worker(monkeypatch, 6).grant(job)
+    with pytest.raises(PoolError, match="insufficient free RAM"):
+        _grant_worker(monkeypatch, 3).grant(job)
+
+
+def test_coordinator_allowed_list_sha256(tmp_path, caplog):
+    from lastlightout.pool.coordinator import Coordinator
+    files = [item(REL[0], b"x" * 10)]
+    good, other = "cd" * 32, "ef" * 32
+
+    def job(n, list_sha256):
+        spec = _fetch_job(files)
+        spec["job_id"] = f"s1-{n:04d}"
+        if list_sha256 is not None:
+            spec["args"]["list_sha256"] = list_sha256
+        return spec
+    with pytest.raises(PoolError, match="allowed_list_sha256"):
+        Coordinator(tmp_path / "x.sqlite", tmp_path / "x", ["a" * 40], {"one": "t1"}, "admin",
+                    allowed_list_sha256=["CD" * 32])
+    coord = Coordinator(tmp_path / "a.sqlite", tmp_path / "a", ["a" * 40], {"one": "t1"}, "admin",
+                        allowed_list_sha256=[good])
+    try:
+        coord.enqueue(job(1, good))
+        for n, bad in ((2, other), (3, None)):
+            with pytest.raises(PoolError, match="file list not allowed"):
+                coord.enqueue(job(n, bad))
+    finally:
+        coord.close()
+    coord = Coordinator(tmp_path / "b.sqlite", tmp_path / "b", ["a" * 40], {"one": "t1"}, "admin")
+    try:
+        with caplog.at_level("WARNING", logger="lastlightout.pool.coordinator"):
+            coord.enqueue(job(4, other))
+        assert f"s1-0004" in caplog.text and other in caplog.text
+    finally:
+        coord.close()

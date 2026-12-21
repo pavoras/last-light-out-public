@@ -33,8 +33,18 @@ def write_amplification(writes, output_bytes):
 
 
 def available_ram():
+    return _ram(total=False)
+
+
+def total_ram():
+    """Physical RAM of the host in bytes."""
+    return _ram(total=True)
+
+
+def _ram(total):
     if psutil is not None:
-        return psutil.virtual_memory().available
+        memory = psutil.virtual_memory()
+        return memory.total if total else memory.available
     if os.name == "nt":
         from ctypes import wintypes
 
@@ -48,8 +58,8 @@ def available_ram():
         info.length = ctypes.sizeof(info)
         if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(info)):
             raise OSError("cannot measure available RAM")
-        return info.avail_phys
-    return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+        return info.total_phys if total else info.avail_phys
+    return os.sysconf("SC_PHYS_PAGES" if total else "SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
 
 
 def available_cores():

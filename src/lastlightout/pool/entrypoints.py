@@ -56,7 +56,11 @@ def main():
     elif entry == "fetch_reduce":
         from .fetchreduce import ERROR_SUMMARY, FetchReduceError, fetch_reduce
         try:
-            fetch_reduce(request["output"], resume=request.get("resume"), **args)
+            # Memory cap and cores come from the worker (the cap it enforces on this process
+            # tree), never from the job arguments.
+            fetch_reduce(request["output"], resume=request.get("resume"),
+                         memory_bytes=request.get("memory_bytes"), threads=request.get("threads", 1),
+                         memory_failures=request.get("memory_failures", 0), **args)
         except FetchReduceError as exc:
             # One sanitised line for the worker (file number, stage, type); the worker
             # accepts it only if it matches ERROR_SUMMARY.

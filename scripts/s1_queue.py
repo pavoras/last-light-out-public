@@ -12,7 +12,8 @@ It holds one archive-relative path per line (``data/region=R/sector_S/<file>``; 
 and byte count of every file come from a local copy of the archive's ``_MD5SUM.txt`` and
 ``_data_file_sizes.txt``; each copy must have the sha256 given on the command line (the
 sha256 recorded in the download manifest), so the job arguments are bound to a known
-listing. Files are cut into jobs of ``--chunk`` files in list order.
+listing. Every job carries the list's sha256 as ``list_sha256`` in its arguments. Files are
+cut into jobs of ``--chunk`` files in list order.
 
 Without ``--out-dir`` the jobs are printed as JSON lines; with it each job is written to
 ``<out-dir>/job-<job_id>.json`` (existing files are never overwritten), ready for
@@ -35,12 +36,14 @@ from lastlightout import f3                                       # noqa: E402
 from lastlightout.pool.protocol import (FETCH_MAX_FILES, canonical, validate_job,  # noqa: E402
                                         write_json)
 
-# Resource declaration (measured 2026-12-21 on region=000/sector_001/..._001, 226 MB,
-# 3.75 M rows, single Arrow thread: peak committed memory 2.0 GB including a 0.27 GB
-# interpreter baseline; reduce 8.7 s wall). The largest drawn file is 242 MB and a file
-# without held-out rows keeps a full copy of the table (estimate about 2.4 GB), so 3.5 GB
-# leaves about 45 % margin. No local disk is used (the raw file stays in memory; the
-# output goes to the staging share), so disk_gb is nominal.
+# Resource declaration: the minimum, one file reduced while the next one downloads. Peak
+# committed memory per file in reduction, raw download and interpreter included: 2.0-2.7 GB
+# over the first 33 S1 jobs (fetchreduce.REDUCE_PEAK_BYTES budgets 2.75 GB, plus 0.35 GB
+# base and one 0.25 GB download buffer = 3.35 GB). fetch_reduce is an elastic entry
+# (worker.ELASTIC_ENTRIES): the worker grants it the RAM and cores it can offer, and the job
+# reduces as many files at once as that grant allows (fetchreduce.plan_concurrency), so
+# these numbers only decide which workers may take the job. No local disk is used (the raw
+# file stays in memory; the output goes to the staging share), so disk_gb is nominal.
 RAM_GB = 3.5
 DISK_GB = 0.5
 THREADS = 1
@@ -85,7 +88,8 @@ def read_file_list(text: str) -> list[str]:
 
 
 def build_jobs(relpaths, md5_text: str, md5_sha256: str, sizes_text: str, *, chunk: int,
-               commit: str, env_lock: str, prefix: str, attempts_max: int = 3) -> list[dict]:
+               commit: str, env_lock: str, prefix: str, attempts_max: int = 3,
+               list_sha256: str | None = None) -> list[dict]:
     if not 1 <= chunk <= FETCH_MAX_FILES:
         raise SystemExit(f"--chunk must be between 1 and {FETCH_MAX_FILES}")
     md5 = f3.parse_md5_listing(md5_text)
@@ -100,10 +104,13 @@ def build_jobs(relpaths, md5_text: str, md5_sha256: str, sizes_text: str, *, chu
     for k in range(0, len(files), chunk):
         part = files[k:k + chunk]
         total = sum(item["bytes"] for item in part)
+        args = {"files": part, "md5_listing_sha256": md5_sha256}
+        if list_sha256 is not None:
+            args["list_sha256"] = list_sha256      # the job (and its digest) names its list
         job = {
             "job_id": f"{prefix}-{k // chunk + 1:04d}",
             "entry": "fetch_reduce",
-            "args": {"files": part, "md5_listing_sha256": md5_sha256},
+            "args": args,
             "commit": commit,
             "requires": {"ram_gb": RAM_GB, "disk_gb": DISK_GB, "threads": THREADS, "gpu": False,
                          "platform": "windows-x86", "env_lock": env_lock},
@@ -140,7 +147,7 @@ def main(argv=None) -> int:
     jobs = build_jobs(relpaths, _checked_text(a.md5_listing, a.md5_sha256, "md5 listing"),
                       a.md5_sha256, _checked_text(a.sizes_listing, a.sizes_sha256, "size listing"),
                       chunk=a.chunk, commit=a.commit, env_lock=env_lock, prefix=a.prefix,
-                      attempts_max=a.attempts_max)
+                      attempts_max=a.attempts_max, list_sha256=list_sha256)
     if a.out_dir:
         os.makedirs(a.out_dir, exist_ok=True)
         for job in jobs:

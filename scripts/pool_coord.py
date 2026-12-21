@@ -56,7 +56,8 @@ def main():
         coordinator = Coordinator(config["database"], config["storage"], config["approved_commits"],
                                   config["tokens"], config["admin_token"],
                                   worker_platforms=config.get("worker_platforms"),
-                                  release_backlog_max=config.get("release_backlog_max", 3))
+                                  release_backlog_max=config.get("release_backlog_max", 3),
+                                  allowed_list_sha256=config.get("allowed_list_sha256"))
         try:
             with PoolServer((config.get("bind", "127.0.0.1"), config.get("port", 8765)),
                             coordinator) as server:
