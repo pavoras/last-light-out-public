@@ -14,7 +14,7 @@
     },
     "weighting": {
       "z_out": 5.0,
-      "rate_gain_min": 0.2,
+      "rate_gain_min": 1.0,
       "core_wider_max": 0.05,
       "bias_max": 0.1,
       "bias_min_visits": 1000,
