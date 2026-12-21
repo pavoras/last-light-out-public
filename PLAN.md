@@ -72,7 +72,7 @@ Rule for the design: the archive is read in full once. Phase P therefore stores,
 - File index, built on the hosted platform from the Parquet footers of all 33,470 files and `_MD5SUM.txt`: rows, source_id range, level-8 cells touched, whether held-out cells occur. It is the work ledger for S, P and the final test.
 - Boundary check: are files sorted by source_id, do ranges overlap, does a source or a level-8 cell continue in the next file? All later processing works on complete cells with carry-over across files; a source is scored once.
 - Population and auxiliary join, staged on the hosted platform from the bulk files (TAP truncates silently at 50,000 rows): per source mean G, BP, RP, `in_gaia_source`, primary/secondary, `spurious_signal` and `vari_*` summary columns. Completeness is verified: each epoch source has one row; unmatched sources are counted and flagged. `science_alerts`, `alerts_mixedin_sourceids` and `gaia_gaps` are downloaded in full.
-- Platform and transfer limits measured by small tests: account quotas; two simultaneous CPU sessions; the output cap per session; one representative output shard pulled to the archive disk and hash-verified, with the pull rate from the platform and the copy rate inside the local network; how long a finished session's output stays retrievable; recovery after an interruption. The platform is treated as transient storage only.
+- Platform limits are taken from the platform's published documentation and terms, not probed by tests (D007): session length, working-disk and dataset quotas, and whether parallel sessions are allowed; without a documented allowance, one session runs at a time. Measured only in the course of regular work: one representative output shard pulled to the archive disk and hash-verified, with the pull rate from the platform and the copy rate inside the local network, and recovery after an interruption. The platform is treated as transient storage only.
 - Controls: the 19 published events are resolved to DR4 identifiers by position, and hold-out status is recomputed from them before epoch data are requested. At present 4 are held out and 1 is unresolved; 14 remain, 4 of them microlensing.
 - *Exit:* index covers every file once; boundary rule fixed; join complete; loader tests pass; limits recorded.
 
@@ -208,7 +208,7 @@ Transfer columns: archive→hosted; hosted→home (down, 12 MB/s); home→hosted
 | D5, D4 on the subset | hosted GPU, on the hosted subset copy while it exists; else at home for sources above the loose thresholds | 10–20 GPU-h | 0 | < 0.1 GB | < 0.1 GB |
 | S5 | main laptop | 5–8 days | 0 (surveys→home < 1 GB) | 0 | 0 |
 | S6 | hosted CPU, both laptops | 1 day | 71 GB (archive→home 2.1 GB, shared locally) | hashes | < 0.1 GB |
-| P: ≤ 392 CPU-h, 17 h download | hosted CPU, 43–60 sessions of about 2–2.7 h | 98–115 h of session time in series, half with two parallel sessions if S0 shows they are allowed; no day count is claimed before that | 7.075 TB | 852–1,183 GB, 28 min per session, 20–27 h in total | 0 |
+| P: ≤ 392 CPU-h, 17 h download | hosted CPU, 43–60 sessions of about 2–2.7 h | 98–115 h of session time in series, half with two parallel sessions if the platform's documentation allows them; no day count is claimed before that | 7.075 TB | 852–1,183 GB, 28 min per session, 20–27 h in total | 0 |
 | D1–D3, D6, D4 on V; D5 on C, W (about 400 CPU-h) | both laptops | 1.5–3 days (a), after 5–7 h (a) of copying working sets from the archive disk | 0 | 0 | 0 |
 | Optional periodograms on a hosted GPU, only if budgeted | hosted GPU | 8–25 GPU-h | 0 | < 1 GB | ≤ 11 GB |
 | Final test (127 CPU-h hosted, 110 CPU-h at home) | hosted CPU, 4 sessions; both laptops | 40 h, then 1 day | 5.45 TB | 231–321 GB (5.3–7.4 h) | 0 |
@@ -219,7 +219,7 @@ Total download to home is 1.10–1.56 TB; total upload stays below 1 GB unless t
 
 | Risk | Check |
 |---|---|
-| Rate, session or storage limits differ | S0 tests; two-hour test in P; resumable per file |
+| Rate, session or storage limits differ | documented limits read in S0; two-hour test in P; resumable per file |
 | A session's output is lost before it is pulled | output pulled and hash-verified after every session; hosted copy deleted only after verification; rerun of that file range alone |
 | Archive disk fails (single local copy) | hashes of all products in the ledger; the reduced subset and compact results also on the laptops; a second disk is the only full protection |
 | Pulls fall behind the sessions | pull rate measured in S0; at most four parallel sessions; the next session waits for the verification of the last |

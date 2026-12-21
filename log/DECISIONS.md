@@ -32,3 +32,8 @@ An evaluation of the measured access facts, the DR4 literature of the first week
 - P stores, for every open source, a compact visit-level series together with summary products, so detectors, thresholds and vetoes defined later can be re-run without reading the archive again. Choices that cannot be redone from stored products (flag mask, visit grouping, within-visit weighting, quantisation, loose-selection margin) are frozen in S; P does not start until the S validation files show that the final selection lies inside the stored margin.
 - The hold-out stays untouched during exploration: P drops held-out rows and only counts them. The final test is a separate, planned pass with frozen, reviewed code over only the archive files that contain held-out rows, run once after all exploration is finished.
 - The plan went through three independent review rounds before adoption; open measurements (platform storage limits, visits per source, sizes marked as assumptions) are taken in S0/S1 before they are relied on.
+
+## D007 (2026-12-21): hosted-platform limits from documentation, not from tests
+
+- S0 originally measured the hosted platform's limits (quotas, parallel sessions, output retention) with small tests. Deliberately running into a free service's limits is not appropriate use of it. The limits are therefore taken from the platform's published documentation and terms; where the documentation does not allow parallel sessions, sessions run one at a time.
+- Rates and recovery are still measured, but only during regular work: the first output shard is pulled and hash-verified, and interruptions are handled when they occur. Session counts and wall times in `PLAN.md` that assumed two parallel sessions are upper-bound speeds, not commitments.
