@@ -1,0 +1,32 @@
+{
+  "experiment": "S3",
+  "description": "Per-source detectors on visit series (PLAN.md S3): T1-T4, colour, D1-D3, D6 and the score normalisation",
+  "_notes": [
+    "times in days; residuals in mag, positive = fainter; all lengths and widths are literals so that no pow() is evaluated at run time",
+    "scan templates on v = (t - start)/L: 0 box, 1 triangle 1-|2v-1|, 2 fast onset / slow return 1-v, 3 slow onset / fast return v; for a dip 2 is fast decline / slow recovery and 3 slow decline / fast recovery, for a brightening 2 is fast rise / slow decay",
+    "scan windows: quarters of L/4 anchored at the first usable visit, start quarter -3 .. quarter of the last visit",
+    "t4_widths_d = 10 * 200^(k/11), k = 0..11, rounded to 1e-4 d",
+    "d_lengths_d = 20 * 2^(k/2), k = 0..12, rounded to 1e-6 d",
+    "s_floor_frac: the source scale 1.4826*MAD is floored at this fraction of the median group-model error",
+    "normalisation: histogram of raw scores per (detector, group, visit-count class) plus the exact top scores; visit-count classes by usable G visits"
+  ],
+  "min_visits": 8,
+  "scan_lengths_d": [20.0, 40.0, 80.0, 160.0, 320.0, 640.0, 1280.0],
+  "t4_widths_d": [10.0, 16.1877, 26.2041, 42.4183, 68.6654, 111.1534, 179.9315, 291.2674, 471.4942, 763.2396, 1235.5077, 2000.0],
+  "s_floor_frac": 0.5,
+  "winsor_sigma": 5.0,
+  "min_visits_colour": 5,
+  "d_lengths_d": [20.0, 28.284271, 40.0, 56.568542, 80.0, 113.137085, 160.0, 226.27417, 320.0, 452.54834, 640.0, 905.09668, 1280.0],
+  "d_min_outside": 5,
+  "d_min_outside_frac": 0.25,
+  "d_scale_dof_per_visit": 0.37,
+  "d_scale_dof_prior": 10.0,
+  "cn_table": "../S2/cn_table.json",
+  "medvar_table": "../S2/medvar_table.json",
+  "miss_lnq_max": 20.0,
+  "d6": {"kth": 10, "reference_size": 200000},
+  "norm": {"bin": 0.02, "max": 60.0, "top": 10000, "visit_class_edges": [8, 16, 32, 64],
+           "n_tail": 100, "min_tail": 20, "tail_frac": 0.1, "max_extra": 1.0,
+           "min_cell": 1000,
+           "_note_min_cell": "a (detector, group, visit class) cell with fewer scores pools with neighbouring cells (adjacent magnitude bins within the S2 merge span, then adjacent visit classes); if no pool reaches it, its scores are flagged unnormalised and not ranked"}
+}

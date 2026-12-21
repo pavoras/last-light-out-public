@@ -1,0 +1,70 @@
+{
+  "experiment": "S2",
+  "description": "Reduced visit-level product V and the S2 noise and artefact model (private spec S2S3_impl sections 1 and 2).",
+  "status": "provisional: mask bits, visit gap and cap, weighting and softening fluxes are placeholders until the M1 merge of the J1 transit statistics freezes them (spec 1.3); zero points are the DR3 values until the DR4 values are read.",
+  "_notes": [
+    "magnitude: m = zp_b - a*ln(s_b) - a*asinh(f/(2 s_b)), a = 2.5/ln 10; the constant -a*ln(s_b) makes m equal the Pogson magnitude for f >> s_b, so group bins and the G < 19 cut are on the usual scale. asinh and ln are the deterministic versions of detmath.",
+    "row time: g_obs_time, else bp_obs_time, else rp_obs_time; a row is valid iff this time is finite. A band value is valid iff flux and error are finite and error > 0.",
+    "mask: masked_G = (acq & acq_mask | proc & proc_mask | OR(phot_ccd_proc_flags) & ccd_mask) != 0; masked_XP likewise with OR(xp_ccd_info_flags) & xp_mask. Null flags count as 0.",
+    "weighting: ivar_capped (w = 1/sigma^2 capped at weight_cap x the visit's median weight), mean (unweighted), median (sigma = 1.2533 x unweighted sigma).",
+    "groups: gid = ((((gbin*3 + density)*5 + beta)*3 + primary)*3 + in_gaia_source); gbin 0 = below g_min, 1..n = 0.5 mag bins, n+1 = at or above g_max, n+2 = no G; density class from the open rows of the level-8 cell in the file; beta band from the cell centre; primary and in_gaia_source are 2 (unknown) until the auxiliary join exists.",
+    "templates: listed for the S3 detector builder; v = (t - s)/L in [0, 1), positive residual = fainter."
+  ],
+  "bands": ["G", "BP", "RP"],
+  "zero_points": [25.6874, 25.3385, 24.7479],
+  "softening_flux": [10.0, 20.0, 20.0],
+  "mask": {"acq": 0, "proc": 0, "ccd": 0, "xp": 0},
+  "visit_gap_d": 2.0,
+  "visit_tmax_d": 4.0,
+  "weighting": "ivar_capped",
+  "weight_cap": 4.0,
+  "t0_d": 1660.0,
+  "groups": {
+    "g_min": 5.0,
+    "g_max": 22.0,
+    "g_step": 0.5,
+    "density_edges_rows_per_cell": [288467.6923, 750016.0],
+    "beta_edges_deg": [0, 10, 25, 45, 65, 90],
+    "min_dev_sources": 20000,
+    "max_merge_mag": 2.0,
+    "max_fallback_mag": 1.0,
+    "_note_merge": "a merged group spans at most max_merge_mag of G (it stays small, and flagged, rather than borrow from farther bins); a gid without a model may borrow from a magnitude bin at most max_fallback_mag away (flagged), else it has no noise model"
+  },
+  "noise": {
+    "_note": "kappa = median s of the (merged) group; if kappa exceeds the within-visit kappa_w by more than floor_tol (G band), the model is sigma^2 = (kappa_w sigma_q)^2 + c_g^2 with c_g^2 the median over sources of se~^2 (s^2 - kappa_w^2), floored at 0. H_z and the exit check use all sources with >= min_scored_visits usable visits.",
+    "floor_tol": 0.15,
+    "min_scored_visits": 8,
+    "hc": {"lo": -8.5, "inv_width": 100.0, "nbin": 1701}
+  },
+  "crowding_edges_sources_per_subpixel": [250, 1000, 4000],
+  "hist": {
+    "log10s": {"lo": -2.0, "inv_width": 100.0, "nbin": 400},
+    "z": {"lo": -20.0, "inv_width": 20.0, "nbin": 801},
+    "gap_log10": {"lo": -2.0, "inv_width": 100.0, "nbin": 400},
+    "transits_per_visit_max": 63,
+    "flux_error_log10": {"lo": -1.0, "inv_width": 1000.0, "nbin": 5000},
+    "sb_sample_g_range": [20.5, 21.0]
+  },
+  "patch_epochs": {
+    "epoch_gap_d": 0.03,
+    "bright_g": 19.0,
+    "min_visits_expected": 8,
+    "n_src_min": 20,
+    "time_bin_d": 64.0,
+    "n_time_bins": 32
+  },
+  "devval_salt": "LLO-S1-devval-2026-12-21",
+  "cn_table": "cn_table.json",
+  "medvar_table": "medvar_table.json",
+  "block_rows": 1000000,
+  "templates": {
+    "t12_lengths_d": {"base": 20.0, "factor": 2.0, "k": [0, 1, 2, 3, 4, 5, 6]},
+    "t12_step": 0.25,
+    "t12": [
+      {"name": "box", "h": "1"},
+      {"name": "triangle", "h": "1 - |2v - 1|"},
+      {"name": "fast_decline_slow_recovery", "h": "1 - v"},
+      {"name": "slow_decline_fast_recovery", "h": "v"}
+    ]
+  }
+}
