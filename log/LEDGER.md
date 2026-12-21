@@ -39,3 +39,10 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Settings: `src/lastlightout/s0index.py`, `scripts/s0_index.py` at the commit that adds this line. Index file sha256 prefix `cbeef83c07f0217e` (kept outside the repository; summary in `experiments/S0/index_summary.csv`).
 - Outcome: 33,470 files, 0 failures, 121,845,163,512 rows (equal to the archive total). Row groups are sorted and disjoint within every file; consecutive files never overlap and never share a source. A level-8 cell continues into the next file at every file boundary within a sector (31,527 of 31,527) and at no sector or region boundary (0 of 155 and 0 of 1,787). Every file lies inside its region's range; region names decode as nested HEALPix pixels. 25,098 files contain held-out cells, 219 files hold only held-out cells; 157,869 distinct held-out cells.
 - Consequence: see D008.
+
+## T004 (2026-12-21): S1 subset draw
+
+- Question: none (selection). Fixes the phase-S1 file subset before any of its data are downloaded.
+- Data: the S0 file index (T003) only.
+- Settings: `src/lastlightout/s1draw.py`, `scripts/s1_draw.py`, `experiments/S1/config.json` (salts, strata, targets) at the commit that adds this line. Five |beta| bands x three density terciles (rows per level-8 cell spanned; edges 288,468 and 750,016), weighted salted-hash draw proportional to rows, at least 12 files per stratum; files whose cells are all held out excluded (219).
+- Outcome: 348 files, 1,292,703,616 rows, 75.1 GB; 12-44 files per stratum; 671 cut edge cells excluded (D009); 9,236 cells spanned, of which 1,862 held out (dropped on read, counted only), 4,591 development and 2,254 validation cells. sha256 of the sorted file list `662258f7878ba42793797ed26979af585db05ed16734fb850d1e638fc39ff130`.

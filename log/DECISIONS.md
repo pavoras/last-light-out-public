@@ -42,3 +42,8 @@ An evaluation of the measured access facts, the DR4 literature of the first week
 
 - T003 shows that no source spans two files, while level-8 cells continue across file boundaries inside a sector and never across sectors or regions. Processing therefore works per sector, or per file with the cut cells completed from the neighbouring files of the same sector; a cell is complete once its sector's files that touch it are read. Every source is scored once because it lies in exactly one file.
 - The file index needs only Parquet footers (0.54 GB for the whole archive), so it was built from home rather than on the hosted platform as PLAN S0 foresaw; the result is the same.
+
+## D009 (2026-12-21): S1 excludes cut edge cells instead of completing them
+
+- A drawn file spans about 270 level-8 cells on average; only its first and last cell can continue into a neighbouring file (D008). Completing them would add up to two neighbouring files per drawn file, roughly tripling the download for about 1 % more cells. The cut edge cells are therefore excluded from the S1 analysis and listed; every analysed cell is complete. Neighbour-based artefact tests use the complete interior cells.
+- The draw takes a file into a stratum only while that brings the stratum's rows closer to its target; the minimum of 12 files per stratum raises the subset to 348 files and 1.29 bn rows (1.06 % of the archive).

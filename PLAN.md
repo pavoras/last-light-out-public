@@ -77,7 +77,7 @@ Rule for the design: the archive is read in full once. Phase P therefore stores,
 - *Exit:* index covers every file once; boundary rule fixed; join complete; loader tests pass; limits recorded.
 
 **S1 Subset.** 335 files (1.0 %: 71 GB, 1.2 bn rows, about 0.94 bn open; about 22 M open sources, 4.6 M with G < 19).
-- Files are drawn by salted hash in 15 strata (five |β| bands × three row-density classes), proportional to rows, at least 12 per stratum. Cells cut by the edge of a drawn file are always completed from the adjacent files, which are added to the download; no incomplete cell is processed.
+- Files are drawn by salted hash in 15 strata (five |β| bands × three row-density classes), proportional to rows, at least 12 per stratum. Cells cut by the edge of a drawn file (they continue in the neighbouring file of the same sector, D008) are excluded from analysis instead of being completed from the neighbouring files (D009); no incomplete cell is processed.
 - The list is hashed before download. Development and validation are assigned by level-8 cell (salted hash, two thirds to one third).
 - All open rows are kept lossless in reduced form: 19–55 GB at 20–58 bytes per row, to be measured. A copy stays on the hosted platform only while its quota allows; the primary copy goes to the archive disk and is downloaded once to the main laptop and copied to the second laptop over the local network.
 - Storage measurement: every phase-P product is encoded for the subset with the production encoder, list-valued flags included; sizes and visits per source are reported per stratum and scaled by rows. Product sizes and session counts are fixed from these numbers only.
