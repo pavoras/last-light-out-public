@@ -16,13 +16,18 @@ from pathlib import Path
 
 from .cache import prepare_cache
 from .inputs import InputDataError
-from .protocol import (APIError, Client, PoolError, canonical, digest, hash_file, identifier,
+from .protocol import (ERROR_SUMMARY, APIError, Client, PoolError, canonical, digest, hash_file, identifier,
                        inventory, read_json, require, validate_job, validate_manifest,
                        validate_progress, validate_resources, plain_path)
 from .resources import (HostWrites, JobControl, ProcessMeter, WindowsJob,
                         available_cores, available_ram, disk_write_bytes, kill_process, psutil,
                         launch_job_process, write_amplification)
 from .thermal import Sensors, ThermalMonitor, ThermalPolicy
+
+# Entries that can take over finished per-file outputs of an earlier failed attempt of the
+# same job on this worker (the worker passes the old staging directory as "resume").
+RESUMABLE_ENTRIES = {"fetch_reduce"}
+RESUMABLE_MAX = 16
 
 GB = 1_000_000_000
 THREAD_ENV = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
@@ -206,6 +211,8 @@ class Worker:
                 and self.prelaunch_backoff_s > 0 and self.max_pause_s > 0, "invalid worker retry policy")
         self.retry_at = 0
         self.pending_release = None
+        self.resumable = {}       # job_id -> staging directory of its last failed attempt
+        self.resume_dir = None
         self.attempt_launched = False
         self.last_job_writes = None
         self.warned_host = psutil is None
@@ -303,6 +310,9 @@ class Worker:
         env.update(dict.fromkeys(THREAD_ENV, "1"))
         request = {"entry": spec["entry"], "args": spec["args"], "output": str(output),
                    "cache_root": str(self.cache), "data": spec.get("data"), "memory_bytes": memory}
+        if spec["entry"] in RESUMABLE_ENTRIES and self.resume_dir is not None:
+            request["resume"] = str(self.resume_dir)
+        child_error = []
         process = None
         job = None
         meter = None
@@ -332,6 +342,11 @@ class Worker:
                     pipe_bytes[0] += len(line)
                     try:
                         event = json.loads(line)
+                        if (isinstance(event, dict) and event.keys() == {"error"}
+                                and isinstance(event["error"], str)
+                                and ERROR_SUMMARY.fullmatch(event["error"])):
+                            child_error[:] = [event["error"]]
+                            continue
                         validate_progress(event)
                     except (ValueError, TypeError, KeyError):
                         continue
@@ -406,7 +421,10 @@ class Worker:
                         self.pause("job write budget exceeded")
                     require(not self.paused, "write cap exceeded")
                     refresh = now + 3
-            require(process.wait() == 0, "entry point failed")
+            code = process.wait()
+            for thread in readers:
+                thread.join(timeout=3)
+            require(code == 0, "entry point failed" + (f": {child_error[0]}" if child_error else ""))
             measured, _ = measured_writes()
             return measured
         finally:
@@ -438,6 +456,7 @@ class Worker:
         self.attempt_launched = False
         identifier(attempt)
         output = self.storage / "staging" / self.name / attempt
+        self.resume_dir = self.resumable.pop(spec.get("job_id"), None)
         with Heartbeats(self.client, attempt, lease_s, self.telemetry) as heartbeat:
             done = threading.Event()
 
@@ -519,10 +538,31 @@ class Worker:
                 self.console.line(f"{self.name} {spec['job_id']} {outcome}: {reason} "
                                   f"writes={self.last_job_writes} host_daily_bytes={total}")
                 self.report_end(attempt, reason, release)
+                if (self.attempt_launched and spec.get("entry") in RESUMABLE_ENTRIES
+                        and output.is_dir()):
+                    self.resumable[spec["job_id"]] = output
+                    while len(self.resumable) > RESUMABLE_MAX:
+                        self.resumable.pop(next(iter(self.resumable)))
                 return False
             finally:
                 done.set()
                 display.join()
+                old, self.resume_dir = self.resume_dir, None
+                if old is not None and old != output:
+                    if self.attempt_launched:
+                        self._remove_staging(old)   # its finished files were taken over
+                    else:
+                        self.resumable.setdefault(spec["job_id"], old)
+
+    def _remove_staging(self, directory):
+        """Remove an earlier attempt's staging directory of this worker (best effort)."""
+        try:
+            require(directory.parent.resolve() == (self.storage / "staging" / self.name).resolve(),
+                    "staging cleanup outside worker directory")
+            plain_path(directory)
+            shutil.rmtree(directory)
+        except (OSError, PoolError):
+            pass
 
     def run(self, once=False, duration_s=None):
         started = time.monotonic()

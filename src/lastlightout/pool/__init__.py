@@ -69,8 +69,10 @@ Job JSON:
       "attempts_max": 3, "timeout_s": 120, "expected_write_bytes": 1000000
     }
 
-The only v1 entry is selftest, with numeric args and deterministic summary.json.
-No scientific entry is enabled. Future entries must use the existing locked
+Entries: selftest (numeric args, deterministic summary.json) and fetch_reduce
+(see pool/fetchreduce.py: archive files from the fixed ESA base URL, held-out rows
+dropped in memory, one lossless Parquet per input plus fetch_reduce.json).
+No scientific entry is enabled. Future entries reading pool data must use the existing locked
 loader through the bound Inputs.read(index) API, with the appropriate strict
 schema and output set. Entry functions receive an Inputs object and numeric
 shard indices. Local cache paths stay inside the runner/loader.

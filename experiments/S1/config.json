@@ -10,9 +10,12 @@
     "cut cells (D008): the first (last) cell of a drawn file is cut if another file of the same region and sector spans that cell. Neighbour files are NOT added; cut cells are excluded from analysis. Cells strictly inside a file are complete.",
     "dev/val: by level-8 cell, sha256('<devval salt>:<cell>') as an integer mod 3: 0 or 1 -> development, 2 -> validation. Applies to open (not held-out), uncut cells. No cell lists are stored; the script reports counts only.",
     "held-out cells (holdout.py) are only counted per file, never listed; cut_cells.csv lists only open cut cells, held-out cut cells are counted.",
-    "list hash: sha256 of files.txt = sorted relpaths, one per line with a trailing newline."
+    "list hash: sha256 of files.txt = sorted relpaths, one per line with a trailing newline.",
+    "index_sha256 and list_sha256 were added after the draw (T004) to pin the index it was drawn from and the resulting list; scripts/s1_queue.py refuses any other list."
   ],
   "index": "F:/LastLightOut/index/index.parquet",
+  "index_sha256": "cbeef83c07f0217ecd34080fcc66e845ce12ce99d3695ae7685158eab6317cd5",
+  "list_sha256": "662258f7878ba42793797ed26979af585db05ed16734fb850d1e638fc39ff130",
   "outdir": "F:/LastLightOut/s1",
   "draw": {
     "salt": "LLO-S1-2026-12-21",

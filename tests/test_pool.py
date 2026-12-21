@@ -395,14 +395,15 @@ def test_lease_expiry_and_duplicate_submit_during_copy(pool, monkeypatch):
     coord.enqueue(job())
     _, manifest = staged(coord, "one", coord.claim("one"))
     entered, finish = threading.Event(), threading.Event()
-    copy = shutil.copyfileobj
+    from lastlightout.pool import coordinator
+    move = coordinator.move_file
 
     def blocked(*args, **kwargs):
         entered.set()
         assert finish.wait(10)
-        return copy(*args, **kwargs)
+        return move(*args, **kwargs)
 
-    monkeypatch.setattr(shutil, "copyfileobj", blocked)
+    monkeypatch.setattr(coordinator, "move_file", blocked)
     with concurrent.futures.ThreadPoolExecutor(1) as executor:
         future = executor.submit(coord.submit, "one", manifest)
         try:
@@ -416,6 +417,7 @@ def test_lease_expiry_and_duplicate_submit_during_copy(pool, monkeypatch):
         with pytest.raises(PoolError, match="no longer current"):
             future.result()
     assert not (coord.results / "job1").exists()
+    assert (coord.storage / "staging" / "one" / manifest["attempt_id"] / "summary.json").exists()
 
 
 def test_cleanup_staging_only_old_inactive_attempts(pool):

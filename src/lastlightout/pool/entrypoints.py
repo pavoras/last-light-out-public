@@ -53,6 +53,17 @@ def main():
     validate_args(entry, args)
     if entry == "selftest":
         selftest(Path(request["output"]), inputs=Inputs(request["cache_root"], request.get("data")), **args)
+    elif entry == "fetch_reduce":
+        from .fetchreduce import ERROR_SUMMARY, FetchReduceError, fetch_reduce
+        try:
+            fetch_reduce(request["output"], resume=request.get("resume"), **args)
+        except FetchReduceError as exc:
+            # One sanitised line for the worker (file number, stage, type); the worker
+            # accepts it only if it matches ERROR_SUMMARY.
+            summary = str(exc)
+            if ERROR_SUMMARY.fullmatch(summary):
+                print(json.dumps({"error": summary}), flush=True)
+            raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

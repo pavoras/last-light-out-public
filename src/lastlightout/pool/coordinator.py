@@ -18,6 +18,30 @@ from .protocol import (THERMAL_PAUSES, PoolError, canonical, digest, fields, fit
                        validate_thermal, write_json)
 
 
+def move_file(source, target):
+    """Staging to results without a second write: rename on the same volume; copy (with
+    fsync) only where rename fails, e.g. across volumes."""
+    try:
+        os.rename(source, target)
+        return
+    except OSError:
+        if target.exists():
+            raise
+    with open(source, "rb") as stream, open(target, "xb") as out:
+        shutil.copyfileobj(stream, out, 1024 * 1024)
+        out.flush()
+        os.fsync(out.fileno())
+
+
+def check_content(directory, job):
+    """Content barrier of the coordinator, independent of the producing process: results
+    of fetch_reduce are re-read with the locked hold-out reader (zero held-out rows, row
+    counts as recorded) before they are accepted."""
+    if job["entry"] == "fetch_reduce":
+        from .fetchreduce import verify_result
+        verify_result(directory, job["args"])
+
+
 class Coordinator:
     def __init__(self, database, storage, approved_commits, tokens, admin_token,
                  *, lease_s=600, clock=time.monotonic, wall_clock=time.time, worker_platforms=None,
@@ -339,7 +363,7 @@ class Coordinator:
             self._finish(self._current(worker, attempt), "released", error)
         return {"ok": True}
 
-    def _verify_result(self, directory, job, attempt, expected=None):
+    def _verify_result(self, directory, job, attempt, expected=None, content=False):
         plain_path(directory)
         plain_path(directory / "result.json")
         manifest = read_json(directory / "result.json")
@@ -348,6 +372,8 @@ class Coordinator:
         files = inventory(directory)
         del files["result.json"]
         require(files == manifest["files"], "result files changed")
+        if content:
+            check_content(directory, job)
         return manifest
 
     def submit(self, worker, manifest):
@@ -373,11 +399,9 @@ class Coordinator:
             require(inventory(staging) == manifest["files"], "staging file set or hash mismatch")
             temporary.mkdir()
             for name in manifest["files"]:
-                with open(staging / name, "rb") as source, open(temporary / name, "xb") as target:
-                    shutil.copyfileobj(source, target, 1024 * 1024)
-                    target.flush()
-                    os.fsync(target.fileno())
-            require(inventory(temporary) == manifest["files"], "copied files changed")
+                move_file(staging / name, temporary / name)
+            require(inventory(temporary) == manifest["files"], "moved files changed")
+            check_content(temporary, job)
             write_json(temporary / "result.json", manifest)
             with self.lock, self.db:
                 current = self._current(worker, attempt)
@@ -388,6 +412,14 @@ class Coordinator:
         finally:
             try:
                 if temporary.exists():
+                    # A rejected or interrupted submission gives the moved files back to
+                    # staging (as copying left them there), then drops the rest.
+                    for name in manifest["files"]:
+                        try:
+                            if (temporary / name).exists() and not (staging / name).exists():
+                                os.rename(temporary / name, staging / name)
+                        except OSError:
+                            pass
                     shutil.rmtree(temporary)
             finally:
                 with self.lock:
@@ -405,7 +437,8 @@ class Coordinator:
                     continue
                 try:
                     manifest = self._verify_result(directory, json.loads(row["spec"]), row["attempt"],
-                                                   json.loads(row["manifest"]) if row["manifest"] else None)
+                                                   json.loads(row["manifest"]) if row["manifest"] else None,
+                                                   content=row["state"] == "running")
                 except (OSError, ValueError, KeyError) as exc:
                     self._finish(row, "failed", f"reconciliation: {exc}", manifest=row["manifest"])
                 else:

@@ -176,7 +176,7 @@ def test_ctrl_c_stops_running_process_releases_and_exits_130(worker_pool, monkey
 def test_environment_lock_agrees_with_install_list():
     root = Path(__file__).resolve().parents[1]
     lock = read_json(root / "env-lock.json")
-    assert lock == {"python": "3.14.7", "numpy": "2.5.4", "pyarrow": "26.0.1", "numba": None}
+    assert lock == {"python": "3.14.7", "numpy": "2.5.4", "pyarrow": "26.0.1", "numba": "0.68.1"}
     requirements = {}
     for line in (root / "requirements-pool.txt").read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()

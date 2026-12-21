@@ -40,7 +40,17 @@ class Client:
 
 
 PLATFORMS = {"windows-x86", "kaggle-linux"}
-ENTRY_POINTS = {"selftest": ("summary.json",)}
+ENTRY_POINTS = {"selftest": ("summary.json",), "fetch_reduce": None}  # None: outputs follow args
+# fetch_reduce: Gaia DR4 epoch-photometry archive files below one fixed base URL (in code).
+EPOCH_RELPATH = re.compile(r"data/region=([0-9A-F]{1,8})/sector_([0-9]{3})/"
+                           r"EpochPhotometry_\1_\2_[0-9]{3}\.parquet")
+FETCH_MAX_FILES = 64
+FETCH_MAX_FILE_BYTES = 250_000_000
+FETCH_RECORD = "fetch_reduce.json"
+# Sanitised failure summary a fetch_reduce child may print as {"error": ...}: file number,
+# stage, exception type and an optional HTTP status; nothing else passes the worker.
+ERROR_SUMMARY = re.compile(r"file [0-9]{1,2} of [0-9]{1,2} stage (download|reduce|resume|record): "
+                           r"[A-Za-z][A-Za-z0-9_]{0,59}( [1-5][0-9][0-9])?")
 PROGRESS_FIELDS = {"step", "steps", "name", "percent", "rate", "eta_step", "eta_job"}
 THERMAL_PAUSES = {"thermal_pause", "battery_pause", "thermal_battery_pause"}
 THERMAL_STATES = THERMAL_PAUSES | {"normal", "throttled", "no_sensor"}
@@ -103,6 +113,30 @@ def validate_args(entry, args):
         fields(args, (), ("seed", "step_seconds"))
         number(args.get("seed", 0), 0, 2**32 - 1, integer=True)
         number(args.get("step_seconds", 1), 0, 60)
+    elif entry == "fetch_reduce":
+        # Only archive-relative paths of a strict pattern; never a URL, host or local path.
+        fields(args, ("files", "md5_listing_sha256"))
+        hex_value(args["md5_listing_sha256"])
+        files = args["files"]
+        require(isinstance(files, list) and 1 <= len(files) <= FETCH_MAX_FILES, "invalid file list")
+        names = set()
+        for item in files:
+            fields(item, ("relpath", "bytes", "md5"))
+            relpath = item["relpath"]
+            require(isinstance(relpath, str) and relpath.isascii()
+                    and EPOCH_RELPATH.fullmatch(relpath) is not None, "invalid archive path")
+            number(item["bytes"], 1, FETCH_MAX_FILE_BYTES, integer=True)
+            hex_value(item["md5"], 32)
+            name = relpath.rsplit("/", 1)[1]
+            require(name not in names, "duplicate archive file")
+            names.add(name)
+
+
+def expected_outputs(entry, args):
+    """Exact output file names of a job (validated args)."""
+    if entry == "fetch_reduce":
+        return tuple(item["relpath"].rsplit("/", 1)[1] for item in args["files"]) + (FETCH_RECORD,)
+    return ENTRY_POINTS[entry]
 
 
 def validate_data(data):
@@ -196,7 +230,7 @@ def validate_manifest(job, attempt, manifest):
     require(manifest["attempt_id"] == attempt, "wrong attempt id")
     require(manifest["job_digest"] == digest(job), "wrong job digest")
     files = manifest["files"]
-    fields(files, ENTRY_POINTS[job["entry"]])
+    fields(files, expected_outputs(job["entry"], job["args"]))
     for info in files.values():
         fields(info, ("size", "sha256"))
         number(info["size"], 0, integer=True)

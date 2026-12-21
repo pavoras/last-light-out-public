@@ -36,7 +36,7 @@ import time
 import urllib.request
 
 from . import f3
-from .archive import MANIFEST_HEADER, USER_AGENT
+from .archive import MANIFEST_HEADER, USER_AGENT, DownloadError, stream_body  # noqa: F401
 
 FILE_FIELDS = [
     "seq", "batch", "stratum", "relpath", "status", "listed_bytes", "attempts",
@@ -60,11 +60,6 @@ PEAK_RSS_METHOD = (
 
 def utc_now() -> str:
     return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-class DownloadError(RuntimeError):
-    """A failed transfer: status other than 200, or a body length differing from
-    Content-Length."""
 
 
 class ByteCapReached(DownloadError):
@@ -183,34 +178,18 @@ class F3Run:
         on a status other than 200 or a body length differing from Content-Length; any other
         error of the opener or a read passes through to the caller."""
         r = self.cfg["run"]
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        n = 0
-        pending = 0  # a full chunk is charged while a read is in progress
-        t0 = self.clock()
-        try:
-            with self.opener(req, timeout=r["timeout_s"]) as resp:
-                if int(getattr(resp, "status", 200)) != 200:
-                    raise DownloadError("status other than 200")
-                headers = {k.lower(): v for k, v in resp.headers.items()}
-                while True:
-                    if n > self.byte_room():
-                        self.cap_reached = True
-                        raise ByteCapReached("next read could exceed max_total_bytes")
-                    pending = r["chunk_bytes"]
-                    b = resp.read(r["chunk_bytes"])
-                    pending = 0
-                    if not b:
-                        break
-                    n += len(b)
-                    write(b)
-            t1 = self.clock()
-        finally:
-            self.bytes_received += n + pending
-        clen = headers.get("content-length", "")
-        if clen.isdigit() and int(clen) != n:
-            raise DownloadError("body length differs from Content-Length")
-        return {"bytes": n, "seconds": t1 - t0, "t0": t0, "t1": t1,
-                "last_modified": headers.get("last-modified", "")}
+
+        def room(n: int) -> None:
+            if n > self.byte_room():
+                self.cap_reached = True
+                raise ByteCapReached("next read could exceed max_total_bytes")
+
+        def account(k: int) -> None:
+            self.bytes_received += k
+
+        return stream_body(url, write, opener=self.opener, timeout=r["timeout_s"],
+                           chunk_bytes=r["chunk_bytes"], clock=self.clock, before_read=room,
+                           account=account)
 
     def download(self, url: str, path: str) -> dict:
         """``transfer`` into the file ``path``; the file is removed on any error."""

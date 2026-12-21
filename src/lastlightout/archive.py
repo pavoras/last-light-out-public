@@ -98,6 +98,55 @@ def request(url: str, data: dict | None = None, *, timeout: float = 900.0,
     raise last_err
 
 
+# ------------------------------------------------------------- bulk streaming
+class DownloadError(RuntimeError):
+    """A failed transfer: status other than 200, or a body length differing from
+    Content-Length."""
+
+
+def stream_body(url: str, write, *, opener, timeout: float, chunk_bytes: int,
+                clock=time.perf_counter, before_read=None, account=None) -> dict:
+    """Stream the body of ``url`` to ``write`` in reads of at most ``chunk_bytes``, timed
+    from the request to the last byte written (shared by the F3 run loop and the pool's
+    fetch_reduce entry point).
+
+    ``before_read(n)`` is called with the bytes received so far before every read and may
+    raise to stop the transfer. ``account(k)`` is called once, in a ``finally``, with the
+    bytes received plus a full chunk if a read was in progress when an error occurred
+    (upper bound: a failed read may have received bytes it does not report).
+    Raises DownloadError on a status other than 200 or a body length differing from
+    Content-Length; any other error of the opener or a read passes through."""
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    n = 0
+    pending = 0  # a full chunk is charged while a read is in progress
+    t0 = clock()
+    try:
+        with opener(req, timeout=timeout) as resp:
+            if int(getattr(resp, "status", 200)) != 200:
+                raise DownloadError("status other than 200")
+            headers = {k.lower(): v for k, v in resp.headers.items()}
+            while True:
+                if before_read is not None:
+                    before_read(n)
+                pending = chunk_bytes
+                b = resp.read(chunk_bytes)
+                pending = 0
+                if not b:
+                    break
+                n += len(b)
+                write(b)
+        t1 = clock()
+    finally:
+        if account is not None:
+            account(n + pending)
+    clen = headers.get("content-length", "")
+    if clen.isdigit() and int(clen) != n:
+        raise DownloadError("body length differs from Content-Length")
+    return {"bytes": n, "seconds": t1 - t0, "t0": t0, "t1": t1,
+            "last_modified": headers.get("last-modified", ""),
+            "content_length": int(clen) if clen.isdigit() else None}
+
+
 # --------------------------------------------------------------------- manifest
 def write_manifest_line(manifest_path: str, url: str, content: bytes,
                         last_modified: str = "", utc: str | None = None) -> str:
