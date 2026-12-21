@@ -37,3 +37,8 @@ An evaluation of the measured access facts, the DR4 literature of the first week
 
 - S0 originally measured the hosted platform's limits (quotas, parallel sessions, output retention) with small tests. Deliberately running into a free service's limits is not appropriate use of it. The limits are therefore taken from the platform's published documentation and terms; where the documentation does not allow parallel sessions, sessions run one at a time.
 - Rates and recovery are still measured, but only during regular work: the first output shard is pulled and hash-verified, and interruptions are handled when they occur. Session counts and wall times in `PLAN.md` that assumed two parallel sessions are upper-bound speeds, not commitments.
+
+## D008 (2026-12-21): boundary rule; file index built from footers
+
+- T003 shows that no source spans two files, while level-8 cells continue across file boundaries inside a sector and never across sectors or regions. Processing therefore works per sector, or per file with the cut cells completed from the neighbouring files of the same sector; a cell is complete once its sector's files that touch it are read. Every source is scored once because it lies in exactly one file.
+- The file index needs only Parquet footers (0.54 GB for the whole archive), so it was built from home rather than on the hosted platform as PLAN S0 foresaw; the result is the same.
