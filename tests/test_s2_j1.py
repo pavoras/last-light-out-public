@@ -54,7 +54,8 @@ def _sha(p):
 
 
 RUNNING = "EpochPhotometry_9_9_000.parquet"
-GIT = {"commit": "c" * 40, "dirty": False, "code_sha256": "d" * 64}
+# the real code hash: workers check the code on disk against it
+GIT = {"commit": "c" * 40, "dirty": False, "code_sha256": J.code_sha256()}
 
 
 def _files_list(root, names):
@@ -146,13 +147,38 @@ def test_input_set_must_match_files_list_and_result_json(tree, tmp_path):
         J.discover(r4, r4 / "files.txt")
     found, rep = J.discover(r4, r4 / "files.txt", partial=True)
     assert len(found) == 3 and rep["job_listed_missing"] == 1
-    # (e) no files list at all: only with --partial
+    # (e) no files list at all: an error also with --partial; only --no-files-check runs
     with pytest.raises(J.DiscoveryError, match="files list"):
         J.discover(r, None)
+    with pytest.raises(J.DiscoveryError, match="no-files-check"):
+        J.discover(r, None, partial=True)
+    with pytest.raises(J.DiscoveryError, match="files list missing"):
+        J.discover(r, tmp_path / "absent.txt", partial=True)
+    found, rep = J.discover(r, None, partial=True, no_files_check=True)
+    assert len(found) == 4 and rep["files_check"] is False
+    # --partial with a list still checks it (b above); the driver records the check
+    m, _ = _run(r, tmp_path / "nf", files_list=None, no_files_check=True, limit=1)
+    assert m["input_set"]["files_check"] is False
+    with pytest.raises(J.DiscoveryError, match="contradict"):
+        _run(r, tmp_path / "nf", files_list=fl, no_files_check=True)
     # (f) the driver refuses before writing anything
     with pytest.raises(J.DiscoveryError):
         _run(r, tmp_path / "o", files_list=fl)
     assert not (tmp_path / "o").exists()
+
+
+def test_files_list_resolution(tmp_path):
+    fl = _files_list(tmp_path, ["a.parquet"])
+    absent = tmp_path / "absent.txt"
+    assert J.resolve_files_list(fl) == fl
+    assert J.resolve_files_list(None, default=fl) == fl        # default found: checked
+    with pytest.raises(J.DiscoveryError, match="no-files-check"):
+        J.resolve_files_list(absent)
+    with pytest.raises(J.DiscoveryError, match="no-files-check"):
+        J.resolve_files_list(None, default=absent)               # default missing: error
+    assert J.resolve_files_list(None, no_files_check=True, default=absent) is None
+    with pytest.raises(J.DiscoveryError, match="contradict"):
+        J.resolve_files_list(fl, no_files_check=True)
 
 
 def test_resume_skips_done_and_n1_equals_n3_default_threads(tree):
@@ -161,6 +187,8 @@ def test_resume_skips_done_and_n1_equals_n3_default_threads(tree):
     m1, l1 = _run(root / "results", root / "o1", workers=1, threads=None)
     assert m1["totals"] == {**m1["totals"], "done": 4, "failed": 0, "skipped": 0}
     _no_ids(l1)
+    # the workers' numba cache is the code-keyed directory (kernels cached there)
+    assert list(Path(J.numba_cache_dir(GIT["code_sha256"])).rglob("*.nbi"))
     m3, l3 = _run(root / "results", root / "o3", workers=3, threads=None)
     assert m3["totals"]["done"] == 4
     if (os.cpu_count() or 2) >= 6:
@@ -218,17 +246,25 @@ def test_resume_skips_done_and_n1_equals_n3_default_threads(tree):
     assert all(e["shard_rows"] > 0 for e in m1d["shards"])
 
 
-def test_resume_key_includes_code_version(tree):
+def test_resume_key_is_the_code_hash_not_the_commit(tree):
     root, names = tree
     out = root / "git"
     _run(root / "results", out, limit=1)
+    p = out / J.output_name(names[0])
+    first = p.read_bytes()
     m, _ = _run(root / "results", out, limit=1)
     assert m["totals"]["skipped"] == 1
+    # a commit (or a dirty flag) that leaves the code hash unchanged: no redo
     m, _ = _run(root / "results", out, limit=1, git_info={**GIT, "commit": "e" * 40})
-    assert m["totals"]["done"] == 1                       # new commit: redone
-    m, _ = _run(root / "results", out, limit=1, git_info={**GIT, "commit": "e" * 40,
-                                                         "code_sha256": "f" * 64, "dirty": True})
-    assert m["totals"]["done"] == 1                       # dirty tree, other code: redone
+    assert m["totals"]["skipped"] == 1 and m["shards"][0]["output_commit"] == GIT["commit"]
+    m, _ = _run(root / "results", out, limit=1, git_info={**GIT, "commit": None, "dirty": True})
+    assert m["totals"]["skipped"] == 1 and p.read_bytes() == first
+    # an output made by other code is redone
+    from lastlightout import vproduct as VP
+    arrays, meta = VP.load_npz(p)
+    VP.save_npz_det(p, arrays, {**meta, "code_sha256": "f" * 64})
+    m, _ = _run(root / "results", out, limit=1)
+    assert m["totals"]["done"] == 1 and p.read_bytes() == first
     # a full run on a dirty tree is refused unless allowed
     with pytest.raises(J.DirtyTreeError):
         _run(root / "results", root / "dirty", git_info={**GIT, "dirty": True})
@@ -238,15 +274,94 @@ def test_resume_key_includes_code_version(tree):
     assert m["git"]["dirty"] is True
 
 
+def test_worker_refuses_code_other_than_the_stamp(tree, tmp_path):
+    # the stamp taken at start differs from the code on disk (edited or pulled mid-run):
+    # every shard fails, nothing is written under the old stamp
+    root, names = tree
+    m, lines = _run(root / "results", tmp_path / "o", workers=2,
+                    git_info={**GIT, "code_sha256": "0" * 64})
+    assert m["totals"]["failed"] == 4 and m["totals"]["done"] == 0
+    assert all(e["error"] == J.CODE_CHANGED for e in m["shards"])
+    assert not list((tmp_path / "o").glob("*.npz*"))
+
+
+def _job(shard, out, cfg_path=J.DEFAULT_CONFIG):
+    from lastlightout import vproduct as VP
+    want = {"format": J.FORMAT, "spaces": list(J.SPACES), "code_sha256": GIT["code_sha256"],
+            "config_sha256": VP.config_sha256(VP.load_config(cfg_path)), "model": "unit",
+            "input_sha256": shard["expected_sha256"], "cut_cells_sha256": J.NO_CUTS_SHA,
+            "shard": Path(shard["name"]).stem}
+    return {"idx": 0, "name": shard["name"], "path": shard["path"],
+            "expected_sha256": shard["expected_sha256"], "config": str(cfg_path),
+            "cut_cells": [], "want": want, "record": {"commit": None, "dirty": True},
+            "out": str(out), "min_free_bytes": 0, "write_backoff_s": 0.0}
+
+
+def test_code_change_during_a_shard_fails_it_and_drops_the_numba_cache(tree, tmp_path, monkeypatch):
+    # in-process: the second hash (before the write) differs from the stamp
+    root, names = tree
+    found, _ = J.discover(root / "results", root / "results" / "files.txt")
+    out = tmp_path / "x.j1.npz"
+    cache = tmp_path / "nc"
+    (cache / "sub").mkdir(parents=True)
+    (cache / "sub" / "k.nbi").write_bytes(b"x")
+    job = {**_job(found[0], out), "numba_cache_dir": str(cache)}
+    real, calls = J.code_sha256, []
+
+    def changing(root=J.ROOT, files=None):
+        calls.append(1)
+        return real(root, files) if len(calls) == 1 else "1" * 64
+    monkeypatch.setattr(J, "code_sha256", changing)
+    monkeypatch.setattr(J, "numba_cache_paths",
+                        lambda: [os.path.normcase(os.path.abspath(cache / "sub"))])
+    r = J.process_shard(job)
+    assert r == {"status": "failed", "error": J.CODE_CHANGED} and len(calls) == 2
+    assert not out.exists() and not cache.exists()
+    # unchanged code: the same job succeeds
+    monkeypatch.setattr(J, "code_sha256", real)
+    r = J.process_shard({**job, "numba_cache_dir": None})
+    assert r["status"] == "done" and out.is_file()
+
+
+def test_code_hash_covers_the_import_graph(tmp_path):
+    files = J.code_files()
+    for f in ("scripts/s2_j1.py", "src/lastlightout/__init__.py", "src/lastlightout/hpx.py",
+              "src/lastlightout/s1draw.py", "src/lastlightout/s2noise.py",
+              "src/lastlightout/vproduct.py", "src/lastlightout/kernels.py",
+              "src/lastlightout/detmath.py", "src/lastlightout/f3.py",
+              "src/lastlightout/holdout.py"):
+        assert f in files, f
+    assert "src/lastlightout/synth.py" not in files
+    assert not any("/pool/" in f for f in files)
+    # every module the J1 computation imported in this process is covered; one that is not
+    # (synth, imported by the tests) is reported
+    from lastlightout import vproduct as VP
+    VP.cell_beta_band([1, 2], VP.load_config())              # lazy import of s1draw -> hpx
+    out = J.modules_outside(files)
+    assert "lastlightout.synth" in out
+    assert not {"lastlightout.hpx", "lastlightout.s1draw", "lastlightout.s2noise"} & set(out)
+    assert J.modules_outside(files, before=frozenset(sys.modules)) == []
+    # derived from the graph, not a hand list: a new import inside a function counts
+    for p in [*files, "src/lastlightout/synth.py"]:
+        (tmp_path / p).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / p).write_bytes((ROOT / p).read_bytes())
+    hpx = tmp_path / "src/lastlightout/hpx.py"
+    hpx.write_bytes(hpx.read_bytes() + b"\n\ndef _x():\n    from .synth import make_rows\n")
+    assert "src/lastlightout/synth.py" in J.code_files(tmp_path)
+    assert J.code_sha256(tmp_path) != J.code_sha256(ROOT)
+
+
 def test_git_state_and_code_hash_ignore_line_endings(tmp_path):
     g = J.git_state()
-    assert set(g) == {"commit", "dirty", "code_sha256"} and len(g["code_sha256"]) == 64
-    for p in J.CODE_FILES:
+    assert set(g) == {"commit", "dirty", "code_sha256", "code_files"}
+    assert g["code_sha256"] == J.code_sha256() and g["code_files"] == list(J.code_files())
+    files = J.code_files()
+    for p in files:
         f = tmp_path / p
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes((ROOT / p).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
     assert J.code_sha256(tmp_path) == J.code_sha256(ROOT)
-    (tmp_path / J.CODE_FILES[1]).write_bytes(b"# changed\n")
+    (tmp_path / "src/lastlightout/hpx.py").write_bytes(b"# changed\n")
     assert J.code_sha256(tmp_path) != J.code_sha256(ROOT)
 
 
@@ -320,17 +435,20 @@ def test_outputs_merge_with_merge_acc_in_any_order(tree):
     out = root / "m"
     _run(root / "results", out, workers=1)
     paths = [out / J.output_name(n) for n in names]
+    kw = {"allow_no_cuts": True}          # the test outputs are made with --no-cut-cells
     for s in J.SPACES:
-        a, ma = J.merge_j1(paths, s, allow_provisional=True)
-        b, _ = J.merge_j1(list(reversed(paths)), s, allow_provisional=True)
+        a, ma = J.merge_j1(paths, s, allow_provisional=True, **kw)
+        b, mb = J.merge_j1(list(reversed(paths)), s, allow_provisional=True, **kw)
         assert sorted(a) == sorted(b) and all(np.array_equal(a[k], b[k]) for k in a)
-        assert ma["part"] == "dev" and ma["provisional"] is (s == "flags")
-        assert ma["commit"] == GIT["commit"] and ma["cut_cells_sha256"] == J.NO_CUTS_SHA
-    tot, _ = J.merge_j1(paths, "totals")
+        assert ma == mb and ma["part"] == "dev" and ma["provisional"] is (s == "flags")
+        assert ma["commits"] == [GIT["commit"]] and ma["cut_cells_sha256"] == J.NO_CUTS_SHA
+        assert ma["code_sha256"] == GIT["code_sha256"] and ma["dirty"] is False
+        assert ma["shard_keys"] == sorted(ma["shard_keys"]) and len(ma["shard_keys"]) == 8
+    tot, _ = J.merge_j1(paths, "totals", **kw)
     man = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert int(tot["shard_rows"][0]) == sum(e["shard_rows"] for e in man["shards"])
-    fl, _ = J.merge_j1(paths, "flags", allow_provisional=True)
-    beta, _ = J.merge_j1(paths, "beta")
+    fl, _ = J.merge_j1(paths, "flags", allow_provisional=True, **kw)
+    beta, _ = J.merge_j1(paths, "beta", **kw)
     assert fl["flag_counts"].shape[1:] == (4, 32, 2, 4)
     assert int(beta["H_ntr"].sum()) == int(tot["dev_visits"][0])
 
@@ -340,35 +458,77 @@ def test_merge_refuses_provisional_duplicates_and_mixed_hashes(tree, tmp_path):
     out = tmp_path / "m"
     _run(root / "results", out, workers=1)
     paths = [out / J.output_name(n) for n in names]
+    kw = {"allow_no_cuts": True}
+    assert S2.NO_CUTS_SHA == J.NO_CUTS_SHA
     # unit-model flag counts are not final input without the opt-in
     with pytest.raises(S2.MergeError, match="provisional"):
-        J.merge_j1(paths, "flags")
+        J.merge_j1(paths, "flags", **kw)
     with pytest.raises(S2.MergeError, match="provisional"):
-        S2.merge_acc([J.load_j1(p)["flags"] for p in paths])
-    fl, meta = J.merge_j1(paths, "flags", allow_provisional=True)
+        S2.merge_acc([J.load_j1(p)["flags"] for p in paths], **kw)
+    fl, meta = J.merge_j1(paths, "flags", allow_provisional=True, **kw)
     assert meta["provisional"] is True
     with pytest.raises(S2.MergeError, match="provisional"):
         S2.mask_bits_from_counts(fl["gid"], fl["flag_counts"], meta=meta)
     S2.mask_bits_from_counts(fl["gid"], fl["flag_counts"], meta=meta, allow_provisional=True)
+    # meta is required: no silent None
+    with pytest.raises(TypeError):
+        S2.mask_bits_from_counts(fl["gid"], fl["flag_counts"])
+    with pytest.raises(S2.MergeError, match="merge_acc meta"):
+        S2.mask_bits_from_counts(fl["gid"], fl["flag_counts"], meta=None)
+    _, mbeta = J.merge_j1(paths, "beta", **kw)
+    with pytest.raises(S2.MergeError, match="flags"):
+        S2.mask_bits_from_counts(fl["gid"], fl["flag_counts"], meta=mbeta)
+    # a set made without cut list needs the opt-in
+    with pytest.raises(S2.MergeError, match="cut-cell list"):
+        J.merge_j1(paths, "beta")
     # the same shard twice (e.g. done on two machines)
     with pytest.raises(S2.MergeError, match="twice"):
-        J.merge_j1(paths + paths[:1], "beta")
+        J.merge_j1(paths + paths[:1], "beta", **kw)
     dup = tmp_path / "dup.j1.npz"
     dup.write_bytes(paths[0].read_bytes())
     with pytest.raises(S2.MergeError, match="twice"):
-        J.merge_j1(paths + [dup], "beta")
-    # mixed commit, mixed cut list (with / without cut cells), mixed config, mixed spaces
+        J.merge_j1(paths + [dup], "beta", **kw)
+    # mixed cut list (with / without cut cells), mixed config, mixed code: refused
     from lastlightout import vproduct as VP
-    for key, val in (("commit", "e" * 40), ("cut_cells_sha256", "a" * 64),
-                     ("config_sha256", "b" * 64), ("code_sha256", "c" * 64)):
+    for key, val in (("cut_cells_sha256", "a" * 64), ("config_sha256", "b" * 64),
+                     ("code_sha256", "c" * 64), ("model", "m2")):
         arrays, meta0 = VP.load_npz(paths[0])
         other = tmp_path / f"{key}.j1.npz"
         VP.save_npz_det(other, arrays, {**meta0, key: val})
         with pytest.raises(S2.MergeError, match=key):
-            J.merge_j1(paths[1:] + [other], "beta")
+            J.merge_j1(paths[1:] + [other], "beta", **kw)
     a = J.load_j1(paths[0])
     with pytest.raises(S2.MergeError, match="space"):
-        S2.merge_acc([a["beta"], J.load_j1(paths[1])["band"]])
+        S2.merge_acc([a["beta"], J.load_j1(paths[1])["band"]], **kw)
+    # another commit with the same code hash merges; the commits are recorded
+    arrays, meta0 = VP.load_npz(paths[0])
+    other = tmp_path / "commit.j1.npz"
+    VP.save_npz_det(other, arrays, {**meta0, "commit": "e" * 40, "dirty": True})
+    full, mfull = J.merge_j1(paths, "beta", **kw)
+    m2, mm2 = J.merge_j1(paths[1:] + [other], "beta", **kw)
+    assert all(np.array_equal(full[k], m2[k]) for k in full)
+    assert mm2["commits"] == sorted(["e" * 40, GIT["commit"]]) and mm2["dirty"] is False
+    # all inputs dirty: only with the opt-in
+    dirty = []
+    for k, p in enumerate(paths):
+        arrays, meta0 = VP.load_npz(p)
+        dirty.append(tmp_path / f"dirty{k}.j1.npz")
+        VP.save_npz_det(dirty[-1], arrays, {**meta0, "dirty": True})
+    with pytest.raises(S2.MergeError, match="dirty"):
+        J.merge_j1(dirty, "beta", **kw)
+    _, md = J.merge_j1(dirty, "beta", allow_dirty=True, **kw)
+    assert md["dirty"] is True
+    # merged results carry their shard keys: a second merge refuses an overlap
+    A, mA = J.merge_j1(paths[:2], "beta", **kw)
+    B, mB = J.merge_j1(paths[2:], "beta", **kw)
+    AB, mAB = S2.merge_acc([(A, mA), (B, mB)], **kw)
+    assert all(np.array_equal(AB[k], full[k]) for k in full)
+    assert mAB["shard_keys"] == mfull["shard_keys"]
+    with pytest.raises(S2.MergeError, match="twice"):
+        S2.merge_acc([(A, mA), (AB, mAB)], **kw)
+    with pytest.raises(S2.MergeError, match="twice"):
+        J.merge_j1(paths[1:2], "beta", extra=[(A, mA)], **kw)
+    J.merge_j1(paths[2:], "beta", extra=[(A, mA)], **kw)
 
 
 def _cut_list(path, rows):
@@ -505,7 +665,10 @@ def test_killed_worker_is_retried_and_the_run_continues(tree, tmp_path):
     _run(root / "results", ref, workers=1)
     m, lines = _run(root / "results", tmp_path / "k1", workers=2, worker_fn=_kill_first)
     assert m["totals"]["done"] == 4 and m["totals"]["failed"] == 0
-    assert m["totals"]["pool_restarts"] >= 1 and m["totals"]["retried"] >= 1
+    assert m["totals"]["workers_lost"] == 1 and m["totals"]["retried"] == 1
+    e = {x["name"]: x for x in m["shards"]}
+    # it died while another shard ran: not charged, rerun alone; nobody else is charged
+    assert all(x["retries"] == 0 for x in e.values())
     for n in names:
         o = J.output_name(n)
         assert (tmp_path / "k1" / o).read_bytes() == (ref / o).read_bytes()
@@ -530,6 +693,108 @@ def test_stalled_shard_times_out(tree, tmp_path):
     bad = e["EpochPhotometry_0_1_000.parquet"]
     assert bad["status"] == "failed" and bad["error"] == "timeout (retry limit)"
     assert m["totals"]["done"] == 3 and m["totals"]["failed"] == 1
+    # only the stalled shard's process was killed: the others were never lost or charged
+    assert m["totals"]["timeouts"] == 1 and m["totals"]["workers_lost"] == 0
+    assert m["totals"]["retried"] == 0
+    assert all(x["retries"] == 0 for n, x in e.items() if n != bad["name"])
+
+
+def test_suspend_gap_is_not_counted(tree, tmp_path):
+    # unit: a gap longer than SUSPEND_GAP_S between two ticks counts as zero
+    t = iter([0.0, 1.0, 2.0, 3602.0, 3603.0])
+    c = J.AwakeClock(lambda: next(t), max_gap_s=30.0)
+    assert [c.tick() for _ in range(4)] == [1.0, 1.0, 0.0, 1.0]
+    assert c.jumps == 1 and c.suspended_s == 3600.0
+    # driver: the clock jumps by 10^4 s while shards run (a suspend); nothing times out
+    root, names = tree
+    calls = {"n": 0}
+
+    def jumping():
+        calls["n"] += 1
+        return time.monotonic() + (1e4 if calls["n"] >= 4 else 0.0)
+    m, _ = _run(root / "results", tmp_path / "s", workers=2, shard_timeout_s=600.0,
+                clock=jumping)
+    assert m["totals"]["done"] == 4 and m["totals"]["timeouts"] == 0
+    assert m["totals"]["suspend_gaps"] == 1 and m["totals"]["suspended_s"] >= 1e4
+
+
+def test_slices_split_the_shards_into_one_folder(tree, tmp_path):
+    root, names = tree
+    n = next(k for k in range(2, 9) if len({J.slice_of(x, k) for x in names}) > 1)
+    assert J.parse_slice("1/3") == (1, 3)
+    for bad in ("3/3", "x", "1/0", "-1/2"):
+        with pytest.raises(ValueError):
+            J.parse_slice(bad)
+    out = tmp_path / "shared"
+    done = []
+    for k in range(n):
+        m, _ = _run(root / "results", out, workers=2, slice_=(k, n))
+        mine = [e["name"] for e in m["shards"]]
+        assert all(J.slice_of(x, n) == k for x in mine) and m["slice"] == [k, n]
+        assert m["totals"]["done"] == len(mine)
+        done += mine
+        assert (out / J.manifest_name((k, n))).is_file()
+    assert sorted(done) == sorted(names)                        # disjoint and complete
+    assert not (out / "manifest.json").exists()
+    assert not list(out.glob("*.tmp"))
+    ref = tmp_path / "ref"
+    _run(root / "results", ref, workers=2)
+    for x in names:
+        assert (out / J.output_name(x)).read_bytes() == (ref / J.output_name(x)).read_bytes()
+    # a second pass of any slice finds its shards done
+    m, _ = _run(root / "results", out, workers=1, slice_=(0, n))
+    assert m["totals"]["skipped"] == len(m["shards"]) and m["totals"]["done"] == 0
+
+
+def test_writes_retry_with_unique_temp_names(tmp_path, monkeypatch):
+    seen, sleeps = [], []
+    real = os.replace
+
+    def flaky(src, dst):
+        seen.append(Path(src).name)
+        if len(seen) <= 2:
+            raise PermissionError("held open by another process")
+        return real(src, dst)
+    monkeypatch.setattr(J.os, "replace", flaky)
+    J.write_json_atomic(tmp_path / "m.json", {"a": 1}, retries=3, backoff_s=1.0,
+                        sleep=sleeps.append)
+    assert json.loads((tmp_path / "m.json").read_text(encoding="utf-8")) == {"a": 1}
+    assert sleeps == [1.0, 2.0] and seen[0] == f"m.json.{J.tmp_tag()}.tmp"
+    assert str(os.getpid()) in J.tmp_tag() and not list(tmp_path.glob("*.tmp"))
+    seen.clear()
+    monkeypatch.setattr(J.os, "replace", lambda s, d: (_ for _ in ()).throw(OSError("gone")))
+    with pytest.raises(OSError):
+        J.write_json_atomic(tmp_path / "n.json", {}, retries=2, backoff_s=0.0, sleep=sleeps.append)
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def _bad_out(job):
+    if job["name"] == "EpochPhotometry_0_1_000.parquet":
+        job = {**job, "out": str(Path(job["out"]).parent / "absent" / Path(job["out"]).name)}
+    return J.process_shard(job)
+
+
+def test_write_failure_fails_only_that_shard(tree, tmp_path):
+    root, names = tree
+    m, _ = _run(root / "results", tmp_path / "w", workers=2, worker_fn=_bad_out,
+                write_retries=2, write_backoff_s=0.0)
+    e = {x["name"]: x for x in m["shards"]}
+    bad = e["EpochPhotometry_0_1_000.parquet"]
+    assert bad["status"] == "failed" and bad["error"] == "FileNotFoundError in write"
+    assert m["totals"]["done"] == 3 and m["totals"]["failed"] == 1
+    assert not list((tmp_path / "w").rglob("*.tmp"))
+
+
+def test_manifest_write_failure_does_not_stop_the_run(tree, tmp_path):
+    root, names = tree
+    out = tmp_path / "mf"
+    (out / "manifest.json").mkdir(parents=True)        # cannot be replaced by a file
+    m, lines = _run(root / "results", out, workers=1, limit=1, write_retries=1,
+                    write_backoff_s=0.0)
+    assert m["totals"]["done"] == 1 and m["manifest_saved"] is False
+    assert m["manifest_write_failures"] >= 2
+    assert any("manifest write failed" in ln for ln in lines)
+    assert (out / J.output_name(names[0])).is_file() and not list(out.glob("*.tmp"))
 
 
 def test_low_memory_defers_then_fails_without_output(tmp_path):

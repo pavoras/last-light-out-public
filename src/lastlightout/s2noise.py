@@ -88,8 +88,9 @@ def hist_quantile(counts, q, lo, inv_w, centred=False):
 
 
 # ------------------------------------------------------------------ merging
-MERGE_SAME_META = ("format", "space", "config_sha256", "cut_cells_sha256", "commit",
-                   "code_sha256", "model")
+MERGE_SAME_META = ("format", "space", "config_sha256", "cut_cells_sha256", "code_sha256",
+                   "model")
+NO_CUTS_SHA = "none:no-cut-cells"          # cut-list hash of J1 outputs made without a list
 MERGE_SHARD_KEYS = ("shard", "stem", "input_sha256")
 
 
@@ -97,24 +98,38 @@ class MergeError(ValueError):
     pass
 
 
-def merge_acc(paths_or_dicts, expect_part="dev", allow_provisional=False):
+def _shard_keys(meta: dict) -> list[str]:
+    """``kind:value`` keys of the shards behind one input: its own ``MERGE_SHARD_KEYS``
+    entries, plus the ``shard_keys`` list a merged result carries."""
+    out = [f"{k}:{meta[k]}" for k in MERGE_SHARD_KEYS if meta.get(k) is not None]
+    return out + [str(x) for x in (meta.get("shard_keys") or [])]
+
+
+def merge_acc(paths_or_dicts, expect_part="dev", allow_provisional=False, allow_dirty=False,
+              allow_no_cuts=False):
     """Sum accumulator files (or (arrays, meta) pairs) by gid. All must have partition
     ``expect_part``; the result is canonical (sorted gid), so any order gives equal bytes.
 
-    Refused (``MergeError``): inputs whose ``MERGE_SAME_META`` entries differ (config,
-    cut-list, commit / code hashes, model, format; a key present in one input and absent in
-    another counts as different, so outputs made without a cut list never mix with ones made
-    with it); two inputs with the same shard key (``shard``, ``stem`` or ``input_sha256``,
-    i.e. one shard merged twice, e.g. done on two machines); and inputs marked
-    ``provisional`` (J1 flag counts of the unit noise model) unless ``allow_provisional``.
-    The returned meta carries ``provisional`` (True if any input was) and the common
-    values of ``MERGE_SAME_META``."""
+    Refused (``MergeError``): inputs whose ``MERGE_SAME_META`` entries differ (format, key
+    space, config, cut-list and code hashes, model; a key present in one input and absent
+    in another counts as different, so outputs made without a cut list never mix with ones
+    made with it); a shard key (``shard``, ``stem`` or ``input_sha256``) that occurs twice,
+    also across merges: the result carries the sorted ``shard_keys`` of all its shards, and
+    merging it again with an overlapping input is refused; inputs marked ``provisional``
+    (J1 flag counts of the unit noise model) unless ``allow_provisional``; a set in which
+    every input is ``dirty`` (code not in any commit) unless ``allow_dirty``; a set made
+    without the cut-cell list (``cut_cells_sha256 == NO_CUTS_SHA``) unless
+    ``allow_no_cuts``. Commits are not compared (the code hash is): the result records
+    them as the sorted list ``commits``. The returned meta carries ``provisional`` (True if
+    any input was), ``dirty`` (True iff every input was), ``shard_keys``, ``commits`` and
+    the common values of ``MERGE_SAME_META``."""
     tot: dict[int, dict] = {}
     keys = None
     same: dict[str, set] = {k: set() for k in MERGE_SAME_META}
-    seen: dict[str, set] = {k: set() for k in MERGE_SHARD_KEYS}
+    seen: set[str] = set()
+    commits: set[str] = set()
     provisional = False
-    n_in = 0
+    n_in = n_dirty = 0
     for item in paths_or_dicts:
         arrays, meta = VP.load_npz(item) if isinstance(item, (str, Path)) else item
         n_in += 1
@@ -124,12 +139,16 @@ def merge_acc(paths_or_dicts, expect_part="dev", allow_provisional=False):
             same[k].add(json.dumps(meta.get(k), sort_keys=True))
             if len(same[k]) > 1:
                 raise MergeError(f"accumulators with different {k}")
-        for k in MERGE_SHARD_KEYS:
-            v = meta.get(k)
-            if v is not None:
-                if v in seen[k]:
-                    raise MergeError(f"the same shard ({k}) occurs twice in the merge")
-                seen[k].add(v)
+        for key in _shard_keys(meta):
+            if key in seen:
+                raise MergeError(f"the same shard ({key.split(':', 1)[0]}) occurs twice in "
+                                 "the merge")
+            seen.add(key)
+        if meta.get("commit"):
+            commits.add(str(meta["commit"]))
+        commits.update(str(c) for c in (meta.get("commits") or []))
+        if meta.get("dirty") is True:
+            n_dirty += 1
         if meta.get("provisional"):
             if not allow_provisional:
                 raise MergeError("provisional accumulator (unit noise model); pass "
@@ -143,16 +162,21 @@ def merge_acc(paths_or_dicts, expect_part="dev", allow_provisional=False):
             d = tot.setdefault(int(g), {k: np.zeros(arrays[k].shape[1:], np.int64) for k in keys})
             for k in keys:
                 d[k] += arrays[k][i]
+    all_dirty = n_in > 0 and n_dirty == n_in
+    if all_dirty and not allow_dirty:
+        raise MergeError("every input was made from uncommitted code (dirty); pass "
+                         "allow_dirty=True to merge them")
+    common = {k: json.loads(next(iter(same[k]))) for k in MERGE_SAME_META if same[k]}
+    if common.get("cut_cells_sha256") == NO_CUTS_SHA and not allow_no_cuts:
+        raise MergeError("inputs made without the cut-cell list (--no-cut-cells); pass "
+                         "allow_no_cuts=True to merge them")
     gids = np.asarray(sorted(tot), dtype=np.int64)
     out = {"gid": gids}
     for k in keys or []:
         out[k] = np.stack([tot[int(g)][k] for g in gids]) if gids.size else np.zeros((0,))
-    meta_out = {"part": expect_part, "provisional": provisional, "n_inputs": n_in}
-    for k in MERGE_SAME_META:
-        if same[k]:
-            v = json.loads(next(iter(same[k])))
-            if v is not None:
-                meta_out[k] = v
+    meta_out = {"part": expect_part, "provisional": provisional, "n_inputs": n_in,
+                "dirty": all_dirty, "commits": sorted(commits), "shard_keys": sorted(seen)}
+    meta_out.update({k: v for k, v in common.items() if v is not None})
     return out, meta_out
 
 
@@ -651,7 +675,7 @@ def transit_stats(table, cfg, model, skip_cells=()) -> dict:
 
 
 def mask_bits_from_counts(gids, C, min_set=10_000, iso_ratio=5.0, iso_min=0.01,
-                          conf_ratio=2.0, group_share=0.8, conf_slack=3.0, meta=None,
+                          conf_ratio=2.0, group_share=0.8, conf_slack=3.0, *, meta,
                           allow_provisional=False) -> np.ndarray:
     """Spec 1.3: bit (col, bit) is masked iff in >= 80 % of groups with >= 10^4 set
     transits: isolated rate(set) >= 5 x rate(clear) and >= 1 %, and confirmed rate(set)
@@ -659,10 +683,18 @@ def mask_bits_from_counts(gids, C, min_set=10_000, iso_ratio=5.0, iso_min=0.01,
     n_conf(set) <= e + ``conf_slack`` sqrt(e + 1) with e = 2 rate(clear) n_set, so that a
     few chance coincidences (two flagged outliers in one visit) do not veto a bit when the
     clear rate is near zero. Returns a (4, 32) bool array (the control-event check of 1.3
-    is ``mask_words``). ``meta``: the merge_acc meta of the counts; provisional counts (unit
-    noise model) are refused unless ``allow_provisional``."""
-    if meta is not None and meta.get("provisional") and not allow_provisional:
+    is ``mask_words``). ``meta`` (required): the merge_acc meta of the counts, i.e. a dict
+    with ``part`` "dev" and a ``provisional`` entry (and ``space`` "flags" when present);
+    provisional counts (unit noise model) are refused unless ``allow_provisional``."""
+    if not isinstance(meta, dict) or "provisional" not in meta or meta.get("part") != "dev":
+        raise MergeError("mask_bits_from_counts needs the merge_acc meta of the counts "
+                         "(dev partition, with its provisional flag)")
+    if meta.get("space", "flags") != "flags":
+        raise MergeError("mask_bits_from_counts needs flag counts (space 'flags')")
+    if meta["provisional"] and not allow_provisional:
         raise MergeError("provisional flag counts (unit noise model) are not final input")
+    if len(gids) != np.shape(C)[0]:
+        raise ValueError("gids and flag counts differ in length")
     C = np.asarray(C, dtype=np.float64)
     n_set, n_clr = C[:, :, :, 1, 0], C[:, :, :, 0, 0]
     with np.errstate(divide="ignore", invalid="ignore"):

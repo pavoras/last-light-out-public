@@ -265,8 +265,16 @@ def test_transit_stats_and_mask_rule():
     Cm[:, 1, 5, 0, 0] = 1_000_000
     Cm[:, 1, 5, 0, 1] = 1_000
     Cm[:, 1, 5, 0, 2] = 100
-    mb = S2.mask_bits_from_counts(np.arange(3), Cm)
+    final = {"part": "dev", "provisional": False, "space": "flags"}
+    mb = S2.mask_bits_from_counts(np.arange(3), Cm, meta=final)
     assert mb[1, 5] and mb.sum() == 1
+    # meta is required (no silent default) and must be the dev flag counts' merge meta
+    with pytest.raises(TypeError):
+        S2.mask_bits_from_counts(np.arange(3), Cm)
+    for bad in (None, {}, {"part": "val", "provisional": False},
+                {"part": "dev", "provisional": False, "space": "beta"}):
+        with pytest.raises(S2.MergeError):
+            S2.mask_bits_from_counts(np.arange(3), Cm, meta=bad)
 
 
 def test_flag_epochs():
@@ -285,7 +293,8 @@ def test_mask_rule_end_to_end_from_lossless_rows():
                            rows_per_source=30.0, bad_flag_bit=9)
     st = S2.transit_stats(tbl, CFG, S2.unit_model(CFG))
     C = st["flag_counts"]
-    mb = S2.mask_bits_from_counts(st["gid"], C, min_set=50)       # small synthetic sample
+    mb = S2.mask_bits_from_counts(st["gid"], C, min_set=50,       # small synthetic sample
+                                  meta={"part": "dev", "provisional": True}, allow_provisional=True)
     assert mb[0, 9] and mb.sum() == 1, np.argwhere(mb)
     w = S2.mask_words(mb)
     assert w["acq"] == 1 << 9 and w["proc"] == w["ccd"] == w["xp"] == 0 and not w["control_checked"]
