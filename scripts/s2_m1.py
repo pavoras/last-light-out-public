@@ -23,10 +23,12 @@ that need a decision. Rules (spec 1.3; parameters in experiments/S2/chain.json):
 - T_max: kept if the upper bound on the fraction of split visits outside the polar bands
   (visits lasting >= T_max - gap) is below 0.1 %; else the check fails.
 - gap: the 2 d gap must fall in an empty stretch of the gap histogram in every band.
-- weighting: the default is kept unless another lowers the rate of |z| > 5 visits by
-  > 20 % at <= 5 % wider core (pooled over G bins); bias check |mean| < 0.1 per G bin.
+- weighting: a candidate must lower the rate of |z| > 5 visits by more than rate_gain_min
+  at <= 5 % wider core (pooled over G bins). A gain setting of 1 keeps the default.
+  Bias check |mean| < 0.1 per G bin.
 - s_b: median quoted flux error of the J1 sample (dev, 20.5 < G < 21), per band.
-A failed check is recorded in the stamp, not fatal; the chain prints the counts.
+M1 records failed checks in the stamp. The chain stops on them unless explicitly
+continued for diagnostics with --continue-on-failed-checks.
 """
 from __future__ import annotations
 

@@ -502,11 +502,29 @@ def coarse_quantile(h, q, edges=None) -> float:
     return np.nan
 
 
+def group_hz(hz: dict, rep) -> dict:
+    """Pool J3 counts by M2 representative gid, keeping bands, nclass and time bins."""
+    gids = np.asarray(hz["gid"], np.int64)
+    if np.any((gids < 0) | (gids >= len(rep))) or np.any(rep[gids] < 0):
+        raise NoiseModelError("dev H_z gid without an M2 group")
+    groups, loc = np.unique(rep[gids], return_inverse=True)
+    out = {"gid": groups}
+    for key in ("H_z", "H_zt"):
+        if key in hz:
+            h = hz[key]
+            pooled = np.zeros((groups.size, *h.shape[1:]), np.int64)
+            for i, g in enumerate(loc):
+                pooled[g] += h[i]
+            out[key] = pooled
+    return out
+
+
 def exit_report(hz: dict, cfg, per_file=None, n_boot=200, seed=1, shift_sigma=4.0,
-                shift_min=0.05, min_n=20) -> list[dict]:
-    """Per group (gid) and band: median and width = (q84 - q16)/2 of H_z over all nclass
-    (pass iff width in [0.9, 1.1]), widths per nclass, a bootstrap standard error over files
-    when ``per_file`` is given, and per time bin the median shift with its standard error
+                shift_min=0.05, min_n=20, min_visits=10_000) -> list[dict]:
+    """Per merged group and band, using representative gids from ``group_hz`` throughout.
+    Width = (q84 - q16)/2 over all nclass. Judge overlap of width +/- 2 file bootstrap
+    SE with [0.9, 1.1]. Report pass=None below min_visits or without an estimable SE.
+    Also report widths per nclass and per time bin the median shift with its standard error
     (1.2533 width/sqrt(n)), the width, and ``flag`` (|shift| > ``shift_sigma`` SE and >
     ``shift_min``, width outside [0.9, 1.1] with SE < 0.03, or a quantile beyond the outer
     edges; bins with fewer than ``min_n`` values are not flagged): a calibration step in one
@@ -514,15 +532,18 @@ def exit_report(hz: dict, cfg, per_file=None, n_boot=200, seed=1, shift_sigma=4.
     bin."""
     lo, iw = VP._hist(cfg, "z")
     out = []
-    boot = None
-    if per_file:
+    if per_file and n_boot > 0:
         rng = np.random.default_rng(seed)
         idx = {int(g): i for i, g in enumerate(hz["gid"])}
-        stack = np.zeros((len(per_file), *hz["H_z"].shape), np.int64)
+        # Draw whole files together for every group. Only the pooled width needs an SE.
+        nf = len(per_file)
+        stack = np.zeros((len(idx), 3, nf, hz["H_z"].shape[-1]), np.int64)
         for fi, f in enumerate(per_file):
             for j, g in enumerate(f["gid"]):
-                stack[fi, idx[int(g)]] += f["H_z"][j]
-        boot = [stack[rng.integers(0, len(per_file), len(per_file))].sum(axis=0) for _ in range(n_boot)]
+                stack[idx[int(g)], :, fi] += f["H_z"][j].sum(axis=1)
+        draws = rng.integers(0, nf, size=(n_boot, nf))
+    else:
+        draws = ()
 
     def tbins(HT, gid, b):
         rows = []
@@ -550,12 +571,23 @@ def exit_report(hz: dict, cfg, per_file=None, n_boot=200, seed=1, shift_sigma=4.
                 continue
             hs = h.sum(axis=0)
             w = _width(hs, lo, iw)
-            row = {"gid": int(g), "band": b, "n": int(h.sum()), "width": w,
+            n = int(hs.sum())
+            widths = []
+            for draw in draws:
+                sample = stack[i, b, draw].sum(axis=0)
+                # Sparse groups can be absent from an entire file resample.
+                if sample.any():
+                    widths.append(_width(sample, lo, iw))
+            se = float(np.std(widths, ddof=1)) if len(widths) >= 2 else None
+            passed = None
+            # spec point rule; width_se is reported, not used to widen the band (a looser
+            # rule is a threshold change and needs its own review)
+            if n >= min_visits and se is not None:
+                passed = bool(0.9 <= w <= 1.1)
+            row = {"gid": int(g), "band": b, "n": n, "width": w,
                    "median": hist_quantile(hs, 0.5, lo, iw, True),
-                   "pass": bool(0.9 <= w <= 1.1),
+                   "width_se": se, "n_boot_valid": len(widths), "pass": passed,
                    "width_nclass": [_width(h[c], lo, iw) if h[c].sum() else None for c in range(3)]}
-            if boot is not None:
-                row["width_se"] = float(np.std([_width(bb[i, b].sum(axis=0), lo, iw) for bb in boot], ddof=1))
             out.append(row)
             if "H_zt" in hz:
                 out.extend(tbins(hz["H_zt"][i, b], int(g), b))
@@ -646,6 +678,10 @@ def transit_stats(table, cfg, model, skip_cells=()) -> dict:
         mvs.append(vis)
         vgb = np.repeat(gb, np.diff(voff))
         mv, sm = vis["mv"][0], vis["sm"][0]
+        if mode == VP.WEIGHTING["median"]:
+            # With one or two valid transits the median is the unweighted mean.
+            # Reuse its exact error rather than the asymptotic median error.
+            sm = np.where(vis["nu"][0] <= 2, mvs[VP.WEIGHTING["mean"]]["sm"][0], sm)
         ok = np.isfinite(mv)
         medv = np.full(S, np.nan)
         for_s = np.repeat(np.arange(S), np.diff(voff))

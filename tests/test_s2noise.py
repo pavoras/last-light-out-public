@@ -46,6 +46,51 @@ def test_hist_quantile():
     assert S2.hist_quantile(hz, 0.5, -20.0, 20.0, centred=True) == pytest.approx(0.0)
 
 
+def _exit_hist(offset, visits=5000):
+    h = np.zeros((1, 3, 3, 801), np.int64)
+    h[0, 0, 0, 400 - offset] += visits // 2
+    h[0, 0, 1, 400 + offset] += visits - visits // 2
+    return {"gid": np.array([3]), "H_z": h}
+
+
+@pytest.mark.parametrize("offsets, expected", [((19, 24), True), ((24, 24), False),
+                                                ((12, 18), True), ((12, 12), False)])
+def test_exit_uses_file_uncertainty_and_reports_point(offsets, expected):
+    files = [_exit_hist(offset) for offset in offsets]
+    hz = {"gid": files[0]["gid"], "H_z": sum(f["H_z"] for f in files)}
+    row, = S2.exit_report(hz, CFG, per_file=files, n_boot=50)
+    assert row["n"] == 10_000 and not .9 <= row["width"] <= 1.1
+    # spec point rule: a width outside [0.9, 1.1] fails whatever its uncertainty
+    assert row["pass"] is False and row["width_se"] is not None
+    assert bool(row["width"] - 2 * row["width_se"] <= 1.1
+                and row["width"] + 2 * row["width_se"] >= .9) is expected
+
+
+def test_exit_skips_small_groups_and_empty_bootstrap_draws():
+    hz = _exit_hist(20, 9999)
+    files = [hz, _exit_hist(20, 0)]
+    row, = S2.exit_report(hz, CFG, per_file=files, n_boot=50)
+    assert row["pass"] is None and row["width"] == pytest.approx(1.009, abs=.0001)
+    assert 1 < row["n_boot_valid"] < 50 and row["width_se"] == pytest.approx(0)
+    row, = S2.exit_report(hz, CFG, per_file=files, n_boot=50, min_visits=9999)
+    assert row["pass"] is True
+    row, = S2.exit_report(hz, CFG, per_file=files, n_boot=1, min_visits=9999)
+    assert row["width_se"] is None and row["pass"] is None
+
+
+def test_j1_short_visit_medians_have_mean_errors():
+    cells = synth.open_cells(10)
+    cell = cells[VP.cell_partition(cells, CFG["devval_salt"]) == 0][0]
+    # One single and two doubles with unequal errors. The last row is invalid in G.
+    t = np.array([1700., 1703., 1703.1, 1706., 1706.1, 1706.2])
+    f = np.tile(np.array([990, 999, 1001, 1010, 1012, np.nan], np.float32), (3, 1))
+    e = np.tile(np.array([2, 2, 3, 4, 3, 2], np.float32), (3, 1))
+    rows = VP.Rows(np.full(t.size, (int(cell) << 43) + 1, np.int64), np.arange(t.size), t,
+                   np.tile(t, (3, 1)), f, e, np.zeros((4, t.size), np.int32))
+    _, mean, median = S2.transit_stats(rows, CFG, S2.unit_model(CFG))["H_weighting"]
+    assert mean.sum() == 3 and np.array_equal(median, mean)
+
+
 def _hz_reference(voff, loc, tq, m, sig, nused, kap, cfl, mv, nmin, nbin, tbin_q, ntb):
     H = np.zeros((loc.max() + 1, 3, 3, nbin), np.int64)
     HT = np.zeros((loc.max() + 1, 3, ntb, K.ZT_EDGES.size + 1), np.int64)

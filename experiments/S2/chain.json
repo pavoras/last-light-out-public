@@ -31,7 +31,8 @@
     "shift_sigma": 4.0,
     "shift_min": 0.05,
     "min_n": 20,
+    "min_visits": 10000,
     "max_stack_bytes": 2147483648,
-    "_needs_decision": "n_boot, seed, shift_sigma, shift_min and min_n are the defaults of s2noise.exit_report; the spec asks for a bootstrap over files and per-time-bin reports but fixes none of them"
+    "_needs_decision": "min_visits is the minimum for judging a merged group and band across all transit counts. min_n only controls time-bin flags. The spec leaves these and the bootstrap and shift settings open."
   }
 }

@@ -4,12 +4,14 @@ table, each step into ``<root>/<step>``.
     py scripts/s2_chain.py [--root F:/LastLightOut/s2] [--results ...]
                            [--files-list ... | --no-files-check] [--partial] [--limit K]
                            [--cut-cells ... | --no-cut-cells] [--workers 3] [--threads T]
-                           [--allow-dirty] [--from STEP] [--to STEP]
+                           [--allow-dirty] [--from STEP] [--to STEP] [--continue-on-failed-checks]
 
 Every step is resumable on its own (complete units are skipped by their stamps or, for J1,
 by the J1 resume rule), so a rerun after a crash skips the finished steps quickly and
 continues inside the step that was interrupted. The chain stops at the first step that
 refuses (an input that does not verify; exit code 2) or has a failed unit (exit code 1).
+Failed M1 checks also stop the chain (exit code 1). Starting downstream of a failed
+M1 is refused. Use --continue-on-failed-checks for a diagnostic run.
 Printed: per step the counts, the output hash (merges: the stamp's content hash; per-shard
 steps: hash of the sorted (unit, output hash) list) and seconds; the same goes to
 ``<root>/chain_manifest.json``. ``--limit K`` restricts J1 and M1 (hence all later steps) to
@@ -52,7 +54,8 @@ def run_chain(root=B.DEFAULT_ROOT, results=J.DEFAULT_RESULTS, *, config=J.DEFAUL
               cut_cells=J.DEFAULT_CUTS, no_cut_cells=False, files_list=J.DEFAULT_FILES,
               no_files_check=False, partial=False, limit=None, workers=3, threads=None,
               allow_dirty=False, steps=STEPS, log=print, worker_fns=None, min_free_gb=4.0,
-              max_retries=2, unit_timeout_s=3600.0, retry_s=60.0) -> tuple[int, dict]:
+              max_retries=2, unit_timeout_s=3600.0, retry_s=60.0,
+              continue_on_failed_checks=False) -> tuple[int, dict]:
     """Runs ``steps`` (in chain order). Returns (exit code, chain manifest)."""
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -85,15 +88,23 @@ def run_chain(root=B.DEFAULT_ROOT, results=J.DEFAULT_RESULTS, *, config=J.DEFAUL
                              allow_dirty=allow_dirty, log=log, worker_fn=wf.get("J4"), **per),
     }
     man = {"format": "llo-s2-chain/1", "root": str(root), "limit": limit, "steps": [],
+           "continue_on_failed_checks": continue_on_failed_checks,
            "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     man_path = root / "chain_manifest.json"
     code = 0
+    verify_prior_m1 = "M1" not in steps and not continue_on_failed_checks
     for step in STEPS:
         if step not in steps:
             continue
         t0 = time.perf_counter()
         e = {"step": step}
         try:
+            if verify_prior_m1 and step != "J1":
+                prior, _ = B.m1_lineage(d["M1"])
+                if prior["counts"]["checks_failed"]:
+                    raise B.ChainError("previous M1 checks failed. Use "
+                                       "--continue-on-failed-checks for diagnostics.")
+                verify_prior_m1 = False
             m = calls[step]()
         except REFUSALS as exc:
             e.update(status="refused", error=str(exc), seconds=round(time.perf_counter() - t0, 1))
@@ -105,6 +116,13 @@ def run_chain(root=B.DEFAULT_ROOT, results=J.DEFAULT_RESULTS, *, config=J.DEFAUL
         e.update(status="ok" if B.ok(m) else "failed", done=t["done"], skipped=t["skipped"],
                  failed=t["failed"], output_sha256=step_hash(m), counts=m.get("counts", {}),
                  seconds=round(time.perf_counter() - t0, 1))
+        if step == "M1" and e["status"] == "ok" and e["counts"]["checks_failed"]:
+            reason = f"{e['counts']['checks_failed']} M1 checks failed"
+            if continue_on_failed_checks:
+                log(f"CHAIN {reason}, continuing for diagnostics")
+            else:
+                e.update(status="failed", error=reason)
+                log(f"CHAIN {reason}. Use --continue-on-failed-checks for diagnostics.")
         man["steps"].append(e)
         log(f"CHAIN {step} {e['status']}: done={e['done']} skipped={e['skipped']} "
             f"failed={e['failed']} out={(e['output_sha256'] or 'none')[:12]} {e['seconds']}s")
@@ -134,6 +152,8 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--threads", type=int, default=None)
     ap.add_argument("--allow-dirty", action="store_true")
+    ap.add_argument("--continue-on-failed-checks", action="store_true",
+                    help="Continue after failed M1 checks for diagnostics")
     ap.add_argument("--min-free-gb", type=float, default=4.0)
     ap.add_argument("--max-retries", type=int, default=2)
     ap.add_argument("--unit-timeout-s", type=float, default=3600.0)
@@ -152,7 +172,8 @@ def main() -> int:
                         no_files_check=a.no_files_check, partial=a.partial, limit=a.limit,
                         workers=a.workers, threads=a.threads, allow_dirty=a.allow_dirty,
                         steps=steps, min_free_gb=a.min_free_gb, max_retries=a.max_retries,
-                        unit_timeout_s=a.unit_timeout_s)
+                        unit_timeout_s=a.unit_timeout_s,
+                        continue_on_failed_checks=a.continue_on_failed_checks)
     return code
 
 
