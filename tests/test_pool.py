@@ -269,7 +269,7 @@ def test_release_refunds_claim_and_other_worker_can_finish(pool):
     assert coord.submit("two", manifest)["ok"]
 
 
-def test_restart_and_sleep_extend_running_lease(tmp_path):
+def test_restart_grace_is_durable_and_sleep_cannot_extend_it_again(tmp_path):
     clock = Clock()
     coord = open_coord(tmp_path, clock)
     coord.register("one", CAP)
@@ -282,13 +282,79 @@ def test_restart_and_sleep_extend_running_lease(tmp_path):
     try:
         assert coord.status()["counts"]["running"] == 1
         assert coord.heartbeat("one", attempt)["ok"]
-        clock.now += 1800
+        clock.now += 300
+        # A second restart keeps the remaining deadline instead of granting
+        # a new full lease.
+        coord.close()
+        coord = open_coord(tmp_path, clock)
+        clock.now += 301
         coord.tick()
-        assert coord.heartbeat("one", attempt)["ok"]
-        advance(coord, clock, 601)
         assert coord.status()["counts"]["open"] == 1
     finally:
         coord.close()
+
+
+def test_repeated_gaps_cannot_keep_dead_worker_alive(pool):
+    coord, clock = pool
+    coord.enqueue(job())
+    attempt = coord.claim("one")["attempt_id"]
+    clock.now += 301
+    coord.tick()
+    assert coord.status()["counts"]["running"] == 1
+    for _ in range(10):
+        clock.now += 301
+        coord.tick()
+    assert coord.status()["counts"]["open"] == 1
+    assert tuple(coord.db.execute("SELECT state,grace_used FROM attempts WHERE id=?", (attempt,)).fetchone()) == ("lost", 1)
+
+
+def test_repeated_restarts_with_stalled_wall_clock_expire_attempt(tmp_path):
+    clock, wall = Clock(), Clock()
+
+    def reopen():
+        return Coordinator(tmp_path / "state.sqlite", tmp_path / "share", [COMMIT],
+                           {"one": "token1"}, "admin", clock=clock, wall_clock=wall)
+
+    coord = reopen()
+    coord.register("one", CAP)
+    coord.enqueue(job())
+    attempt = coord.claim("one")["attempt_id"]
+    for _ in range(10):
+        coord.close()
+        clock.now += 301
+        coord = reopen()
+    try:
+        assert coord.status()["counts"]["open"] == 1
+        assert coord.db.execute("SELECT state FROM attempts WHERE id=?", (attempt,)).fetchone()[0] == "lost"
+    finally:
+        coord.close()
+
+
+def test_repeated_releases_move_job_to_back_of_queue(pool):
+    coord, _ = pool
+    coord.enqueue(job("first"))
+    coord.enqueue(job("second"))
+    for _ in range(coord.release_backlog_max):
+        claim = coord.claim("one")
+        assert claim["job"]["job_id"] == "first"
+        coord.release("one", claim["attempt_id"], "maximum thermal pause exceeded")
+    assert coord.claim("two")["job"]["job_id"] == "second"
+    assert coord.db.execute("SELECT attempts FROM jobs WHERE id='first'").fetchone()[0] == 0
+
+
+def test_no_data_version_registration_without_ingest_record(pool):
+    coord, _ = pool
+    shard = {"sha256": "a" * 64, "size": 1}
+    data = {"version": "v1", "max_bytes": 100, "shards": [shard]}
+    with pytest.raises(PoolError, match="held_out_rows"):
+        coord.enqueue(job(data=data))
+    directory = coord.storage / "data" / "v1"
+    directory.mkdir(parents=True)
+    write_json(directory / "manifest.json", data)
+    data["shards"][0]["held_out_rows"] = 0
+    with pytest.raises(PoolError, match="held_out_rows"):
+        coord.enqueue(job(data=data))
+    assert coord.db.execute("SELECT count(*) FROM data_versions").fetchone()[0] == 0
 
 
 def test_wall_clock_step_does_not_expire_attempt(tmp_path):

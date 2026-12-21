@@ -27,17 +27,25 @@ def load_shard(path, columns=None):
 class Inputs:
     """Only indexed, validated shards are exposed to an entry function."""
 
+    __slots__ = ("_read", "_count")
+
     def __init__(self, cache_root, data):
         if data is not None:
             validate_data(data)
-        self._root = Path(cache_root)
-        self._shards = tuple(item["sha256"] for item in data["shards"]) if data else ()
+        root = Path(cache_root)
+        shards = tuple(item["sha256"] for item in data["shards"]) if data else ()
+        self._count = len(shards)
+
+        def read(index, columns):
+            require(type(index) is int and 0 <= index < len(shards), "invalid input shard index")
+            path = root / (shards[index] + ".parquet")
+            plain_path(path)
+            return load_shard(path, columns=columns)
+
+        self._read = read
 
     def __len__(self):
-        return len(self._shards)
+        return self._count
 
     def read(self, index, columns=None):
-        require(type(index) is int and 0 <= index < len(self), "invalid input shard index")
-        path = self._root / (self._shards[index] + ".parquet")
-        plain_path(path)
-        return load_shard(path, columns=columns)
+        return self._read(index, columns)

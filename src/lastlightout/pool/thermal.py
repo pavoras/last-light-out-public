@@ -78,6 +78,7 @@ while (($line = [Console]::ReadLine()) -ne $null) {
         self.reader = None
         self.responses = None
         self.retry_at = 0
+        self.closed = False
 
     def _start(self):
         encoded = base64.b64encode(self.SCRIPT.encode("utf-16-le")).decode("ascii")
@@ -97,7 +98,7 @@ while (($line = [Console]::ReadLine()) -ne $null) {
         self.reader.start()
 
     def read(self, namespace, class_name, properties):
-        if time.monotonic() < self.retry_at:
+        if self.closed or time.monotonic() < self.retry_at:
             return []
         try:
             import pythoncom
@@ -117,7 +118,7 @@ while (($line = [Console]::ReadLine()) -ne $null) {
                 return []
         try:
             if self.process is None or self.process.poll() is not None:
-                self.close()
+                self._stop_process()
                 self._start()
             self.process.stdin.write(json.dumps(dict(namespace=namespace, class_name=class_name,
                                                      properties=properties)) + "\n")
@@ -128,11 +129,15 @@ while (($line = [Console]::ReadLine()) -ne $null) {
             rows = json.loads(line.lstrip("\ufeff"))
             return [rows] if isinstance(rows, dict) else rows or []
         except (OSError, ValueError, queue.Empty, subprocess.SubprocessError):
-            self.close()
+            self._stop_process()
             self.retry_at = time.monotonic() + 600
             return []
 
     def close(self):
+        self.closed = True
+        self._stop_process()
+
+    def _stop_process(self):
         process = self.process
         if process is not None:
             if process.poll() is None:
@@ -143,7 +148,7 @@ while (($line = [Console]::ReadLine()) -ne $null) {
                     process.kill()
                     process.wait()
             if self.reader is not None:
-                self.reader.join(timeout=2)
+                self.reader.join()
             process.stdin.close()
             process.stdout.close()
             self.process = None
@@ -211,7 +216,7 @@ def acpi_wmi(query):
     return Temperatures(cpu=maximum(values))
 
 
-def linux_temperatures():
+def linux_temperatures(*, acpi=False):
     values = {"cpu": [], "gpu": []}
     if psutil is not None and hasattr(psutil, "sensors_temperatures"):
         try:
@@ -219,6 +224,8 @@ def linux_temperatures():
         except (OSError, psutil.Error):
             readings = {}
         for name, sensors in readings.items():
+            if (name.lower() == "acpitz") != acpi:
+                continue
             for sensor in sensors:
                 kind = category(name + " " + str(sensor.label or ""))
                 if kind:
@@ -236,6 +243,7 @@ class Sensors:
         self.acpi_same = 0
         self.acpi_varied = False
         self.retry_after = {}
+        self.closed = False
         if providers is not None:
             self.providers = [(str(i), provider) for i, provider in enumerate(providers)]
         elif os.name == "nt":
@@ -246,8 +254,11 @@ class Sensors:
         else:
             self.providers = [("web", lambda: libre_web(web_url))] if web_url else []
             self.providers.append(("linux", linux_temperatures))
+            self.providers.append(("acpi", lambda: linux_temperatures(acpi=True)))
 
     def __call__(self):
+        if self.closed:
+            return Temperatures()
         cpu = gpu = None
         for name, provider in self.providers:
             if self.clock() < self.retry_after.get(name, 0):
@@ -282,6 +293,7 @@ class Sensors:
         return Temperatures(cpu, gpu)
 
     def close(self):
+        self.closed = True
         if self.cim is not None:
             self.cim.close()
 
@@ -459,6 +471,8 @@ class ThermalMonitor:
         return replace(state, age_s=age)
 
     def sample(self):
+        if self.stop.is_set():
+            return self.state
         try:
             readings = self.sensors()
         except Exception:
@@ -490,6 +504,9 @@ class ThermalMonitor:
             deadline = max(deadline + self.interval, time.monotonic())
 
     def start(self):
+        require(not self.stop.is_set(), "thermal monitor already closed")
+        if self.thread is not None:
+            return
         self.sample()
         self.thread = threading.Thread(target=self._poll, daemon=True)
         self.thread.start()
@@ -497,6 +514,6 @@ class ThermalMonitor:
     def close(self):
         self.stop.set()
         if self.thread is not None:
-            self.thread.join(timeout=6)
+            self.thread.join()
         if hasattr(self.sensors, "close"):
             self.sensors.close()

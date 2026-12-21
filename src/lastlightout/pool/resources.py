@@ -4,6 +4,7 @@ import ctypes
 import datetime
 import os
 import signal
+import subprocess
 import time
 import uuid
 from pathlib import Path
@@ -117,7 +118,7 @@ class WindowsJob:
         self.suspended = set()
         try:
             self._set_limits()
-            if not self.kernel.AssignProcessToJobObject(self.handle, int(process._handle)):
+            if process is not None and not self.kernel.AssignProcessToJobObject(self.handle, int(process._handle)):
                 raise ctypes.WinError(ctypes.get_last_error())
         except BaseException:
             self.close()
@@ -205,6 +206,14 @@ class WindowsJob:
         if self.handle:
             self.kernel.CloseHandle(self.handle)
             self.handle = None
+
+
+def launch_job_process(args, cwd, env, job):
+    if job is not None:
+        from .windows_process import create_suspended
+        return create_suspended(args, cwd, env, job.handle)
+    return subprocess.Popen(args, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, start_new_session=True)
 
 
 class JobControl:
@@ -344,3 +353,5 @@ def kill_process(process, job):
     elif process.poll() is None:
         process.kill()
     process.wait()
+    if hasattr(process, "close"):
+        process.close()

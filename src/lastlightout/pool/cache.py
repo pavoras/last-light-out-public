@@ -17,7 +17,12 @@ def prepare_cache(storage, cache, data):
     source = Path(storage) / "data" / data["version"]
     plain_path(source)
     plain_path(source / "manifest.json")
-    require(read_json(source / "manifest.json") == data, "data manifest mismatch")
+    try:
+        stored = read_json(source / "manifest.json")
+        validate_data(stored)
+        require(stored == data, "data manifest mismatch")
+    except ValueError as exc:
+        raise InputDataError("invalid ingested data manifest") from exc
     cache = Path(cache)
     cache.mkdir(parents=True, exist_ok=True)
     marker = cache / "version.json"
@@ -39,8 +44,9 @@ def prepare_cache(storage, cache, data):
                 load_shard(target, columns=["source_id"])
             else:
                 original = source / name
-                require(stat.S_ISREG(plain_path(original).st_mode)
-                        and original.stat().st_size == shard["size"], "invalid input shard")
+                info = plain_path(original)
+                if not stat.S_ISREG(info.st_mode) or info.st_size != shard["size"]:
+                    raise InputDataError("invalid source shard size or type")
                 # Check source IDs through the existing loader before copying any bytes.
                 load_shard(original, columns=["source_id"])
                 temporary = cache / (".pending-" + uuid.uuid4().hex)

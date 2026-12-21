@@ -14,12 +14,14 @@ from pathlib import Path
 
 from .protocol import (THERMAL_PAUSES, PoolError, canonical, digest, fields, fits, identifier, inventory,
                        number, plain_path, read_json, require, validate_job,
-                       validate_manifest, validate_progress, validate_resources, validate_thermal, write_json)
+                       validate_data, validate_manifest, validate_progress, validate_resources,
+                       validate_thermal, write_json)
 
 
 class Coordinator:
     def __init__(self, database, storage, approved_commits, tokens, admin_token,
-                 *, lease_s=600, clock=time.monotonic, wall_clock=time.time, worker_platforms=None):
+                 *, lease_s=600, clock=time.monotonic, wall_clock=time.time, worker_platforms=None,
+                 release_backlog_max=3):
         self.storage = Path(storage)
         self.results = self.storage / "results"
         self.results.mkdir(parents=True, exist_ok=True)
@@ -39,6 +41,8 @@ class Coordinator:
                 "distinct nonempty tokens required")
         self.admin_token = admin_token
         self.lease_s = lease_s
+        number(release_backlog_max, 1, 100000, integer=True)
+        self.release_backlog_max = release_backlog_max
         self.clock = clock
         self.wall_clock = wall_clock
         self.lock = threading.RLock()
@@ -55,11 +59,13 @@ class Coordinator:
             CREATE TABLE IF NOT EXISTS jobs (
                 id TEXT PRIMARY KEY, spec TEXT NOT NULL, state TEXT NOT NULL,
                 attempts INTEGER NOT NULL DEFAULT 0, attempt TEXT, worker TEXT,
-                lease REAL, manifest TEXT, error TEXT
+                lease REAL, lease_mono REAL, manifest TEXT, error TEXT, queue_order INTEGER,
+                release_streak INTEGER NOT NULL DEFAULT 0, release_progress REAL NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS attempts (
                 id TEXT PRIMARY KEY, job TEXT NOT NULL, worker TEXT NOT NULL,
-                claimed REAL NOT NULL, state TEXT NOT NULL, error TEXT
+                claimed REAL NOT NULL, state TEXT NOT NULL, error TEXT,
+                grace_used INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS data_versions (
                 version TEXT PRIMARY KEY, manifest TEXT NOT NULL
@@ -70,9 +76,32 @@ class Coordinator:
             for name in ("thermal", "pause_reason"):
                 if name not in columns:
                     self.db.execute(f"ALTER TABLE workers ADD COLUMN {name} TEXT")
+            job_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(jobs)")}
+            for name, definition in (("lease_mono", "REAL"), ("queue_order", "INTEGER"),
+                                     ("release_streak", "INTEGER NOT NULL DEFAULT 0"),
+                                     ("release_progress", "REAL NOT NULL DEFAULT 0")):
+                if name not in job_columns:
+                    self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
+            self.db.execute("UPDATE jobs SET queue_order=rowid WHERE queue_order IS NULL")
+            if "grace_used" not in {row["name"] for row in self.db.execute("PRAGMA table_info(attempts)")}:
+                self.db.execute("ALTER TABLE attempts ADD COLUMN grace_used INTEGER NOT NULL DEFAULT 0")
         self.live = {row["id"]: dict(row) for row in self.db.execute("SELECT * FROM workers")}
-        self.leases = {row["attempt"]: self.clock() + self.lease_s for row in
-                       self.db.execute("SELECT * FROM jobs WHERE state='running'")}
+        self.leases = {}
+        self.graced = set()
+        for row in self.db.execute("""SELECT j.attempt,j.lease,j.lease_mono,a.grace_used FROM jobs j
+                                      JOIN attempts a ON a.id=j.attempt WHERE j.state='running'"""):
+            remaining = row["lease"] - self.wall_clock()
+            if row["lease_mono"] is not None:
+                # The monotonic clock is shared by processes on this boot. A
+                # restart must not move that deadline even if wall time stalls.
+                remaining = min(remaining, row["lease_mono"] - self.clock())
+            # An old monotonic deadline or a backwards wall-clock step cannot
+            # grant extra time. Only an unused, durable grace can do that.
+            if not 0 <= remaining <= self.lease_s:
+                remaining = 0
+            self.leases[row["attempt"]] = self.clock() + remaining
+            if row["grace_used"]:
+                self.graced.add(row["attempt"])
         self.dirty = set()
         self.dirty_leases = set(self.leases)
         self.submitting = set()
@@ -81,6 +110,8 @@ class Coordinator:
         self.last_tick = self.clock()
         self.last_wall = self.wall_clock()
         self._extend_leases(self.last_tick)
+        with self.db:
+            self._expire()
         self.last_cleanup = self.last_tick
         self.cleanup_staging()
 
@@ -99,13 +130,20 @@ class Coordinator:
                     is None, "job already exists")
             if "data" in job:
                 data = job["data"]
+                version_dir = self.storage / "data" / data["version"]
+                plain_path(version_dir)
+                plain_path(version_dir / "manifest.json")
+                stored = read_json(version_dir / "manifest.json")
+                validate_data(stored)
+                require(stored == data, "data version does not match the ingested manifest")
                 encoded = canonical(data).decode()
                 old = self.db.execute("SELECT manifest FROM data_versions WHERE version=? COLLATE NOCASE",
                                       (data["version"],)).fetchone()
                 require(old is None or old["manifest"] == encoded, "immutable data version changed")
                 self.db.execute("INSERT OR IGNORE INTO data_versions VALUES (?,?)",
                                 (data["version"], encoded))
-            self.db.execute("INSERT INTO jobs(id,spec,state) VALUES (?,?,'open')",
+            self.db.execute("""INSERT INTO jobs(id,spec,state,queue_order)
+                               VALUES (?,?,'open',(SELECT coalesce(max(queue_order),0)+1 FROM jobs))""",
                             (job["job_id"], canonical(job).decode()))
         return {"job_id": job["job_id"], "job_digest": digest(job)}
 
@@ -136,10 +174,22 @@ class Coordinator:
         elif state == "released":
             job_state = "open"
             self.db.execute("UPDATE jobs SET attempts=max(0,attempts-1) WHERE id=?", (row["id"],))
-        self.db.execute("""UPDATE jobs SET state=?,lease=NULL,error=?,manifest=?
+            progress = self.live.get(row["worker"], {}).get("progress") if row["state"] == "running" else None
+            progress = json.loads(progress) if progress else None
+            value = (progress["step"] - 1 + progress["percent"] / 100) / progress["steps"] if progress else 0
+            best = row["release_progress"]
+            streak = 0 if value > best else row["release_streak"] + 1
+            if streak >= self.release_backlog_max:
+                self.db.execute("""UPDATE jobs SET queue_order=(SELECT max(queue_order)+1 FROM jobs)
+                                   WHERE id=?""", (row["id"],))
+                streak = 0
+            self.db.execute("UPDATE jobs SET release_streak=?,release_progress=? WHERE id=?",
+                            (streak, max(value, best), row["id"]))
+        self.db.execute("""UPDATE jobs SET state=?,lease=NULL,lease_mono=NULL,error=?,manifest=?
                            WHERE id=?""", (job_state, error, manifest, row["id"]))
         self.leases.pop(row["attempt"], None)
         self.dirty_leases.discard(row["attempt"])
+        self.graced.discard(row["attempt"])
         if job_state == "open":
             self.db.execute("UPDATE jobs SET attempt=NULL,worker=NULL WHERE id=?", (row["id"],))
         if row["worker"] in self.live:
@@ -153,9 +203,17 @@ class Coordinator:
                 self._finish(row, "lost", "lease expired")
 
     def _extend_leases(self, now):
-        for attempt in self.leases:
+        # Spend the one-time grace durably before renewing an in-memory lease.
+        eligible = self.leases.keys() - self.graced
+        with self.db:
+            for attempt in eligible:
+                self.db.execute("UPDATE attempts SET grace_used=1 WHERE id=?", (attempt,))
+                self.db.execute("UPDATE jobs SET lease=?,lease_mono=? WHERE attempt=?",
+                                (self.wall_clock() + self.lease_s, now + self.lease_s, attempt))
+        for attempt in eligible:
             self.leases[attempt] = now + self.lease_s
-            self.dirty_leases.add(attempt)
+            self.graced.add(attempt)
+            self.dirty_leases.discard(attempt)
 
     def _check_gap(self):
         now, wall = self.clock(), self.wall_clock()
@@ -175,8 +233,10 @@ class Coordinator:
                     self.db.execute("""UPDATE workers SET seen=:seen,progress=:progress,
                                        paused=:paused,thermal=:thermal,pause_reason=:pause_reason
                                        WHERE id=:id""", self.live[worker])
-                self.db.executemany("UPDATE jobs SET lease=? WHERE attempt=? AND state='running'",
-                                    [(self.leases[attempt], attempt) for attempt in self.dirty_leases])
+                self.db.executemany("UPDATE jobs SET lease=?,lease_mono=? WHERE attempt=? AND state='running'",
+                                    [(self.wall_clock() + max(0, self.leases[attempt] - now),
+                                      self.leases[attempt], attempt)
+                                     for attempt in self.dirty_leases])
                 self.dirty.clear()
                 self.dirty_leases.clear()
                 self.last_flush = now
@@ -208,17 +268,24 @@ class Coordinator:
             if record["paused"] or self.db.execute(
                     "SELECT 1 FROM jobs WHERE worker=? AND state='running'", (worker,)).fetchone():
                 return {"job": None}
-            for row in self.db.execute("SELECT * FROM jobs WHERE state='open' ORDER BY rowid").fetchall():
+            for row in self.db.execute("SELECT * FROM jobs WHERE state='open' ORDER BY queue_order,rowid").fetchall():
                 job = json.loads(row["spec"])
+                if "data" in job:
+                    try:
+                        validate_data(job["data"])
+                    except PoolError:
+                        self.db.execute("UPDATE jobs SET state='failed',error=? WHERE id=?",
+                                        ("data version requires a new filtered ingest", row["id"]))
+                        continue
                 if job["commit"] not in self.approved_commits or not fits(job["requires"], registered):
                     continue
                 attempt = uuid.uuid4().hex
                 now = self.clock()
                 lease = now + self.lease_s
                 self.db.execute("""UPDATE jobs SET state='running',attempts=attempts+1,
-                    attempt=?,worker=?,lease=?,error=NULL WHERE id=?""",
-                                (attempt, worker, lease, row["id"]))
-                self.db.execute("INSERT INTO attempts VALUES (?,?,?,?,'running',NULL)",
+                    attempt=?,worker=?,lease=?,lease_mono=?,error=NULL WHERE id=?""",
+                                (attempt, worker, self.wall_clock() + self.lease_s, lease, row["id"]))
+                self.db.execute("INSERT INTO attempts(id,job,worker,claimed,state,error) VALUES (?,?,?,?,'running',NULL)",
                                 (attempt, row["id"], worker, self.wall_clock()))
                 record.update(seen=self.wall_clock(), progress=None)
                 self.dirty.add(worker)
@@ -294,6 +361,8 @@ class Coordinator:
                 return {"ok": True, "already_done": True}
             row = self._current(worker, attempt)
             job = json.loads(row["spec"])
+            if "data" in job:
+                validate_data(job["data"])
             validate_manifest(job, attempt, manifest)
             require(attempt not in self.submitting, "submission already in progress")
             self.submitting.add(attempt)

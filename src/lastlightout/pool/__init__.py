@@ -1,4 +1,4 @@
-"""LAN job pool v1.2.
+"""LAN job pool v1.3.
 
 Start from an installed copy of this package or the repository scripts:
 
@@ -16,7 +16,8 @@ Coordinator JSON (keep the database on desktop-local storage and tokens off SMB)
       "approved_commits": ["<40-character git SHA>"],
       "admin_token": "<unique secret>",
       "tokens": {"laptop1": "<unique secret>", "kaggle": "<unique secret>"},
-      "worker_platforms": {"kaggle": "kaggle-linux"}
+      "worker_platforms": {"kaggle": "kaggle-linux"},
+      "release_backlog_max": 3
     }
 
 Worker platforms default to windows-x86. Use the desktop's LAN address for bind and URL. Only
@@ -27,6 +28,9 @@ Generate the platform environment lock using the exact Python installation
 that will run the worker:
 
     py scripts/pool_worker.py env-lock --output env-lock.json
+
+The repository root env-lock.json pins the Windows Python 3.14 environment.
+requirements-pool.txt is its pinned installation list for Python packages.
 
 The lock contains Python, numpy, pyarrow and numba versions (null if absent).
 Write it in UTF-8. Its SHA-256 is required in every job and is checked against
@@ -70,20 +74,29 @@ No scientific entry is enabled. Future entries must use the existing locked
 loader through the bound Inputs.read(index) API, with the appropriate strict
 schema and output set. Entry functions receive an Inputs object and numeric
 shard indices. Local cache paths stay inside the runner/loader.
-An optional "data" object is also the immutable data/<version>/manifest.json:
+Create data versions only through the orchestrator's filtered ingest:
+
+    py scripts/pool_coord.py --config coordinator.json ingest v1 --max-bytes 1000000 SOURCE.parquet
+
+An optional "data" object must equal the ingested immutable data/<version>/manifest.json:
 {"version": "v1", "max_bytes": 1000000,
- "shards": [{"sha256": "<64 hex characters>", "size": 12345}]}.
-Files are <sha256>.parquet and must already contain only non-held-out rows.
+ "shards": [{"sha256": "<64 hex characters>", "size": 12345, "held_out_rows": 0}]}.
+Ingest uses the project's locked hold-out filter before writing any shard.
+Files are <sha256>.parquet. The coordinator and worker require zero held-out
+rows recorded for every shard, and the bound loader checks the data itself.
 The cache verifies them once per version and retains matching hashes across
 version changes. Storage, clone, cache and lock paths come from local config.
 
 The coordinator writes results/<job_id>/ only after matching the manifest
 and exact expected outputs, with result.json containing provenance and
 write accounting. Workers post progress in memory every 30 seconds. Leases
-expire after 600 seconds of coordinator activity. Restart and sleep/clock
-gaps grant running attempts a fresh lease. Pre-launch worker failures release
+expire after 600 seconds of coordinator activity. A restart or sleep/clock
+gap grants a fresh lease at most once per attempt, recorded durably.
+Pre-launch worker failures release
 the claim and refund the try, with exponential backoff and an operator-reset
-pause after consecutive failures. Job-level data errors consume a try.
+pause after consecutive released attempts, including thermal pause timeouts.
+Jobs released repeatedly without reaching new progress move to the queue tail.
+Job-level data errors consume a try.
 Accepted results absent after a restart reopen the job. Old inactive staging
 directories are cleaned after 24 hours.
 Kaggle orchestrator identities register with platform kaggle-linux and can
@@ -118,6 +131,8 @@ Temperature and power state travel with the existing in-memory heartbeats.
 The job timeout excludes suspended time and outputs are unchanged by pauses.
 After the configured maximum pause (two hours by default), the worker stops
 the job, refunds its claim and waits for safe conditions before claiming again.
+On Windows, the kernel assigns the suspended process to the pre-created
+kill-on-close job at creation. Ctrl+C terminates the job and refunds its claim.
 Parallel entry points can use resources.available_cores() at task boundaries
 to size their process concurrency to the current affinity limit.
 

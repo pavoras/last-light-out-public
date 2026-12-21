@@ -46,12 +46,17 @@ def main():
     sub.add_parser("status")
     enqueue = sub.add_parser("enqueue")
     enqueue.add_argument("job")
+    ingest = sub.add_parser("ingest", help="build a filtered immutable data version")
+    ingest.add_argument("version")
+    ingest.add_argument("--max-bytes", type=int, required=True)
+    ingest.add_argument("sources", nargs="+")
     args = parser.parse_args()
     config = read_json(args.config)
     if args.command == "serve":
         coordinator = Coordinator(config["database"], config["storage"], config["approved_commits"],
                                   config["tokens"], config["admin_token"],
-                                  worker_platforms=config.get("worker_platforms"))
+                                  worker_platforms=config.get("worker_platforms"),
+                                  release_backlog_max=config.get("release_backlog_max", 3))
         try:
             with PoolServer((config.get("bind", "127.0.0.1"), config.get("port", 8765)),
                             coordinator) as server:
@@ -62,6 +67,10 @@ def main():
                     pass
         finally:
             coordinator.close()
+    elif args.command == "ingest":
+        from lastlightout.pool.ingest import ingest_data
+        manifest = ingest_data(config["storage"], args.version, args.sources, args.max_bytes)
+        print(f"Ingested {manifest['version']} with {len(manifest['shards'])} filtered shards")
     else:
         client = Client(config["url"], config["admin_token"])
         if args.command == "status":

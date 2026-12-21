@@ -68,7 +68,7 @@ def test_prelaunch_failures_backoff_pause_and_refund(worker_pool, monkeypatch):
     assert worker.paused
     coord.heartbeat("demo", **worker.telemetry())
     status = coord.status()["workers"][0]
-    assert status["paused"] and "consecutive pre-launch failures" in status["pause_reason"]
+    assert status["paused"] and "consecutive released attempts" in status["pause_reason"]
     assert coord.claim("demo") == {"job": None}
 
 

@@ -19,9 +19,9 @@ from .inputs import InputDataError
 from .protocol import (APIError, Client, PoolError, canonical, digest, hash_file, identifier,
                        inventory, read_json, require, validate_job, validate_manifest,
                        validate_progress, validate_resources, plain_path)
-from .resources import (CREATE_SUSPENDED, HostWrites, JobControl, ProcessMeter, WindowsJob,
+from .resources import (HostWrites, JobControl, ProcessMeter, WindowsJob,
                         available_cores, available_ram, disk_write_bytes, kill_process, psutil,
-                        write_amplification)
+                        launch_job_process, write_amplification)
 from .thermal import Sensors, ThermalMonitor, ThermalPolicy
 
 GB = 1_000_000_000
@@ -254,6 +254,20 @@ class Worker:
             self.pause("daily host write cap exceeded")
         return total
 
+    def report_end(self, attempt, reason, release):
+        body = {"attempt": attempt, "error": reason[:500]}
+        for retry in range(3):
+            try:
+                self.client.request("release" if release else "fail", body, timeout=10)
+                return
+            except APIError:
+                return
+            except Exception:
+                if retry < 2:
+                    time.sleep(1)
+                elif release:
+                    self.pending_release = body
+
     def wait_for_thermal(self, spec, heartbeat):
         """Hold claimed work before launch without ending its lease."""
         if not self.thermal.state.paused:
@@ -289,12 +303,7 @@ class Worker:
         env.update(dict.fromkeys(THREAD_ENV, "1"))
         request = {"entry": spec["entry"], "args": spec["args"], "output": str(output),
                    "cache_root": str(self.cache), "data": spec.get("data"), "memory_bytes": memory}
-        process = subprocess.Popen([sys.executable, "-B", "-P", "-u", "-m",
-                                    "lastlightout.pool.entrypoints"],
-                                   cwd=self.clone, env=env, stdin=subprocess.PIPE,
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   creationflags=CREATE_SUSPENDED if os.name == "nt" else 0,
-                                   start_new_session=os.name != "nt")
+        process = None
         job = None
         meter = None
         writes = None
@@ -310,7 +319,9 @@ class Worker:
 
         try:
             if os.name == "nt":
-                job = WindowsJob(process, memory)
+                job = WindowsJob(None, memory)
+            process = launch_job_process([sys.executable, "-B", "-P", "-u", "-m",
+                                          "lastlightout.pool.entrypoints"], self.clone, env, job)
             control = JobControl(process, job, self.cores)
             control.set_limit(min(spec["requires"]["threads"], self.thermal.state.processes))
             meter = ProcessMeter(process.pid)
@@ -346,7 +357,6 @@ class Worker:
             process.stdin.write(canonical(request))
             process.stdin.close()
             self.attempt_launched = True
-            self.prelaunch_failures = 0
             start = time.monotonic()
             refresh = start
             pause_started = None
@@ -401,21 +411,26 @@ class Worker:
             return measured
         finally:
             raw = None
-            if meter is not None:
-                raw, _ = meter.sample()
-                if job is not None and psutil is not None:
-                    try:
+            try:
+                if meter is not None:
+                    raw, _ = meter.sample()
+                    if job is not None and psutil is not None:
                         raw = job.written()
-                    except OSError:
-                        pass
-            stop_readers.set()
-            kill_process(process, job)
-            for thread in readers:
-                thread.join(timeout=3)
-            self.last_job_writes = disk_write_bytes(raw, sum(pipe_bytes))
-            process.stdin.close()
-            process.stdout.close()
-            process.stderr.close()
+            except Exception:
+                pass
+            finally:
+                stop_readers.set()
+                if process is not None:
+                    kill_process(process, job)
+                elif job is not None:
+                    job.close()
+                for thread in readers:
+                    thread.join(timeout=3)
+                self.last_job_writes = disk_write_bytes(raw, sum(pipe_bytes))
+                if process is not None:
+                    process.stdin.close()
+                    process.stdout.close()
+                    process.stderr.close()
 
     def run_attempt(self, claim, lease_s):
         spec, attempt = claim["job"], claim["attempt_id"]
@@ -468,6 +483,7 @@ class Worker:
                 validate_manifest(spec, attempt, manifest)
                 self.client.request("submit", manifest,
                                     timeout=self.config.get("submit_timeout_s", 3600))
+                self.prelaunch_failures = 0
                 done.set()
                 display.join()
                 self.console.line(f"{self.name} {spec['job_id']} done "
@@ -493,27 +509,16 @@ class Worker:
                                    getattr(loader, "HoldoutViolation", InputDataError))
                 data_failure = isinstance(error, data_types)
                 release = isinstance(error, PauseExpired) or (not self.attempt_launched and not data_failure)
-                if release and not isinstance(error, PauseExpired):
+                if release:
                     self.prelaunch_failures += 1
                     self.retry_at = time.monotonic() + min(60, self.prelaunch_backoff_s *
                                                            2 ** min(6, self.prelaunch_failures - 1))
                     if self.prelaunch_failures >= self.prelaunch_failures_max:
-                        self.pause(f"{self.prelaunch_failures} consecutive pre-launch failures: {reason}"[:500])
+                        self.pause(f"{self.prelaunch_failures} consecutive released attempts: {reason}"[:500])
                 outcome = "released" if release else "failed"
                 self.console.line(f"{self.name} {spec['job_id']} {outcome}: {reason} "
                                   f"writes={self.last_job_writes} host_daily_bytes={total}")
-                for retry in range(3):
-                    try:
-                        self.client.request("release" if release else "fail",
-                                            {"attempt": attempt, "error": reason[:500]}, timeout=10)
-                        break
-                    except APIError:
-                        break
-                    except Exception:
-                        if retry < 2:
-                            time.sleep(1)
-                        elif release:
-                            self.pending_release = {"attempt": attempt, "error": reason[:500]}
+                self.report_end(attempt, reason, release)
                 return False
             finally:
                 done.set()
@@ -525,6 +530,7 @@ class Worker:
         last_heartbeat = 0
         last_thermal_key = None
         idle_thermal_pause = False
+        active_attempt = None
         try:
             self.thermal.start()
             while duration_s is None or time.monotonic() - started < duration_s:
@@ -561,7 +567,9 @@ class Worker:
                     else:
                         claim = self.client.request("claim", {"capabilities": self.current_capabilities()})
                         if claim["job"] is not None:
+                            active_attempt = claim["attempt_id"]
                             success = self.run_attempt(claim, lease_s)
+                            active_attempt = None
                             last_thermal_key = None
                             if once:
                                 return 0 if success and not self.paused else 1
@@ -576,6 +584,11 @@ class Worker:
                     lease_s = None
                 time.sleep(3)
             return 0
+        except KeyboardInterrupt:
+            if active_attempt is not None:
+                # The execution finally has already terminated the job tree.
+                self.report_end(active_attempt, "worker interrupted", True)
+            return 130
         finally:
             try:
                 try:

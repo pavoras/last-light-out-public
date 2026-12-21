@@ -113,9 +113,11 @@ def validate_data(data):
     seen = set()
     total = 0
     for shard in data["shards"]:
-        fields(shard, ("sha256", "size"))
+        fields(shard, ("sha256", "size"), ("held_out_rows",))
         hex_value(shard["sha256"])
         number(shard["size"], 1, integer=True)
+        require(type(shard.get("held_out_rows")) is int and shard["held_out_rows"] == 0,
+                "data shard requires held_out_rows = 0")
         require(shard["sha256"] not in seen, "duplicate shard")
         seen.add(shard["sha256"])
         total += shard["size"]

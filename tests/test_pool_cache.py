@@ -18,7 +18,7 @@ def version(tmp_path, name, cells):
     target = data / (sha + ".parquet")
     shard.rename(target)
     manifest = {"version": name, "max_bytes": 1000000,
-                "shards": [{"sha256": sha, "size": target.stat().st_size}]}
+                "shards": [{"sha256": sha, "size": target.stat().st_size, "held_out_rows": 0}]}
     write_json(data / "manifest.json", manifest)
     return manifest, target
 
@@ -88,6 +88,7 @@ def test_bound_entry_loader_cannot_return_heldout_data(tmp_path, monkeypatch):
     local.mkdir()
     original.rename(local / original.name)
     inputs = Inputs(local, data)
+    assert not hasattr(inputs, "_root") and not hasattr(inputs, "_shards")
     with pytest.raises(InputDataError, match="held-out"):
         inputs.read(0)
     with pytest.raises(PoolError, match="index"):
@@ -107,3 +108,35 @@ def test_bound_entry_loader_cannot_return_heldout_data(tmp_path, monkeypatch):
         monkeypatch.setattr(resource, "setrlimit", lambda *args: None)
     with pytest.raises(InputDataError, match="held-out"):
         entrypoints.main()
+
+
+def test_ingest_builds_only_filtered_shards(tmp_path):
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    from lastlightout.holdout import CELL_SHIFT, cell_is_held_out
+    from lastlightout.pool.ingest import ingest_data
+    from lastlightout.pool.protocol import read_json
+
+    held = next(cell for cell in range(100) if cell_is_held_out(cell)) * CELL_SHIFT
+    safe = next(cell for cell in range(100) if not cell_is_held_out(cell)) * CELL_SHIFT
+    source = tmp_path / "synthetic.parquet"
+    pq.write_table(pa.table({"source_id": [held, safe], "value": [9, 5]}), source)
+    before = hash_file(source)
+    storage = tmp_path / "share"
+    manifest = ingest_data(storage, "ingested", [source], 1000000)
+    assert hash_file(source) == before
+    assert manifest["shards"][0]["held_out_rows"] == 0
+    directory = storage / "data" / "ingested"
+    assert read_json(directory / "manifest.json") == manifest
+    cache.prepare_cache(storage, tmp_path / "cache", manifest)
+    assert Inputs(tmp_path / "cache", manifest).read(0).column("source_id").to_pylist() == [safe]
+
+
+def test_source_size_mismatch_is_job_data_error(tmp_path):
+    from lastlightout.holdout import cell_is_held_out
+    cell = next(cell for cell in range(100) if not cell_is_held_out(cell))
+    data, original = version(tmp_path, "v1", [cell])
+    with original.open("ab") as stream:
+        stream.write(b"corruption")
+    with pytest.raises(InputDataError, match="source shard size"):
+        cache.prepare_cache(tmp_path / "share", tmp_path / "cache", data)
