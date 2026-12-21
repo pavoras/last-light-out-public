@@ -46,3 +46,13 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Data: the S0 file index (T003) only.
 - Settings: `src/lastlightout/s1draw.py`, `scripts/s1_draw.py`, `experiments/S1/config.json` (salts, strata, targets) at the commit that adds this line. Five |beta| bands x three density terciles (rows per level-8 cell spanned; edges 288,468 and 750,016), weighted salted-hash draw proportional to rows, at least 12 files per stratum; files whose cells are all held out excluded (219).
 - Outcome: 348 files, 1,292,703,616 rows, 75.1 GB; 12-44 files per stratum; 671 cut edge cells excluded (D009); 9,236 cells spanned, of which 1,862 held out (dropped on read, counted only), 4,591 development and 2,254 validation cells. sha256 of the sorted file list `662258f7878ba42793797ed26979af585db05ed16734fb850d1e638fc39ff130`.
+
+## T005 (2026-12-21): S2 noise model, calibration runs on the S1 subset
+
+- Entered after runs 1 and 2 had finished and before the result of run 3; this breaks the rule that the line comes first. These are calibration runs of the noise model, not tests of a hypothesis; nothing was searched.
+- Question: does the S2 noise model give z widths of 0.9-1.1 in every group and band (exit criterion of S2)?
+- Data: the 348 files of T004, development sources only (11,817,533 sources, 268,354,526 visits); held-out rows are dropped on read.
+- Settings: `experiments/S2/config.json` and `experiments/S2/chain.json` at the commit of each run; per-shard transit statistics from commit 5985d2a.
+- Run 1 (c3bb61f): visit weighting chosen automatically (median). Outcome: criterion not met, 481 of 1450 group-bands within the range. The choice rested on a constant error factor and switched off the noise floor.
+- Run 2 (dc45599): inverse-variance weighting. Outcome: criterion not met, 384 of 1451. Widths grow with the number of transits per visit, most in BP and RP.
+- Both runs judged raw groups, not the merged groups of the design. Run 3 (6594d23) repeats run 2 with the check per merged group, a minimum of 10,000 visits and a bootstrap over files. Outcome: open.
