@@ -64,7 +64,7 @@ Probe scripts: `scripts/phase0/`. Raw probe responses and a per-download manifes
 
 ## 5. Counts
 
-- Sources in `all_source_photometry`: 2,793,009,568. With `phot_g_n_obs > 0`: 2,750,168,309 (measured). No `has_epoch_photometry` flag exists in gaia_source or all_source_photometry. The number of sources with epoch photometry is therefore not measured directly; 2.75 billion is an upper-bound proxy.
+- Sources in `all_source_photometry`: 2,793,009,568. With `phot_g_n_obs > 0`: 2,750,168,309 (measured). No `has_epoch_photometry` flag exists in gaia_source or all_source_photometry. Correction (2026-12-21): the bulk table `All-source/AllSourceFlags` has a column `has_epoch_photometry` (seen in the Parquet footer of one file); it was not searched for in TAP before. The number of sources with epoch photometry is therefore not measured directly; 2.75 billion is an upper-bound proxy.
 - Epoch rows: 121,845,163,512, i.e. about 44 transit rows per source if all 2.75 billion sources have light curves (arithmetic, not measured).
 - `phot_g_n_obs` counts CCD-level observations: its sum over the table is 1.002e12, i.e. 8.2 per transit. Distribution of `phot_g_n_obs` in a 50,000-source sample (random_index_as < 3e6; sample-based): 5%: 4, 25%: 25, median 343, 75%: 614, 95%: 900, 99%: 1201. Dividing by 8.2 gives approximate transits per source: median about 42, 25% about 3, 75% about 75, 95% about 110, 99% about 146. One checked source (n_obs 400) had 76 transit rows in the CCD product. Approximate.
 
