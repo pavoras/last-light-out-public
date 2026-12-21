@@ -404,9 +404,31 @@ def test_write_read_round_trip(synth_res, tmp_path):
 
 def test_config_is_frozen_file():
     raw = Path(CFG["_path"]).read_bytes()
-    assert VP.config_sha256(CFG) == hashlib.sha256(raw).hexdigest()
+    assert VP.config_sha256_raw(CFG) == hashlib.sha256(raw).hexdigest()     # legacy hash
     names = [t["name"] for t in CFG["templates"]["t12"]]
     assert "fast_decline_slow_recovery" in names and "slow_decline_fast_recovery" in names
+
+
+def test_config_hash_ignores_line_endings_and_layout(tmp_path):
+    import json
+    import shutil
+    src = Path(CFG["_path"])
+    for side in ("cn_table.json", "medvar_table.json"):
+        if (src.parent / side).exists():
+            shutil.copy(src.parent / side, tmp_path / side)
+    text = src.read_text(encoding="utf-8").replace("\r\n", "\n")
+    lf, crlf, compact = tmp_path / "lf.json", tmp_path / "crlf.json", tmp_path / "compact.json"
+    lf.write_bytes(text.encode("utf-8"))
+    crlf.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+    compact.write_bytes(json.dumps(json.loads(text), separators=(",", ":")).encode("utf-8"))
+    h = {VP.config_sha256(VP.load_config(p)) for p in (src, lf, crlf, compact)}
+    assert len(h) == 1
+    assert VP.config_sha256_raw(VP.load_config(lf)) != VP.config_sha256_raw(VP.load_config(crlf))
+    changed = json.loads(text)
+    changed["visit_gap_d"] = changed["visit_gap_d"] * 2
+    other = tmp_path / "other.json"
+    other.write_text(json.dumps(changed), encoding="utf-8")
+    assert VP.config_sha256(VP.load_config(other)) not in h
 
 
 def test_read_rows_by_row_group(synth_table, tmp_path):

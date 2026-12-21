@@ -28,6 +28,7 @@ import numpy as np
 
 from . import kernels as K
 from . import vproduct as VP
+from .detmath import det_log10
 
 
 # ------------------------------------------------------------------ c(n)
@@ -87,19 +88,57 @@ def hist_quantile(counts, q, lo, inv_w, centred=False):
 
 
 # ------------------------------------------------------------------ merging
-def merge_acc(paths_or_dicts, expect_part="dev"):
+MERGE_SAME_META = ("format", "space", "config_sha256", "cut_cells_sha256", "commit",
+                   "code_sha256", "model")
+MERGE_SHARD_KEYS = ("shard", "stem", "input_sha256")
+
+
+class MergeError(ValueError):
+    pass
+
+
+def merge_acc(paths_or_dicts, expect_part="dev", allow_provisional=False):
     """Sum accumulator files (or (arrays, meta) pairs) by gid. All must have partition
-    ``expect_part``; the result is canonical (sorted gid), so any order gives equal bytes."""
+    ``expect_part``; the result is canonical (sorted gid), so any order gives equal bytes.
+
+    Refused (``MergeError``): inputs whose ``MERGE_SAME_META`` entries differ (config,
+    cut-list, commit / code hashes, model, format; a key present in one input and absent in
+    another counts as different, so outputs made without a cut list never mix with ones made
+    with it); two inputs with the same shard key (``shard``, ``stem`` or ``input_sha256``,
+    i.e. one shard merged twice, e.g. done on two machines); and inputs marked
+    ``provisional`` (J1 flag counts of the unit noise model) unless ``allow_provisional``.
+    The returned meta carries ``provisional`` (True if any input was) and the common
+    values of ``MERGE_SAME_META``."""
     tot: dict[int, dict] = {}
     keys = None
+    same: dict[str, set] = {k: set() for k in MERGE_SAME_META}
+    seen: dict[str, set] = {k: set() for k in MERGE_SHARD_KEYS}
+    provisional = False
+    n_in = 0
     for item in paths_or_dicts:
         arrays, meta = VP.load_npz(item) if isinstance(item, (str, Path)) else item
+        n_in += 1
         if meta.get("part") != expect_part:
-            raise ValueError(f"accumulator of partition {meta.get('part')!r}, expected {expect_part!r}")
+            raise MergeError(f"accumulator of partition {meta.get('part')!r}, expected {expect_part!r}")
+        for k in MERGE_SAME_META:
+            same[k].add(json.dumps(meta.get(k), sort_keys=True))
+            if len(same[k]) > 1:
+                raise MergeError(f"accumulators with different {k}")
+        for k in MERGE_SHARD_KEYS:
+            v = meta.get(k)
+            if v is not None:
+                if v in seen[k]:
+                    raise MergeError(f"the same shard ({k}) occurs twice in the merge")
+                seen[k].add(v)
+        if meta.get("provisional"):
+            if not allow_provisional:
+                raise MergeError("provisional accumulator (unit noise model); pass "
+                                 "allow_provisional=True to merge it, never as final input")
+            provisional = True
         ks = sorted(k for k in arrays if k != "gid")
         keys = keys or ks
         if ks != keys:
-            raise ValueError("accumulators with different contents")
+            raise MergeError("accumulators with different contents")
         for i, g in enumerate(arrays["gid"]):
             d = tot.setdefault(int(g), {k: np.zeros(arrays[k].shape[1:], np.int64) for k in keys})
             for k in keys:
@@ -108,7 +147,13 @@ def merge_acc(paths_or_dicts, expect_part="dev"):
     out = {"gid": gids}
     for k in keys or []:
         out[k] = np.stack([tot[int(g)][k] for g in gids]) if gids.size else np.zeros((0,))
-    return out, {"part": expect_part}
+    meta_out = {"part": expect_part, "provisional": provisional, "n_inputs": n_in}
+    for k in MERGE_SAME_META:
+        if same[k]:
+            v = json.loads(next(iter(same[k])))
+            if v is not None:
+                meta_out[k] = v
+    return out, meta_out
 
 
 def merge_map(gids, n_sources, cfg, min_sources=None, max_bins=None) -> dict[int, int]:
@@ -179,7 +224,7 @@ def noise_table(acc: dict, cfg) -> dict:
             kappa[g, b] = 10 ** med
             slo[g, b] = 10 ** hist_quantile(h, 0.1, lo, iw)
             shi[g, b] = 10 ** hist_quantile(h, 0.9, lo, iw)
-            cut = int(np.floor((med + np.log10(2.0) - lo) * iw))
+            cut = int(np.floor((med + float(det_log10(2.0)) - lo) * iw))
             f2[g, b] = h[max(cut + 1, 0):].sum() / h.sum()
     return {"kappa": kappa, "s_lo": slo, "s_hi": shi, "frac_above_2kappa": f2}
 
@@ -563,7 +608,8 @@ def transit_stats(table, cfg, model, skip_cells=()) -> dict:
     for b in range(3):
         e = rows.e[b, ridx[rsel]].astype(np.float64)
         e = e[np.isfinite(e) & (e > 0)]
-        idx = np.clip(np.floor((np.log10(e) - flo) * fiw), 0, fnb - 1).astype(np.int64)
+        # det_log10, not np.log10: the bin index must not depend on the platform's libm
+        idx = np.clip(np.floor((det_log10(e) - flo) * fiw), 0, fnb - 1).astype(np.int64)
         Hfe[b] = np.bincount(idx, minlength=fnb)
     # weighting comparison: visit residual (m_v - source median)/sigma_m per G bin and mode
     zlo, ziw = VP._hist(cfg, "z")
@@ -601,18 +647,22 @@ def transit_stats(table, cfg, model, skip_cells=()) -> dict:
     np.add.at(Hbias, (np.repeat(gb, np.diff(voff))[ok], idx), 1)
     return {"gid": ug, "flag_counts": C, "H_gap": Hgap, "H_dur": Hdur, "H_ntr": Hnt,
             "H_flux_err": Hfe, "H_weighting": Hwt, "H_bias": Hbias,
-            "sources": int(S), "visits": int(nv.sum())}
+            "sources": int(S), "visits": int(nv.sum()), "rows": int((r1 - r0).sum())}
 
 
 def mask_bits_from_counts(gids, C, min_set=10_000, iso_ratio=5.0, iso_min=0.01,
-                          conf_ratio=2.0, group_share=0.8, conf_slack=3.0) -> np.ndarray:
+                          conf_ratio=2.0, group_share=0.8, conf_slack=3.0, meta=None,
+                          allow_provisional=False) -> np.ndarray:
     """Spec 1.3: bit (col, bit) is masked iff in >= 80 % of groups with >= 10^4 set
     transits: isolated rate(set) >= 5 x rate(clear) and >= 1 %, and confirmed rate(set)
     <= 2 x rate(clear). The confirmed test is applied to counts with a Poisson allowance,
     n_conf(set) <= e + ``conf_slack`` sqrt(e + 1) with e = 2 rate(clear) n_set, so that a
     few chance coincidences (two flagged outliers in one visit) do not veto a bit when the
     clear rate is near zero. Returns a (4, 32) bool array (the control-event check of 1.3
-    is ``mask_words``)."""
+    is ``mask_words``). ``meta``: the merge_acc meta of the counts; provisional counts (unit
+    noise model) are refused unless ``allow_provisional``."""
+    if meta is not None and meta.get("provisional") and not allow_provisional:
+        raise MergeError("provisional flag counts (unit noise model) are not final input")
     C = np.asarray(C, dtype=np.float64)
     n_set, n_clr = C[:, :, :, 1, 0], C[:, :, :, 0, 0]
     with np.errstate(divide="ignore", invalid="ignore"):

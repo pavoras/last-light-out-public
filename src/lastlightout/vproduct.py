@@ -632,7 +632,32 @@ def v_arrays(h: dict, v: dict):
     return voff, ref, k, q, eq, nused_of(v["n_g"], v["n_xp"])
 
 
+def _canonical_json(obj) -> bytes:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+                      allow_nan=False).encode("ascii")
+
+
 def config_sha256(cfg) -> str:
+    """sha256 of the parsed configuration, independent of the checkout (line endings,
+    indentation, key order): canonical JSON of the config file's content plus the side
+    tables it loads (``cn_table``, ``medvar_table``; ``null`` when absent), all re-read from
+    disk and parsed. Keys starting with ``_`` (derived at load time) are not part of it."""
+    import hashlib
+    path = Path(cfg["_path"])
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    side = {}
+    for key, default in (("cn_table", None), ("medvar_table", "medvar_table.json")):
+        name = raw.get(key, default)
+        p = path.parent / name if name else None
+        side[key] = json.loads(p.read_text(encoding="utf-8")) if p is not None and p.exists() else None
+    doc = {"config": {k: v for k, v in raw.items() if not k.startswith("_")}, "tables": side}
+    return hashlib.sha256(b"llo-config/1\n" + _canonical_json(doc)).hexdigest()
+
+
+def config_sha256_raw(cfg) -> str:
+    """Legacy hash (raw bytes of the config file as checked out; depends on CRLF/LF). Kept
+    only to verify records written before the canonical ``config_sha256``; S1 records hash
+    their own config (scripts/s1_draw.py) and do not use either function."""
     import hashlib
     return hashlib.sha256(Path(cfg["_path"]).read_bytes()).hexdigest()
 
