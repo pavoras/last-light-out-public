@@ -16,9 +16,8 @@ import math
 from collections import Counter
 
 import numpy as np
-from numba import njit
 
-from . import t012 as T
+from . import epochindex, t012 as T
 
 NAN = float("nan")
 KINDS = ("run", "control")
@@ -98,50 +97,13 @@ def binom_tail(k, n, p):
 
 
 # ------------------------------------------------------------------ reference stars
-@njit(cache=True)
-def reference_visits(off, t, dm, faint, bright, med, x, y, s, lo, hi, tv, t0, t1, window,
-                     dmag, quiet):
-    """Quiet reference stars of source ``s`` among the sources lo..hi-1 at time ``tv``: their
-    shift, faint and bright flag at the nearest visit within ``window``; and, over their
-    visits outside t0..t1 and the window, number of visits and of faint ones."""
-    shift = np.empty(hi - lo)
-    nf = nb = out_n = out_k = m = 0
-    for r in range(lo, hi):
-        if r == s or not abs(med[r] - med[s]) < dmag:
-            continue
-        if abs(x[r] - x[s]) <= 1 and abs(y[r] - y[s]) <= 1:
-            continue
-        near, gap = -1, window
-        n = k = dev = 0
-        for j in range(off[r], off[r + 1]):
-            if not np.isfinite(dm[j]):
-                continue
-            d = abs(t[j] - tv)
-            if d <= gap and (near < 0 or d < gap):
-                near, gap = j, d
-            if d > window and (t[j] < t0 or t[j] > t1):
-                n += 1
-                k += faint[j]
-                dev += faint[j] or bright[j]
-        if near < 0 or dev > max(1.0, quiet * n):
-            continue
-        shift[m] = dm[near]
-        m += 1
-        nf += faint[near]
-        nb += bright[near]
-        out_n += n
-        out_k += k
-    return shift[:m], nf, nb, out_n, out_k
-
-
 def judge(ref, depth, c):
-    """(testable, shared, references, faint share, usual share, bright share, median shift)"""
-    shift, nf, nb, out_n, out_k = ref
-    m = shift.size
+    """(testable, shared, references, faint share, usual share, bright share, median shift)
+    of one tested time; ``ref``: its entries of ``epochindex.EpochTest``."""
+    m, nf, nb, move, out_n, out_k = ref
     if m == 0:
         return False, False, 0, NAN, NAN, NAN, NAN
     usual = out_k / out_n if out_n else NAN
-    move = float(np.median(shift))
     if m < c["min_references"]:
         return False, False, m, nf / m, usual, nb / m, move
     p = max(out_k, 1) / (out_n + 1)
@@ -200,10 +162,9 @@ class Shard:
         low = self.pix & ((1 << 24) - 1)
         self.x, self.y = hpx._compress_bits(low), hpx._compress_bits(low >> 1)
         self.spread = hpx._spread_bits
-        cell = sid >> 43
-        self.lo = np.searchsorted(cell, cell, side="left")
-        self.hi = np.searchsorted(cell, cell, side="right")
-        self.cell = cell
+        self.cell = sid >> 43
+        self.index = epochindex.build(self.off, self.t, self.dm, self.faint, self.bright,
+                                      self.med_ref, self.x, self.y, self.cell)
         self.mag = np.where(np.isfinite(self.med), self.med,
                             np.where(h["k_g"] <= 16, h["ref_g"] / 65536.0, np.nan))
         _, self.dens, self.beta, _, _ = VP.split_gid(h["gid"])
@@ -299,12 +260,8 @@ def measure(S, s, name, cfg, kind="run", partner=None):
 
     # shared epochs: every faint visit of the source, or the tested visits of a control
     test = np.flatnonzero(hit if kind == "run" else inside)
-    res = {}
-    for i in test:
-        ref = reference_visits(S.off, S.t, S.dm, S.faint, S.bright, S.med_ref, S.x, S.y, s, S.lo[s],
-                               S.hi[s], t[i], ti[0] - c["window_d"], ti[-1] + c["window_d"],
-                               c["window_d"], c["dmag"], c["quiet_share"])
-        res[i] = judge(ref, dm[i] if kind == "run" else want, c)
+    refs = epochindex.test(S.index, s, t[test], ti[0], ti[-1], c)
+    res = {i: judge(ref, dm[i] if kind == "run" else want, c) for i, ref in zip(test, zip(*refs))}
     run = np.array([res[i] for i in np.flatnonzero(inside)], float)
     shared = np.zeros(u.size, bool)
     shared[[i for i in test if res[i][1]]] = True

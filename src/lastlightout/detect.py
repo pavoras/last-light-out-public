@@ -2,8 +2,10 @@
 
 ``run_v`` works on the quantised columns of product V, ``run_float`` on decoded float
 columns; both return ``(F, I)`` with the columns named in ``F_NAMES`` / ``I_NAMES``
-(T1-T4, colour). ``run_d`` gives D1-D3, ``run_miss`` the missed-visit statistics, and
-``rank_normalise`` + ``detect_post.knn_kth`` the D6 distance. The kernels and their
+(T1-T4, colour). ``run_search`` gives the search statistics with the noise scale outside the
+tested window (settings ``experiments/S4/config.json``, columns ``search_columns``);
+``d_settings`` and ``d_columns`` express D1-D3 of S3 through it. ``run_miss`` gives the
+missed-visit statistics, ``rank_normalise`` + ``detect_post.knn_kth`` the D6 distance. The kernels and their
 statistical documentation (null assumptions, sources of false positives) are in
 ``detect_kernels`` and ``detect_post``; numpy references in ``detect_ref``; the per-group
 normalisation of raw scores in ``detect_norm``.
@@ -39,6 +41,8 @@ from . import detect_post as DP
 
 CONFIG_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))), "experiments", "S3", "config.json")
+SEARCH_CONFIG_PATH = os.path.join(os.path.dirname(os.path.dirname(CONFIG_PATH)), "S4",
+                                  "config.json")
 
 _SC = ("g", "s")
 F_NAMES = ["med_g", "s_src"]
@@ -77,7 +81,7 @@ SCORE_NAMES = ["t1_g_S", "t1_s_S", "t2_g_S", "t2_s_S", "cp_fade_g", "cp_fade_s",
 
 def score_matrix(F, Fd):
     """Raw scores (n, len(SCORE_NAMES)) for ``detect_norm``: columns of ``run_float`` /
-    ``run_v`` (``F``) and of ``run_d`` (``Fd``), same sources in the same order."""
+    ``run_v`` (``F``) and D columns (``d_columns``, ``Fd``), same sources in the same order."""
     F = np.asarray(F, np.float64)
     Fd = np.asarray(Fd, np.float64)
     if F.shape[0] != Fd.shape[0]:
@@ -87,7 +91,7 @@ def score_matrix(F, Fd):
 
 
 def load_config(path=None):
-    """S3 config plus the frozen small-sample tables ``_cn`` (c(n) of the MAD scale) and
+    """Detector config (default S3) plus the frozen small-sample tables ``_cn`` (c(n) of the MAD scale) and
     ``_medvar`` (v(n) = n Var(median)/sigma^2), both indexed by n."""
     from .vproduct import load_cn, load_medvar
     path = path or CONFIG_PATH
@@ -215,7 +219,7 @@ def run_v(v, kappa, cfloor, cfg=None, sig_table=None, *, noise_flag):
 def decode_v_float(v, sig_table=None):
     """Float columns (off, t, g, eg, bp, ebp, rp, erp) from V columns, with the same
     rules as the kernel (NaN where a band is absent or has no unmasked transit). For
-    tests and for D1-D3; allocates 7 float64 columns."""
+    tests and for ``run_search``; allocates 7 float64 columns."""
     c = v_columns(v)
     tab = sigma_table() if sig_table is None else sig_table
     rep = np.diff(c["off"])
@@ -235,21 +239,122 @@ def decode_v_float(v, sig_table=None):
     return tuple(out)
 
 
-def run_d(off, t, g, eg, kappa, cfloor, cfg=None, *, noise_flag):
-    """D1-D3 (G band). Returns (F float64 (n, ND_F), I int32 (n, ND_I))."""
-    cfg = cfg or load_config()
+FAMILIES = ("window", "split", "colour", "trend")
+_SIGN = {1: ("dip", "red"), -1: ("bump", "blue")}
+
+
+def search_columns(cfg):
+    """(SEARCH_F, SEARCH_I): column names of ``run_search`` for these settings.
+
+    Window slots ``<name><band>_<quantity>``: ``dip0_S`` is the best dip of the first
+    duration band, ``bump`` a brightening, ``red`` / ``blue`` a rise / fall of BP - RP;
+    quantities ``detect_post.WIN_F`` and ``WIN_I``. ``k`` is the index in the list of
+    lengths (``lengths_d``, or ``colour.lengths_d``), ``a`` the start quarter: the window
+    starts ``a*L/4`` after the first usable visit (first visit with both BP and RP for the
+    colour). Splits: ``d3_fade``, ``d3_bright`` (G), ``cstep_red``, ``cstep_blue`` (BP - RP),
+    ``noisier_*`` / ``quieter_*`` (scatter larger / smaller after the split; ``noisier_V``
+    is the largest V, ``quieter_V`` the largest -V, so that large = strong in both); the
+    split index ``*_k`` is the number of usable visits before the split. ``mk_z``, ``ts_slope``:
+    trend."""
+    nb = len(cfg["bands_d"])
+    slots = [f"{_SIGN[s][w]}{b}" for w in (0, 1) for b in range(nb) for s in cfg["signs"]]
+    f = [f"{x}_{q}" for x in slots for q in DP.WIN_F]
+    f += ["d3_fade", "d3_bright", "d3_fade_scale", "d3_bright_scale"]
+    f += [f"{x}_{q}" for x in ("noisier", "quieter") for q in DP.REGIME_F]
+    f += ["cstep_red", "cstep_blue", "cstep_red_scale", "cstep_blue_scale", "mk_z", "ts_slope"]
+    i = ["status", "n_g", "n_col"] + [f"{x}_{q}" for x in slots for q in DP.WIN_I]
+    i += ["d3_fade_k", "d3_bright_k", "noisier_k", "quieter_k", "cstep_red_k", "cstep_blue_k"]
+    return f, i
+
+
+def search_settings(cfg):
+    """``detect_post.Settings`` from the search config."""
+    unknown = set(cfg["families"]) - set(FAMILIES)
+    if unknown:
+        raise ValueError(f"unknown families {sorted(unknown)}")
+    if any(s not in _SIGN for s in cfg["signs"]):
+        raise ValueError("signs are 1 and -1")
+    bands = cfg["bands_d"]
+
+    def band_of(lengths):
+        out = [[b for b, (lo, hi) in enumerate(bands) if lo <= x < hi] for x in lengths]
+        if any(len(b) != 1 for b in out):
+            raise ValueError("every length must lie in exactly one duration band")
+        return np.array([b[0] for b in out], np.int64)
+
+    def per_band(name):
+        x = np.array(cfg["rule"][name], np.float64)
+        if x.shape != (len(bands),):
+            raise ValueError(f"rule.{name}: one value per duration band")
+        return x
+
+    sp, co = cfg["split"], cfg["colour"]
+    if min(sp["min_left"], sp["min_right"], sp["regime_min"]) < 1:
+        raise ValueError("splits need at least one visit per side")
+    return DP.Settings(
+        *(name in cfg["families"] for name in FAMILIES),
+        min_visits=int(cfg["min_visits"]), min_outside=int(cfg["min_outside"]),
+        min_outside_frac=float(cfg["min_outside_frac"]),
+        dof_per_visit=float(cfg["scale_dof_per_visit"]),
+        dof_prior=float(cfg["scale_dof_prior"]),
+        signs=np.array(cfg["signs"], np.int64), templates=np.array(cfg["templates"], np.int64),
+        lengths=np.array(cfg["lengths_d"], np.float64), band=band_of(cfg["lengths_d"]),
+        min_deep=per_band("min_deep"), deep_mag=per_band("deep_mag"),
+        deep_sigma=per_band("deep_sigma"), min_span_frac=per_band("min_span_frac"),
+        colour_lengths=np.array(co["lengths_d"], np.float64),
+        colour_band=band_of(co["lengths_d"]), g_quiet=float(co["g_quiet"]),
+        g_quiet_mag=float(co["g_quiet_mag"]), min_left=int(sp["min_left"]),
+        min_right=int(sp["min_right"]), regime_min=int(sp["regime_min"]),
+        regime_floor=float(sp["regime_floor"]), trend_max=int(cfg["trend"]["max_visits"]),
+        cn=_tables(cfg)[0], mv=_tables(cfg)[1])
+
+
+def run_search(off, t, g, eg, bp, ebp, rp, erp, kappa, cfloor, cfg, *, noise_flag):
+    """Search statistics of decoded series (definitions: ``detect_post``).
+
+    ``cfg``: ``load_config(SEARCH_CONFIG_PATH)``; ``kappa``, ``cfloor`` (n, 3) for G, BP, RP.
+    Returns (F float64, I int32) with the columns ``search_columns(cfg)``. Statistics that
+    do not exist (family not requested, too few visits, no eligible window) are NaN and
+    -1; ``status`` bit 0 = scored, 0 = fewer than ``min_visits`` usable G visits, 4 =
+    unsorted times, 8 / 16 = noise-model flags. ``n_col`` counts the visits with BP and RP;
+    below ``min_visits`` the colour statistics are missing."""
+    names = search_columns(cfg)
     off = _c(off, np.int64)
     n = off.size - 1
-    F = np.empty((n, DP.ND_F))
-    I = np.empty((n, DP.ND_I), np.int32)
-    par = np.array([cfg["min_visits"], cfg["d_min_outside"], cfg["d_min_outside_frac"],
-                    cfg["d_scale_dof_per_visit"], cfg["d_scale_dof_prior"]],
-                   np.float64)
-    cn, mv = _tables(cfg)
-    DP.d123_float(off, _c(t, np.float64), _c(g, np.float64), _c(eg, np.float64),
-                  _noise(kappa, n, 1), _noise(cfloor, n, 1),
-                  np.array(cfg["d_lengths_d"], np.float64), par, cn, mv, F, I)
-    return F, _mark(I, DP.DI_STATUS, noise_flag)
+    F = np.empty((n, len(names[0])))
+    I = np.empty((n, len(names[1])), np.int32)
+    DP.search_float(off, *(_c(x, np.float64) for x in (t, g, eg, bp, ebp, rp, erp)),
+                    _noise(kappa, n, 3), _noise(cfloor, n, 3), search_settings(cfg), F, I)
+    return F, _mark(I, 0, noise_flag)
+
+
+def d_settings(cfg):
+    """D1-D3 of the S3 config as search settings: one duration band, no eligibility rule."""
+    lengths = cfg["d_lengths_d"]
+    side = cfg["d_min_outside"]
+    return {"families": ["window", "split"], "min_visits": cfg["min_visits"],
+            "signs": [1, -1], "templates": [0, 1, 2, 3], "lengths_d": lengths,
+            "bands_d": [[min(lengths), max(lengths) + 1.0]],
+            "min_outside": side, "min_outside_frac": cfg["d_min_outside_frac"],
+            "scale_dof_per_visit": cfg["d_scale_dof_per_visit"],
+            "scale_dof_prior": cfg["d_scale_dof_prior"],
+            "rule": {"min_deep": [0], "deep_mag": [0.0], "deep_sigma": [0.0],
+                     "min_span_frac": [0.0]},
+            "split": {"min_left": side, "min_right": side, "regime_min": 8,
+                      "regime_floor": 0.7},
+            "colour": {"lengths_d": [], "g_quiet": 0.0, "g_quiet_mag": 0.0},
+            "trend": {"max_visits": 128}, "_cn": cfg["_cn"], "_medvar": cfg["_medvar"]}
+
+
+def d_columns(F, I, dcfg):
+    """Columns ``D_F_NAMES``, ``D_I_NAMES`` from the output of ``run_search`` with the
+    settings ``dcfg = d_settings(...)``."""
+    def pick(A, names, wanted):
+        slot = {"d1": "dip0", "d2": "bump0"}
+        cols = [slot.get(x[:2], x[:2]) + x[2:] if x[0] == "d" else x for x in wanted]
+        return A[:, [names.index(c) for c in cols]]
+    fn, in_ = search_columns(dcfg)
+    return pick(F, fn, D_F_NAMES), pick(I, in_, D_I_NAMES)
 
 
 def run_miss(off, p, present, cfg=None):

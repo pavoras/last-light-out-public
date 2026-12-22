@@ -1,0 +1,28 @@
+{
+  "experiment": "S4",
+  "description": "Search statistics on visit series: windows with the noise scale taken outside (dips, brightenings, colour), splits (step, change of scatter), monotonic trend",
+  "_notes": [
+    "times in days; residuals in mag, positive = fainter, redder for BP - RP; definitions in src/lastlightout/detect_post.py",
+    "lengths_d = 20 * 2^(k/2), k = 0..12, rounded to 1e-6 d; bands_d: one best window is kept per band [low, high) and sign",
+    "rule: per duration band; a window needs min_deep visits with |x - b| >= max(deep_mag, deep_sigma * d) in the template's support, spread over min_span_frac of the length; 0 switches a condition off; the colour windows use the same rule",
+    "colour: windows of BP - RP in which the G box score S and amplitude A satisfy |S| <= g_quiet, |A| <= g_quiet_mag",
+    "scale_dof_per_visit, scale_dof_prior: degrees of freedom of the outside scale in the Student-t mapping of S",
+    "rule, regime and colour values are provisional"
+  ],
+  "families": ["window", "split", "colour", "trend"],
+  "min_visits": 8,
+  "signs": [1, -1],
+  "templates": [0, 1, 2, 3],
+  "lengths_d": [20.0, 28.284271, 40.0, 56.568542, 80.0, 113.137085, 160.0, 226.27417, 320.0, 452.54834, 640.0, 905.09668, 1280.0],
+  "bands_d": [[20, 100], [100, 1300]],
+  "min_outside": 5,
+  "min_outside_frac": 0.25,
+  "scale_dof_per_visit": 0.37,
+  "scale_dof_prior": 10.0,
+  "rule": {"min_deep": [3, 3], "deep_mag": [0.05, 0.05], "deep_sigma": [3.0, 3.0], "min_span_frac": [0.0, 0.3]},
+  "split": {"min_left": 5, "min_right": 3, "regime_min": 8, "regime_floor": 0.7},
+  "colour": {"lengths_d": [80.0, 320.0, 1280.0], "g_quiet": 2.0, "g_quiet_mag": 0.03},
+  "trend": {"max_visits": 128},
+  "cn_table": "../S2/cn_table.json",
+  "medvar_table": "../S2/medvar_table.json"
+}

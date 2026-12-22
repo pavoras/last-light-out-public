@@ -12,7 +12,7 @@ group, fallback / small-group flag into the status column); sources without a mo
 left out and counted.
 
 Computed: T1-T4 and colour from V (``detect.run_v``), D1-D3 from the decoded G series
-(``detect.decode_v_float`` + ``detect.run_d``). Not computed: T3(c) missed-visit scores
+(``detect.decode_v_float`` + ``detect.run_search``). Not computed: T3(c) missed-visit scores
 (they need the expected epochs of each source's subpixel from D and P, a list the spec
 defines but no code builds yet), D used as veto / annotation, and D6 (needs the per-group
 reference sample over all files; job J6). Score histograms are the ``detect_norm``
@@ -21,7 +21,7 @@ usable G visits) of the dev sources, stored for the groups present in the shard 
 
 Outputs per shard: ``<stem>.dev.b.parquet``, ``<stem>.val.b.parquet`` (B: source_id, gid,
 group, noise_flag, n_visits, the rounded float columns and the integer columns of run_v and
-run_d), ``<stem>.dev.j4tail.npz`` (groups, hist, top_keys, top_off, top_val) and the stamp
+of D1-D3), ``<stem>.dev.j4tail.npz`` (groups, hist, top_keys, top_off, top_val) and the stamp
 ``<stem>.j4.json``. The val B file is not opened by any merge.
 """
 from __future__ import annotations
@@ -61,7 +61,6 @@ def score(hk: dict, vk: dict, model, s3):
     """(B columns, raw score matrix, group, n_g) of the modelled sources of one part."""
     import numpy as np
     from lastlightout import detect as D, s2noise as S2
-    from lastlightout.detect_post import ND_F, ND_I
     gid = hk["gid"].astype(np.int64)
     n = gid.size
     kap, cfl, grp, flag = S2.source_noise(gid, model) if n else (
@@ -69,11 +68,12 @@ def score(hk: dict, vk: dict, model, s3):
     vd = {**hk, **vk}
     if n:
         F, I = D.run_v(vd, kap, cfl, s3, noise_flag=flag)
-        off, t, g, eg = D.decode_v_float(vd)[:4]
-        Fd, Id = D.run_d(off, t, g, eg, kap[:, 0], cfl[:, 0], s3, noise_flag=flag)
+        dcfg = D.d_settings(s3)
+        Fd, Id = D.d_columns(*D.run_search(*D.decode_v_float(vd), kap, cfl, dcfg,
+                                           noise_flag=flag), dcfg)
     else:
         F, I = np.zeros((0, len(D.F_NAMES))), np.zeros((0, len(D.I_NAMES)), np.int32)
-        Fd, Id = np.zeros((0, ND_F)), np.zeros((0, ND_I), np.int32)
+        Fd, Id = np.zeros((0, len(D.D_F_NAMES))), np.zeros((0, len(D.D_I_NAMES)), np.int32)
     cols = {"source_id": hk["source_id"].astype(np.int64), "gid": hk["gid"].astype(np.uint16),
             "group": grp.astype(np.int32), "noise_flag": flag.astype(np.uint8),
             "n_visits": hk["n_visits"].astype(np.uint16)}

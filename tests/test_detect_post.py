@@ -1,4 +1,7 @@
 """D1-D3 (scale outside the window), D6 neighbour distance and the score normalisation."""
+import os
+
+import numba
 import numpy as np
 import pytest
 
@@ -9,46 +12,90 @@ from lastlightout import detect_post as DP
 from lastlightout import detect_ref as R
 
 CFG = D.load_config()
+DCFG = D.d_settings(CFG)
 DL = np.array(CFG["d_lengths_d"])
-DPAR = np.array([CFG["min_visits"], CFG["d_min_outside"], CFG["d_min_outside_frac"],
-                 CFG["d_scale_dof_per_visit"], CFG["d_scale_dof_prior"]], float)
-TAB = D.sigma_table()
+STORED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "detect_post_stored.npz")
 
 
-def _block(seed, n_src):
-    v = synth_v(n_src, seed=seed, n_lo=6, n_hi=90)
-    rng = np.random.default_rng(seed)
-    off, t, g, eg = D.decode_v_float(v, TAB)[:4]
-    t = t + np.repeat(np.where(rng.random(n_src) < 0.5, 1.0, 0.0), np.diff(off)) * rng.uniform(0, 0.03, t.size)
-    g = g + rng.normal(0, 1e-4, g.size)      # break exact value ties of the quantised noise
-    for s in range(0, n_src, 3):
-        a, b = off[s], off[s + 1]
-        m = (t[a:b] > t[a] + 400) & (t[a:b] < t[a] + 400 + 50 * (1 + s % 7))
-        g[a:b][m] += 0.2 * (-1) ** (s // 3)
-    return off, t, g, eg, rng.uniform(0.8, 1.5, n_src), rng.uniform(0, 0.003, n_src)
+def run_d(off, t, g, eg, kappa, cfloor):
+    """D1-D3 columns of a G series."""
+    nan = np.full(t.size, np.nan)
+    kappa, cfloor = (np.repeat(np.reshape(x, (-1, 1)), 3, 1) if np.ndim(x) else x
+                     for x in (kappa, cfloor))
+    return D.d_columns(*D.run_search(off, t, g, eg, nan, nan, nan, nan, kappa, cfloor, DCFG,
+                                     noise_flag=0), DCFG)
 
 
-def test_d123_matches_bruteforce_reference():
-    off, t, g, eg, kap, cfl = _block(21, 50)
-    F, I = D.run_d(off, t, g, eg, kap, cfl, CFG, noise_flag=0)
-    scored = 0
-    for s in range(off.size - 1):
-        sl = slice(off[s], off[s + 1])
-        Fr, Ir = R.d_source(t[sl], g[sl], eg[sl], kap[s], cfl[s], DL, DPAR)
-        assert I[s, 0] == Ir[0] and I[s, 1] == Ir[1]
-        assert np.array_equal(np.isnan(F[s]), np.isnan(Fr))
-        if not I[s, 0] & 1:
-            continue
-        scored += 1
-        for c in (0, 3, 6, 7):
-            assert np.isclose(F[s, c], Fr[c], rtol=1e-9, atol=1e-9, equal_nan=True)
-        for dr in range(2):     # baseline and scale belong to the window: compare if same
-            if np.array_equal(I[s, 2 + dr * 4:6 + dr * 4], Ir[2 + dr * 4:6 + dr * 4]):
-                assert np.allclose(F[s, dr * 3:dr * 3 + 3], Fr[dr * 3:dr * 3 + 3], rtol=1e-9,
-                                   atol=1e-12, equal_nan=True)
-        assert np.array_equal(I[s, 10:], Ir[10:])
-        assert np.allclose(F[s, 8:], Fr[8:], rtol=1e-9, equal_nan=True)
-    assert scored >= 40
+def stored_series(n_src=20_000):
+    """Synthetic G series of the stored result file: 5-80 visits (a few longer than the
+    split limit), scatter from 0.5 to 4 times the quoted errors, dips, brightenings and
+    steps in part of them. Times are multiples of 1/32 d and magnitudes of 2^-16 mag, so
+    the input has the same bits on every platform."""
+    rng = np.random.default_rng(20)
+    nv = rng.integers(5, 80, n_src)
+    nv[::1000] = 300
+    off = np.concatenate([[0], np.cumsum(nv)])
+    src = np.repeat(np.arange(n_src), nv)
+    gap = np.where(rng.random(src.size) < 0.6, rng.uniform(25, 70, src.size),
+                   rng.uniform(0.1, 8, src.size))
+    cs = np.cumsum(gap)
+    rel = cs - cs[off[:-1]][src]
+    span = rng.uniform(1200, 1990, n_src)
+    t = 1660.0 + np.rint(rel / rel[off[1:] - 1][src] * span[src] * 32) / 32
+    quoted = 2.0 ** rng.integers(-9, -4, n_src)
+    eg = quoted[src] * rng.integers(8, 17, src.size) / 8.0
+    x = rng.standard_normal(src.size) * eg * rng.choice([0.5, 1.0, 1.0, 2.0, 4.0], n_src)[src]
+    t0 = rng.uniform(1700, 3400, n_src)[src]
+    dur = rng.choice([30.0, 100.0, 400.0, 3000.0], n_src)[src]
+    depth = (quoted * rng.choice([0, 0, 5, -5, 20, -20], n_src))[src]
+    x += depth * ((t >= t0) & (t < t0 + dur))
+    g = 15.0 + np.rint(x * 65536) / 65536
+    g[rng.random(src.size) < 0.01] = np.nan
+    kappa = rng.integers(8, 13, n_src) / 8.0
+    cfloor = rng.integers(0, 4, n_src) / 1024.0
+    return off, t, g, eg, kappa, cfloor
+
+
+def test_d123_equal_the_stored_results():
+    """D1-D3 of the first implementation (direct sums, every median by sorting): baseline,
+    scale and D3 to the bit, window scores to 1e-9, windows equal except for ties."""
+    F, I = run_d(*stored_series())
+    with np.load(STORED) as z:
+        F0, I0 = z["F"], z["I"]
+    assert np.sum(I0[:, 0] == 1) > 19_000
+    window = [D.DFCOL["d1_S"], D.DFCOL["d2_S"]]
+    exact = [i for i in range(F.shape[1]) if i not in window]
+    assert np.array_equal(F[:, exact], F0[:, exact], equal_nan=True)
+    assert np.allclose(F[:, window], F0[:, window], rtol=0, atol=1e-9, equal_nan=True)
+    cols = [D.DICOL[c] for c in ("status", "n_g", "d1_nin", "d2_nin", "d3_fade_k", "d3_bright_k")]
+    assert np.array_equal(I[:, cols], I0[:, cols])
+    assert np.mean(np.any(I != I0, axis=1)) < 0.02
+
+
+def test_search_does_not_depend_on_threads_or_grouping():
+    cfg = D.load_config(D.SEARCH_CONFIG_PATH)
+    fl = D.decode_v_float(synth_v(700, seed=8, n_lo=6, n_hi=90))
+    old = numba.get_num_threads()
+    try:
+        numba.set_num_threads(1)
+        F, I = D.run_search(*fl, 1.0, 0.0, cfg, noise_flag=0)
+        numba.set_num_threads(min(2, old))
+        F2, I2 = D.run_search(*fl, 1.0, 0.0, cfg, noise_flag=0)
+    finally:
+        numba.set_num_threads(old)
+    assert F.tobytes() == F2.tobytes() and I.tobytes() == I2.tobytes()
+    m = fl[0][301]
+    part = D.run_search(fl[0][301:] - m, *(x[m:] for x in fl[1:]), 1.0, 0.0, cfg, noise_flag=0)
+    assert part[0].tobytes() == F[301:].tobytes() and part[1].tobytes() == I[301:].tobytes()
+    assert np.isfinite(F[:, D.search_columns(cfg)[0].index("mk_z")]).sum() > 600
+
+
+def test_search_settings_are_checked():
+    cfg = D.load_config(D.SEARCH_CONFIG_PATH)
+    for bad in ({"families": ["window", "typo"]}, {"signs": [2]}, {"bands_d": [[20, 100], [200, 1300]]},
+                {"rule": {**cfg["rule"], "min_deep": [3]}}):
+        with pytest.raises(ValueError):
+            D.search_settings({**cfg, **bad})
 
 
 def test_d_scale_excludes_the_event_and_signs():
@@ -64,7 +111,7 @@ def test_d_scale_excludes_the_event_and_signs():
     g = 16 + rng.normal(0, sig, n) + 0.3 * ev
     e = np.full(n, sig)
     off = np.array([0, n])
-    Fd, Id = D.run_d(off, t, g, e, 1.0, 0.0, CFG, noise_flag=0)
+    Fd, Id = run_d(off, t, g, e, 1.0, 0.0)
     nan = np.full(n, np.nan)
     Ft, It = D.run_float(off, t, g, e, nan, nan, nan, nan, 1.0, 0.0, CFG, noise_flag=0)
     d = dict(zip(D.D_F_NAMES, Fd[0]))
@@ -79,15 +126,15 @@ def test_d_scale_excludes_the_event_and_signs():
     # step: D3 finds it with the right sign and location
     g = 16 + rng.normal(0, sig, n)
     g[40:] += 0.08
-    Fd, Id = D.run_d(off, t, g, e, 1.0, 0.0, CFG, noise_flag=0)
+    Fd, Id = run_d(off, t, g, e, 1.0, 0.0)
     d = dict(zip(D.D_F_NAMES, Fd[0]))
     assert Id[0, D.DICOL["d3_fade_k"]] == 40 and d["d3_fade"] > 15 > 3 * d["d3_bright"]
     assert d["d3_fade_scale"] < 2 * sig
     # the floor: quoted errors larger than the scatter bound the score
-    F2, _ = D.run_d(off, t, g, e, 5.0, 0.0, CFG, noise_flag=0)
+    F2, _ = run_d(off, t, g, e, 5.0, 0.0)
     assert F2[0, D.DFCOL["d3_fade"]] < 0.3 * d["d3_fade"]
     # too few visits
-    F3, I3 = D.run_d(np.array([0, 7]), t[:7], g[:7], e[:7], 1.0, 0.0, CFG, noise_flag=0)
+    F3, I3 = run_d(np.array([0, 7]), t[:7], g[:7], e[:7], 1.0, 0.0)
     assert I3[0, 0] == 0 and np.all(np.isnan(F3))
 
 
@@ -253,7 +300,7 @@ def test_d_null_is_flat_in_n_and_baseline_variance_matters():
         t = 1660.0 + v["t_q"] / 32.0
         off = v["off"]
         g = 16.0 + rng.normal(0, 0.01, t.size)
-        F, I = D.run_d(off, t, g, np.full(t.size, 0.01), 1.0, 0.0, CFG, noise_flag=0)
+        F, I = run_d(off, t, g, np.full(t.size, 0.01), 1.0, 0.0)
         s = np.concatenate([F[:, D.DFCOL["d1_S"]], F[:, D.DFCOL["d2_S"]]])
         s = s[np.isfinite(s)]
         assert s.size > 2000
@@ -268,7 +315,10 @@ def test_d_null_is_flat_in_n_and_baseline_variance_matters():
     for i in range(400):
         T = t[v["off"][i]:v["off"][i + 1]]
         X = rng.normal(0, 0.01, T.size)
-        z.extend(R.d_edge_scores(T, X, np.full(T.size, 0.01), DL[6], DPAR))
+        box = [c["S"] for c in R.window_candidates(T, X, np.full(T.size, 0.01), T[0], T[-1],
+                                                   [DL[6]], {**DCFG, "templates": [0],
+                                                             "signs": [1]})]
+        z.extend(box[:1] + box[1:][-1:])
     z = np.array(z)
     assert z.size > 500 and abs(z.mean()) < 0.1 and z.std() < 1.1, (z.mean(), z.std())
 
@@ -501,7 +551,7 @@ def test_d1_d2_null_with_heavy_tailed_scatter_is_calibrated_by_the_group_tails()
     i1, i2 = D.SCORE_NAMES.index("d1_S"), D.SCORE_NAMES.index("d2_S")
 
     def scores(off, t, g):
-        Fd = D.run_d(off, t, g, np.full(t.size, 0.01), 1.0, 0.0, CFG, noise_flag=0)[0]
+        Fd = run_d(off, t, g, np.full(t.size, 0.01), 1.0, 0.0)[0]
         return D.score_matrix(np.full((off.size - 1, len(D.F_NAMES)), np.nan), Fd)
 
     off, t, g = _t3_null(20_000, 61)

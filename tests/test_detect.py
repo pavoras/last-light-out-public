@@ -533,7 +533,8 @@ def test_noise_flags_are_carried_into_the_status_column():
     assert np.all(st & K.STATUS_SCORED)
     assert list((st & D.STATUS_FALLBACK) > 0) == [False, True, False, True]
     assert list((st & D.STATUS_SMALLGROUP) > 0) == [False, False, True, True]
-    Fd, Id = D.run_d(off, t, g, e, 1.0, 0.0, CFG, noise_flag=flag)
+    dcfg = D.d_settings(CFG)
+    Id = D.run_search(off, t, g, e, nan, nan, nan, nan, 1.0, 0.0, dcfg, noise_flag=flag)[1]
     assert list(Id[:, 0] >> 3) == [0, 1, 2, 3]
     with pytest.raises(TypeError):
-        D.run_d(off, t, g, e)                       # no silent kappa = 1
+        D.run_search(off, t, g, e, nan, nan, nan, nan, cfg=dcfg)    # no silent kappa = 1

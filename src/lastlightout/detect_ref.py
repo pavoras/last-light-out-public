@@ -1,17 +1,18 @@
-"""Pure-numpy reference implementations of the S3 kernels (brute force, one source).
+"""Pure-numpy reference implementations of the detector kernels (brute force, one source):
+T1-T4, colour and missed visits, and further down the window, split and trend statistics of
+the search.
 
 Written independently of the binned / two-pointer kernels: every window, split or
 template is evaluated directly from the visits, O(windows x visits). Used by the tests
 (agreement to 1e-9) and by the benchmark cross-check; far too slow for production.
 The window grids, validity rules and tie-breaking (first maximum in the order length,
-start, template) are the definitions of ``detect_kernels`` and ``detect_post``.
+start, template) of T1-T4 are the definitions of ``detect_kernels``.
 """
 from __future__ import annotations
 
 import numpy as np
 
 from . import detect_kernels as K
-from . import detect_post as DP
 
 
 # Float columns that do not depend on which of several exactly tied windows is reported
@@ -319,85 +320,6 @@ def colour_source(t, g, eg, bp, ebp, rp, erp, kap, cfl, lengths, widths, par, Fg
     return out, ncol
 
 
-def d_windows(T, X, SE, L, par):
-    """D1/D2 window scores of one length: (a, tpl, n_in, S, baseline, scale) per window."""
-    n = T.size
-    minout = max(int(par[1]), int(np.ceil(par[2] * n)))
-    sefl = np.median(SE)
-    q = L * 0.25
-    d = (T - T[0]) / q
-    j = np.floor(d).astype(np.int64)
-    out = []
-    for a in range(-3, int(j[-1])):          # last start t_end - L/4
-        m = (j >= a) & (j <= a + 3)
-        o = (j < a - 1) | (j > a + 4)
-        nin, nout = int(m.sum()), int(o.sum())
-        if nin < 2 or nout < minout:
-            continue
-        base = np.median(X[o])
-        sc = 1.4826 * np.median(np.abs(X[o] - base)) / cn_of(nout)
-        dd = np.maximum(sc, SE[m])
-        vb = mv_of(nout) / nout * max(sc, sefl) ** 2
-        v = ((j[m] - a) + (d - j)[m]) / 4.0
-        for tpl in range(4):
-            if supported(tpl, j[m] - a) < K.MIN_SUPPORT:
-                continue
-            h = template(tpl, v)
-            den = (h * h).sum()
-            if not den > 1e-12 * nin:
-                continue
-            s = (h * (X[m] - base) / dd).sum() / np.sqrt(den + vb * (h / dd).sum() ** 2)
-            nu = par[3] * nout + par[4]           # t mapping (detect_post.t_to_z)
-            s = np.sign(s) * (8 * nu + 1) / (8 * nu + 3) * np.sqrt(nu * np.log1p(s * s / nu))
-            out.append((a, tpl, nin, s, base, sc))
-    return out
-
-
-def d_edge_scores(T, X, SE, L, par):
-    """Box scores of the first and the last valid window start (edge windows)."""
-    w = [r for r in d_windows(T, X, SE, L, par) if r[1] == 0]
-    if not w:
-        return []
-    return [w[0][3], w[-1][3]] if len(w) > 1 else [w[0][3]]
-
-
-def d_source(t, g, eg, kap, cfl, lengths, par):
-    """Reference D1-D3 rows of one source."""
-    F = np.full(DP.ND_F, np.nan)
-    I = np.full(DP.ND_I, -1, np.int64)
-    t = np.asarray(t, float)
-    ok = np.isfinite(t) & np.isfinite(g) & np.isfinite(eg) & (np.asarray(eg) > 0)
-    n = int(ok.sum())
-    I[DP.DI_STATUS], I[DP.DI_N] = 0, n
-    if n < par[0]:
-        return F, I
-    I[DP.DI_STATUS] = 1
-    T = t[ok]
-    X = np.asarray(g, float)[ok]
-    SE = np.sqrt((kap * np.asarray(eg, float)[ok]) ** 2 + cfl * cfl)
-    sefl = np.median(SE)
-    best = [-np.inf, -np.inf]
-    for k, L in enumerate(lengths):
-        for a, tpl, nin, s, base, sc in d_windows(T, X, SE, L, par):
-            for dr, val in ((0, s), (1, -s)):
-                if val > best[dr]:
-                    best[dr] = val
-                    F[DP.DF_D12 + dr * 3:DP.DF_D12 + dr * 3 + 3] = val, base, sc
-                    I[DP.DI_D12 + dr * 4:DP.DI_D12 + dr * 4 + 4] = k, a, tpl, nin
-    minout = int(par[1])
-    stride = (n + DP.D3_MAX_SPLITS - 1) // DP.D3_MAX_SPLITS
-    best = [-np.inf, -np.inf]
-    for k in range(minout, n - minout + 1, stride):
-        ml, mr = np.median(X[:k]), np.median(X[k:])
-        s = max(1.4826 * np.median(np.abs(np.concatenate([X[:k] - ml, X[k:] - mr]))), sefl)
-        c = (mr - ml) / (DP.SQRT_HALF_PI * s * np.sqrt(1.0 / k + 1.0 / (n - k)))
-        for dr, val in ((0, c), (1, -c)):
-            if val > best[dr]:
-                best[dr] = val
-                F[DP.DF_D3 + dr], F[DP.DF_D3 + 2 + dr], I[DP.DI_D3 + dr] = val, s, k
-    return F, I
-
-
 def miss_source(p, lnq, present, lnq_max):
     p = np.asarray(p, float)
     miss = np.asarray(present) == 0
@@ -414,3 +336,224 @@ def miss_source(p, lnq, present, lnq_max):
 def knn_kth(query, ref, kth):
     d = np.sqrt(((query[:, None, :].astype(float) - ref[None, :, :].astype(float)) ** 2).sum(-1))
     return np.sort(d, axis=1)[:, kth - 1]
+
+
+# ---------------------------------------------------------------- search statistics
+# Window engine (dips, brightenings, colour), split engine (steps, change of scatter) and
+# slow trend, each evaluated directly from its definition. ``x`` is a magnitude (positive =
+# fainter), ``se`` its effective error, ``cfg`` the search settings. Ties: the first maximum
+# in the order length, start, template; the earliest split.
+DEN_MIN = 1e-12             # smallest template norm per visit inside
+REGIME_VAR = 1.35           # 1/(2*0.37): asymptotic variance factor of the log MAD
+
+
+def t_to_z(t, nu):
+    """Normal deviate with the tail probability of Student t with ``nu`` degrees of freedom
+    (Wallace 1959)."""
+    return float(np.sign(t) * (8 * nu + 1) / (8 * nu + 3) * np.sqrt(nu * np.log1p(t * t / nu)))
+
+
+def mad(x):
+    return float(np.median(np.abs(x - np.median(x))))
+
+
+def _window(T, X, SE, anchor, L, a, cfg):
+    """One window of length ``L``, four quarters from start quarter ``a`` (counted from
+    ``anchor``): visits inside with their quarter position and effective error, baseline and
+    scale of the visits outside the window and one guard quarter on each side. None if the
+    window has too few visits inside or outside."""
+    q = L * 0.25
+    d = (T - anchor) / q
+    j = np.floor(d).astype(np.int64)
+    inside = (j >= a) & (j <= a + 3)
+    out = (j < a - 1) | (j > a + 4)
+    nin, nout = int(inside.sum()), int(out.sum())
+    need = max(int(cfg["min_outside"]), int(np.ceil(cfg["min_outside_frac"] * X.size)))
+    if nin < 2 or nout < need:
+        return None
+    base = float(np.median(X[out]))
+    scale = 1.4826 * mad(X[out]) / cn_of(nout)
+    sigma_b = max(scale, float(np.median(SE)))
+    pos = j[inside] - a
+    return dict(t=T[inside], x=X[inside], pos=pos, v=(pos + (d - j)[inside]) / 4.0,
+                d=np.maximum(scale, SE[inside]), base=base, scale=float(scale),
+                vb=mv_of(nout) / nout * sigma_b ** 2, n_in=nin,
+                nu=cfg["scale_dof_per_visit"] * nout + cfg["scale_dof_prior"])
+
+
+def _score(w, h, use=slice(None)):
+    """S of template values ``h`` in window ``w`` over the visits ``use``; NaN if the
+    template has no weight there."""
+    h, d, x = h[use], w["d"][use], w["x"][use]
+    den = np.sum(h * h)
+    if not den > DEN_MIN * w["n_in"]:
+        return np.nan
+    num = np.sum(h * (x - w["base"]) / d)
+    return t_to_z(num / np.sqrt(den + w["vb"] * np.sum(h / d) ** 2), w["nu"])
+
+
+def _amplitude(w, h):
+    return float(np.sum(h * (w["x"] - w["base"]) / w["d"] ** 2) / np.sum(h * h / w["d"] ** 2))
+
+
+def window_candidates(T, X, SE, anchor, t_last, lengths, cfg, quiet=None):
+    """Every eligible (length, start, template, sign) of a series. The grid is anchored at
+    ``anchor``; the last start quarter is the one before that of ``t_last``. ``quiet(L, a)``
+    says whether a window may be used at all (colour). Returns a list of dicts in the order
+    length, start, template, sign; ``S`` and ``S_loo`` are positive for the given sign."""
+    rule = cfg["rule"]
+    out = []
+    for k, L in enumerate(lengths):
+        band = next((i for i, (lo, hi) in enumerate(cfg["bands_d"]) if lo <= L < hi), None)
+        if band is None:
+            continue
+        for a in range(-3, int(np.floor((t_last - anchor) / (L * 0.25)))):
+            w = _window(T, X, SE, anchor, L, a, cfg)
+            if w is None or (quiet is not None and not quiet(L, a)):
+                continue
+            for tpl in cfg["templates"]:
+                if supported(tpl, w["pos"]) < K.MIN_SUPPORT:
+                    continue
+                h = template(tpl, w["v"])
+                s = _score(w, h)
+                if np.isnan(s):
+                    continue
+                for sign in cfg["signs"]:
+                    dev = sign * (w["x"] - w["base"])
+                    deep = (K.SUP[tpl][w["pos"]] == 1) & (dev >= np.maximum(
+                        rule["deep_mag"][band], rule["deep_sigma"][band] * w["d"]))
+                    n_deep = int(deep.sum())
+                    frac = rule["min_span_frac"][band]
+                    if n_deep < rule["min_deep"][band]:
+                        continue
+                    if frac and not (n_deep and np.ptp(w["t"][deep]) >= frac * L):
+                        continue
+                    i = int(np.argmax(sign * h * (w["x"] - w["base"]) / w["d"]))
+                    loo = _score(w, h, np.arange(h.size) != i)
+                    out.append(dict(band=band, sign=sign, k=k, a=a, tpl=tpl, S=sign * s,
+                                    S_loo=0.0 if np.isnan(loo) else sign * loo,
+                                    A=_amplitude(w, h), base=w["base"], scale=w["scale"],
+                                    n_in=w["n_in"], n_deep=n_deep))
+    return out
+
+
+def best_windows(candidates, cfg):
+    """{(band, sign): first candidate with the largest S, or None}."""
+    best = {(b, s): None for b in range(len(cfg["bands_d"])) for s in cfg["signs"]}
+    for c in candidates:
+        key = c["band"], c["sign"]
+        if best[key] is None or c["S"] > best[key]["S"]:
+            best[key] = c
+    return best
+
+
+def box_quiet(T, X, SE, anchor, cfg):
+    """Colour eligibility: the G box score and amplitude of the same window are small."""
+    def quiet(L, a):
+        w = _window(T, X, SE, anchor, L, a, cfg)
+        if w is None:
+            return False
+        h = np.ones(w["n_in"])
+        return bool(abs(_score(w, h)) <= cfg["colour"]["g_quiet"]
+                    and abs(_amplitude(w, h)) <= cfg["colour"]["g_quiet_mag"])
+    return quiet
+
+
+def _splits(n, cfg):
+    stride = (n + 255) // 256                   # at most 256 splits
+    return range(cfg["split"]["min_left"], n - cfg["split"]["min_right"] + 1, stride)
+
+
+def d3(x, se, cfg):
+    """Largest step of the median, down ("fade") and up ("bright"): value, split index
+    (first visit of the right side) and scale."""
+    out = {key: np.nan for key in ("fade", "bright", "scale_fade", "scale_bright")}
+    out.update(k_fade=-1, k_bright=-1)
+    sefl = np.median(se)
+    for k in _splits(x.size, cfg):
+        left, right = x[:k], x[k:]
+        ml, mr = np.median(left), np.median(right)
+        s = max(1.4826 * np.median(np.abs(np.r_[left - ml, right - mr])), sefl)
+        c = (mr - ml) / (np.sqrt(np.pi / 2) * s * np.sqrt(1 / k + 1 / (x.size - k)))
+        for name, value in (("fade", c), ("bright", -c)):
+            if np.isnan(out[name]) or value > out[name]:
+                out.update({name: float(value), f"k_{name}": k, f"scale_{name}": float(s)})
+    return out
+
+
+def regime(x, se, cfg):
+    """Largest and smallest V = ln(s_R/s_L)/sqrt(1.35 (1/n_L + 1/n_R)) over the splits with
+    at least ``regime_min`` visits per side, s from the MAD of z = (x - median(x))/se on each
+    side. {"max": row, "min": row}; a row is None without such a split."""
+    z = (x - np.median(x)) / se
+    least, floor = cfg["split"]["regime_min"], cfg["split"]["regime_floor"]
+    best = {"max": None, "min": None}
+    for k in _splits(x.size, cfg):
+        nl, nr = k, x.size - k
+        if nl < least or nr < least:
+            continue
+        sl, sr = (max(1.4826 * mad(v) / cn_of(v.size), floor) for v in (z[:k], z[k:]))
+        rl, rr = (np.diff(np.percentile(v, (10, 90)))[0] for v in (z[:k], z[k:]))
+        row = dict(V=float(np.log(sr / sl) / np.sqrt(REGIME_VAR * (1 / nl + 1 / nr))), k=k,
+                   s_left=float(sl), s_right=float(sr),
+                   range_ratio=float(rr / rl) if rl > 0 else np.nan, n_left=nl, n_right=nr)
+        if best["max"] is None or row["V"] > best["max"]["V"]:
+            best["max"] = row
+        if best["min"] is None or row["V"] < best["min"]["V"]:
+            best["min"] = row
+    return best
+
+
+def mann_kendall_theil_sen(t, x, max_visits):
+    """(Z, slope): Mann-Kendall Z with tie correction and continuity correction, and the
+    median of the slopes of all pairs; longer series keep every second (third, ...) visit."""
+    step = -(-x.size // max_visits)
+    t, x = t[::step], x[::step]
+    i, j = np.triu_indices(x.size, 1)
+    s = int(np.sign(x[j] - x[i]).sum())
+    ties = np.unique(x, return_counts=True)[1]
+    n = x.size
+    var = (n * (n - 1) * (2 * n + 5) - np.sum(ties * (ties - 1) * (2 * ties + 5))) / 18
+    z = (s - np.sign(s)) / np.sqrt(var) if var > 0 else 0.0
+    use = t[j] > t[i]
+    slope = np.median((x[j] - x[i])[use] / (t[j] - t[i])[use]) if use.any() else np.nan
+    return float(z), float(slope)
+
+
+def search_source(t, g, eg, bp, ebp, rp, erp, kappa, cfloor, cfg):
+    """All search statistics of one source; ``kappa``, ``cfloor``: values for G, BP, RP.
+
+    Returns a dict: ``status`` (0 too few visits, 1 scored, 4 visits not in time order),
+    ``n`` usable G visits, ``n_col`` visits with both BP and RP; ``window`` and ``colour``
+    ({(band, sign): candidate or None}) with their full ``window_candidates`` and
+    ``colour_candidates`` lists; ``d3``, ``colour_d3``, ``regime``; ``trend`` = (Z, slope).
+    A part that is not scored is None."""
+    t, g, eg, bp, ebp, rp, erp = (np.asarray(v, float) for v in (t, g, eg, bp, ebp, rp, erp))
+    out = dict(status=0, n=0, n_col=0, window=None, window_candidates=[], colour=None,
+               colour_candidates=[], d3=None, colour_d3=None, regime=None, trend=None)
+    if np.any(np.diff(t[np.isfinite(t)]) < 0):
+        out["status"] = 4
+        return out
+    ok = np.isfinite(t) & np.isfinite(g) & np.isfinite(eg) & (eg > 0)
+    out["n"] = int(ok.sum())
+    okc = (np.isfinite(t) & np.isfinite(bp) & np.isfinite(ebp) & (ebp > 0)
+           & np.isfinite(rp) & np.isfinite(erp) & (erp > 0))
+    out["n_col"] = int(okc.sum())
+    if out["n"] < cfg["min_visits"]:
+        return out
+    out["status"] = 1
+    T, X = t[ok], g[ok]
+    SE = np.sqrt((kappa[0] * eg[ok]) ** 2 + cfloor[0] ** 2)
+    cand = window_candidates(T, X, SE, T[0], T[-1], cfg["lengths_d"], cfg)
+    out.update(window=best_windows(cand, cfg), window_candidates=cand, d3=d3(X, SE, cfg),
+               regime=regime(X, SE, cfg),
+               trend=mann_kendall_theil_sen(T, X, cfg["trend"]["max_visits"]))
+    if out["n_col"] >= cfg["min_visits"]:
+        tc, xc = t[okc], bp[okc] - rp[okc]
+        sec = np.sqrt((kappa[1] * ebp[okc]) ** 2 + cfloor[1] ** 2
+                      + (kappa[2] * erp[okc]) ** 2 + cfloor[2] ** 2)
+        cand = window_candidates(tc, xc, sec, tc[0], tc[-1], cfg["colour"]["lengths_d"], cfg,
+                                 quiet=box_quiet(T, X, SE, tc[0], cfg))
+        out.update(colour=best_windows(cand, cfg), colour_candidates=cand,
+                   colour_d3=d3(xc, sec, cfg))
+    return out
