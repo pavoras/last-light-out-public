@@ -2,6 +2,10 @@
 
 Version 0.2.1, 2026-12-20. Phase F (feasibility). The full search plan is deferred until phase F has decided whether, and at what scope, the search goes ahead (D002, D003).
 
+## Current scope (D012, 2026-12-22)
+
+The project now answers one question on the 10 % sample: how often do ordinary stars with a reliable parallax dim by 0.1-0.5 mag for 100 days or more, with measured completeness? The full pass (phase P), all other targets, detectors D4-D6 and GPU code are dropped. The text below is the earlier, wider plan; it is kept as a record and is valid only where D012 keeps it. A rewritten plan for this scope follows.
+
 ## Aim
 
 Search the epoch photometry of Gaia DR4 for rare or unexplained variable-star behaviour, first of all long, non-periodic dimming events, with artefacts of the scanning law and processing removed, and report every result honestly, including nulls.
