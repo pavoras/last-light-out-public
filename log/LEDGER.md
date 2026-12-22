@@ -71,3 +71,11 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Data: the 15 measurement files of T006, development cells only. Two of them hold no development sources, which is why no class in T006 had more than 13 files. The confirmation files stay unread.
 - Settings: `scripts/s2p1_epoch.py` at the commit that adds this line; 30-day bins, five |beta| bands, eight G ranges, transit classes 1, 2, 3-4, >= 5; cells with at least 300 visits are reported.
 - Outcome (f0ff73c): 11,800 cells, epochs from about day 1,750 on; no cell of the first three 30-day bins reaches 300 long visits, so the first month is not tested. In G, visits of three or more transits are brighter than those of one or two in 58-100 % of the epoch bins of nearly every |beta| band with more than four bins, so the offset is not confined to single epochs. Its size (median over epoch bins) is 0.1-1.7 mmag at G 14.5-18, 0.7-3.0 mmag at G 18-20 and 2-6 mmag at G >= 20, largest in the middle |beta| band. In BP, long visits of faint sources are fainter instead, by up to 15 mmag at G 18-19 and 40 mmag at G >= 20; in RP by up to 4 mmag at G < 20. This fits an effect of scan geometry; the cause is not shown. The offset is small against a dimming of a few per cent, but it is significant in z because it adds up over many visits.
+
+## T008 (2026-12-22): S2P2, a visit error model by simulation
+
+- Question: does one noise model per band and G range (G: independent and shared noise; BP, RP: noise with a share of strongly deviating transits) predict the scatter of visits of every length? Selection of a noise model, no astrophysical hypothesis.
+- Plan: `prereg/S2P2_simulated_error.md`, fixed by the commit that adds it. It was written with knowledge of the measurement files (T006, T007); only the confirmation files test it.
+- Data: the 15 measurement files of T006, development cells only; then, once, the 15 confirmation files, still unread.
+- Settings: `src/lastlightout/s2p2.py`, `scripts/s2p2.py`, `experiments/S2/config.json` at the commit that adds this line.
+- Outcome: open.
