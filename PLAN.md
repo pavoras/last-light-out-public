@@ -57,6 +57,8 @@ Sources in `gaia_source` with G ≤ 19 (provisional; F1 also reports G 19–20.5
 
 ## Phase S (1 % subset) and phase P (single full pass)
 
+**Changed by D011 (2026-12-22):** first target are non-periodic dips and fades of 100 days or more at 14.5 <= G < 19; the sample is 10 % of the files; the coverage of Gaia's own variability tables is checked first; phase P starts only after a gate. Where the text below differs, D011 holds.
+
 Replaces F2 and "After phase F". Values marked (a) are assumptions that phase S measures before they are fixed; the others come from `docs/DATA.md`, T001 and T002. The table under "Compute and wall time" gives the transfer volume of every step.
 
 ### Scope
