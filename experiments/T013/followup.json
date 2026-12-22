@@ -1,0 +1,132 @@
+{
+ "post_hoc": true,
+ "files": 348,
+ "runs": 722,
+ "colour": {
+  "none": 343,
+  "constant": 189,
+  "follows": 180,
+  "between": 10
+ },
+ "in_vari_summary": {
+  "follows": 180,
+  "constant": 175,
+  "none": 133,
+  "between": 10
+ },
+ "class_by_colour": {
+  "AGN": {
+   "between": 2,
+   "constant": 3,
+   "follows": 126
+  },
+  "BLAZAR": {
+   "follows": 2
+  },
+  "ECL": {
+   "follows": 11
+  },
+  "L": {
+   "follows": 3
+  },
+  "LPV": {
+   "constant": 2,
+   "follows": 10
+  },
+  "RR": {
+   "follows": 1
+  },
+  "SOLARLIKE": {
+   "follows": 1
+  },
+  "YSO": {
+   "follows": 1
+  },
+  "no class": {
+   "between": 8,
+   "constant": 184,
+   "follows": 25,
+   "none": 343
+  }
+ },
+ "parallax_snr_by_colour": {
+  "3_to_5": {
+   "between": 2,
+   "constant": 24,
+   "follows": 6,
+   "none": 36
+  },
+  "5_to_10": {
+   "between": 1,
+   "constant": 12,
+   "follows": 5,
+   "none": 62
+  },
+  "above_10": {
+   "constant": 14,
+   "follows": 5,
+   "none": 82
+  },
+  "below_3": {
+   "between": 7,
+   "constant": 88,
+   "follows": 160,
+   "none": 105
+  }
+ },
+ "parallax_snr_by_colour_32_visits": {
+  "3_to_5": {
+   "constant": 4,
+   "follows": 5
+  },
+  "5_to_10": {
+   "follows": 3
+  },
+  "above_10": {
+   "constant": 1,
+   "follows": 1,
+   "none": 1
+  },
+  "below_3": {
+   "between": 2,
+   "constant": 7,
+   "follows": 119,
+   "none": 1
+  }
+ },
+ "class_by_colour_32_visits_snr_above_5": {
+  "ECL": {
+   "follows": 2
+  },
+  "SOLARLIKE": {
+   "follows": 1
+  },
+  "no class": {
+   "constant": 1,
+   "follows": 1,
+   "none": 1
+  }
+ },
+ "blind_inspection": {
+  "F": {
+   "control": 31
+  },
+  "R": {
+   "control": 1,
+   "run": 62
+  },
+  "T": {
+   "control": 2,
+   "run": 22
+  },
+  "U": {
+   "control": 6,
+   "run": 16
+  }
+ },
+ "random_million_sources": {
+  "g_14.5_19": 274376,
+  "parallax_snr_above_5": 100519,
+  "parallax_snr_above_10": 53308
+ }
+}
