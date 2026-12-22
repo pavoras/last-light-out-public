@@ -273,6 +273,9 @@ def _selected(R, k, base, level, cfg):
     rec = A["n_faint_out"] >= cfg["recurrent_min_outside"]
     lall = A["L_all"] >= cfg["l_all_min"]
     left = A["L_unshared"] >= level
+    # ignored visits of the run against its depth; False without any (NaN)
+    off = (A["ignored_depth"] - A["depth"]) / A["ignored_error"]
+    lim = cfg["ignored_n_errors"]
     dn, tn = _labels(cfg["depth_edges_mag"], "mag"), _labels(cfg["duration_edges_d"], "d")
     table = []
     for i, j, r, a in np.ndindex(len(dn), len(tn), 2, 2):
@@ -289,6 +292,8 @@ def _selected(R, k, base, level, cfg):
     return {"stars": int(base.sum()), "left_without_shared": int(left.sum()),
             "with_untestable_visits": int((A["n_untestable"] > 0).sum()),
             "recurrent": int(rec.sum()), "L_all_ok": int(lall.sum()),
+            "with_ignored_visits": int((A["n_ignored_in"] > 0).sum()),
+            "ignored_exclude_depth": {"shallower": int((off < -lim).sum()), "deeper": int((off > lim).sum())},
             "by_depth": {n: int((depth == i).sum()) for i, n in enumerate(dn)},
             "by_duration": {n: int((dur == i).sum()) for i, n in enumerate(tn)},
             "table": table, "n_ignored_in": hist(A["n_ignored_in"], 5), "n_groups": hist(A["n_groups"], 6),

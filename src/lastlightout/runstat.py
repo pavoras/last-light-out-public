@@ -36,6 +36,9 @@ visits of the star; ``L_all`` is the highest level at which the informative visi
 meet the conditions on ends and numbers against them (0 if none; neighbours not judged).
 ``n_groups`` counts the groups of faint visits in the run separated by more than
 ``group_gap_d``; ``max_gap`` is the longest time between consecutive faint visits.
+``ignored_depth`` is the mean of x_v - b over the visits inside the run that are not informative,
+weighted with 1 / (s p_v)^2, and ``ignored_error`` its error, (sum of 1 / (s p_v)^2)^(-1/2);
+NaN if there are none.
 
 Threads: none; the caller parallelises over blocks of stars.
 """
@@ -65,7 +68,7 @@ EQUAL_TIMES = 6            # usable visits with equal times: to be merged by the
 # run that are informative and not faint, NaN if there is none; n_ignored_in: visits inside
 # that are not informative
 F_NAMES = ("L", "L_run", "t_first", "t_last", "t_before", "t_after", "depth", "level", "s",
-           "level_all", "s_all", "L_all", "max_gap")
+           "level_all", "s_all", "L_all", "max_gap", "ignored_depth", "ignored_error")
 I_NAMES = ("n_faint_in", "n_other_in", "n_faint_out", "n_ignored_in", "n_groups")
 
 _NB = dict(nogil=True, cache=True, fastmath=False, error_model="numpy")
@@ -204,8 +207,13 @@ def _describe(i, j, k, n, T, X, P, XS, run, q, TMP, Fo, Io):
     gap = 0.0
     last = T[i]
     before = after = np.nan
+    w = wd = 0.0
     for v in range(n):
         if P[v] > pmax:
+            if i <= v <= j:
+                u = 1.0 / (s * P[v]) ** 2
+                w += u
+                wd += u * (X[v] - b)
             continue
         d = X[v] - b
         faint = d >= q.faint_mag and d / (s * P[v]) >= q.l_min
@@ -238,6 +246,9 @@ def _describe(i, j, k, n, T, X, P, XS, run, q, TMP, Fo, Io):
     Fo[10] = sall
     Fo[11] = max(0.0, _top(i, j, k, X, P, ball, sall, pmax, q, TMP))
     Fo[12] = gap
+    if w > 0.0:
+        Fo[13] = wd / w
+        Fo[14] = 1.0 / np.sqrt(w)
     Io[0] = nin
     Io[1] = nother
     Io[2] = nout

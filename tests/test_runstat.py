@@ -105,9 +105,14 @@ def reference(t, x, p, k_min):
     b_all = statistics.median(x)
     s_all = scatter(x, p, b_all, range(n))
     gaps = [t[w] - t[v] for v, w in zip(run, run[1:])]
+    ignored = [v for v in range(i, j + 1) if v not in visits]
+    weights = [(s * p[v]) ** -2 for v in ignored]
+    mean = math.fsum(w * (x[v] - b) for w, v in zip(weights, ignored)) / sum(weights) if ignored else math.nan
+    error = sum(weights) ** -0.5 if ignored else math.nan
     return ([top, level, t[i], t[j], before[-1], after[0],
              statistics.median(x[v] - b for v in run), b, s, b_all, s_all,
-             highest(x, p, i, j, b_all, s_all, visits, k_min, 0.0) or 0.0, max(gaps)],
+             highest(x, p, i, j, b_all, s_all, visits, k_min, 0.0) or 0.0, max(gaps),
+             mean, error],
             [len(run), len(other), len(faint) - len(run), j - i + 1 - len(run) - len(other),
              1 + sum(g > 30 for g in gaps)])
 
@@ -158,7 +163,10 @@ def test_equal_to_the_reference():
                 assert np.isnan(F[r, c]).all() and (I[r, c] == -1).all()
                 continue
             found[c] += 1
-            np.testing.assert_allclose(F[r, c], ref[0], rtol=1e-12, atol=0)
+            m = FC["ignored_depth"]             # a weighted mean can cancel to nearly 0
+            np.testing.assert_allclose(np.delete(F[r, c], m), np.delete(ref[0], m), rtol=1e-12, atol=0)
+            np.testing.assert_allclose(F[r, c, m], ref[0][m], rtol=1e-12, atol=1e-14)
+            assert np.isnan(F[r, c, m]) == (I[r, c, IC["n_ignored_in"]] == 0)
             assert I[r, c].tolist() == ref[1]
     assert found.min() > 400
     assert np.sum(I[:, :, IC["n_ignored_in"]] > 0) > 100
@@ -306,7 +314,7 @@ def test_every_star_has_a_status():
 
     def status(t=t, x=x, p=p):
         F, I, s, n = R.run_statistic([0, len(t)], t, x, p, RULE)
-        assert np.isfinite(F[0]).all() == (s[0] == R.RUN)
+        assert np.isfinite(F[0, :, :FC["ignored_depth"]]).all() == (s[0] == R.RUN)
         return s[0], n[0]
 
     def changed(a, i, value):

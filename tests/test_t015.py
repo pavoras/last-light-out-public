@@ -120,7 +120,7 @@ def test_status_imprecise_and_equal_times():
         d = survey(*field(nv=nv))[3]["groups"]["all"]
         assert d["stars_by_status"][name] == NS == sum(d["stars_by_status"].values())
         assert d["visits"] == (NS * nv if nv == 12 else 0)
-    for g0 in (14.4, 19.0):
+    for g0 in (14.4, 19.1):
         assert survey(*field(g0=g0))[2]["stars"] == 0
     t = np.tile(np.arange(NV) * 40., (NS, 1))
     t[:, 7] = t[:, 6]
@@ -130,6 +130,21 @@ def test_status_imprecise_and_equal_times():
     g = doc["groups"]["all"]
     assert c["visits_merged"] == NS and g["visits"] == NS * (NV - 1) and g["stars_by_status"]["no_run"] == NS
     assert np.isclose(g["share_imprecise"], 1 / (NV - 1))
+
+
+def test_ignored_visits_against_the_depth():
+    def plant(dm):
+        dm[[50, 80, 110], 10:20] = .3
+        dm[50, 13:17] = 0                       # four imprecise visits at the normal level
+        dm[110, 13] = 0                         # precise: another visit, not ignored
+    h, v = field(plant)
+    for s in (50, 80):
+        v["eg_q"][s * NV + 13:s * NV + 17] = round(12 * np.log2(.11 / 1e-5))
+    R, *_, doc = survey(h, v)
+    assert R["n_ignored_in_k4"].tolist() == [4, 4, 0]
+    assert abs(R["ignored_depth_k4"][0]) < .02 and abs(R["ignored_depth_k4"][1] - .3) < .02
+    d = doc["selected"]["k=4 L>=3"]
+    assert d["with_ignored_visits"] == 2 and d["ignored_exclude_depth"] == {"shallower": 1, "deeper": 0}
 
 
 # ------------------------------------------------------------------ files

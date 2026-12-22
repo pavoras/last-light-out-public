@@ -7,6 +7,8 @@
     "g_edges, visit_edges: lower edges of the groups, together with the three classes of sky density; visits are usable G visits after merging equal times.",
     "depth_edges_mag, duration_edges_d: lower edges of the bins of the described run; the lowest bin is open below, the last one above. Duration: mean of first to last faint visit and last normal visit before to first normal visit after.",
     "recurrent_min_outside: a star is recurrent if it has at least this many faint visits outside the described run.",
+    "l_all_min: label only, no condition; every count is given for all stars and for those that meet it.",
+    "ignored_n_errors: the ignored visits inside a run exclude its depth if their weighted mean depth differs from it by more than this many of its errors.",
     "imprecise_factor: a visit is imprecise if its predicted error exceeds this multiple of the star's median predicted error."
   ],
   "levels": [3.0, 4.0, 5.0],
@@ -16,6 +18,7 @@
   "duration_edges_d": [100.0, 300.0, 1200.0],
   "recurrent_min_outside": 2,
   "l_all_min": 3.0,
+  "ignored_n_errors": 3.0,
   "imprecise_factor": 3.0,
   "gap_edges_d": [30.0, 60.0, 100.0, 200.0, 400.0]
 }
