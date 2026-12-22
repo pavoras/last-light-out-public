@@ -120,16 +120,17 @@ def draw(chain, out, *, allow_dirty=False, log=print):
             n, ser = np.empty(0, np.int64), {k: np.empty(0, np.int64 if k == "ntr" else float) for k in SERIES}
         o = pa.array(np.r_[0, np.cumsum(n)].astype(np.int32))
         write_parquet(pa.table({**col, "hash": u[np.isin(h["source_id"], col["source_id"])],
-                                **{k: pa.ListArray.from_arrays(o, pa.array(ser[k])) for k in SERIES}}), path)
+                                **{f"v_{k}": pa.ListArray.from_arrays(o, pa.array(ser[k])) for k in SERIES}}), path)
         new += 1
         if new % 20 == 0:
             log(f"[{i + 1}/{len(j2)}] {(time.perf_counter() - t0) / new:.1f} s per file")
     tab = pa.concat_tables([pq.read_table(p) for p in parts])
     n, total, share = cfg["n_sample"], known["counts"]["stars"], cfg["hash_share"]
-    off = (tab.num_rows - share * total) / (share * (1 - share) * total) ** .5
-    if tab.num_rows < n:
-        raise B.ChainError(f"{tab.num_rows} sources below the hash limit, {n} are needed: raise hash_share")
-    if len(pc.unique(tab.column("source_id"))) != tab.num_rows:
+    below = tab.num_rows
+    off = (below - share * total) / (share * (1 - share) * total) ** .5
+    if below < n:
+        raise B.ChainError(f"{below} sources below the hash limit, {n} are needed: raise hash_share")
+    if len(pc.unique(tab.column("source_id"))) != below:
         raise B.ChainError("a source in two files")
     if abs(off) > 5:
         raise B.ChainError("the number of sources below the hash limit does not fit the number of T015")
@@ -137,8 +138,7 @@ def draw(chain, out, *, allow_dirty=False, log=print):
     write_parquet(tab, out / "sample.parquet")
     visits = tab.column("visits").to_numpy()
     doc = {"format": FORMAT, "lineage": lineage, "files": len(j2), "t015_sources": total, "sources": n,
-           "below_hash_limit": len(pc.unique(pa.concat_tables([pq.read_table(p, columns=["source_id"]) for p in parts])
-                                             .column("source_id"))),
+           "below_hash_limit": below,
            "deviation_from_t015_in_sigma": off, "visits": int(visits.sum()),
            "sources_32_visits_or_more": int((visits >= 32).sum()), "sample_sha256": sha(out / "sample.parquet")}
     J.write_json_atomic(out / "sample.json", doc)
@@ -228,7 +228,7 @@ def inject(out, result, *, allow_dirty=False, log=print):
     table, rule = model()
 
     def lists(t):
-        c = {k: t.column(k).combine_chunks() for k in SERIES}
+        c = {k: t.column(f"v_{k}").combine_chunks() for k in SERIES}
         return (np.r_[0, np.cumsum(c["t"].value_lengths().to_numpy())].astype(np.int64),
                 {k: a.flatten().to_numpy() for k, a in c.items()})
     off, ser = lists(tab)
