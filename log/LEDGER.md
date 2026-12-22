@@ -80,3 +80,11 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Settings: `src/lastlightout/s2p2.py`, `scripts/s2p2.py`, `experiments/S2/config.json` at the commit that adds this line.
 - Outcome, measurement (227650b; `experiments/S2P2/selection.json`): G has a model in all six ranges, with width ratios of 0.97-1.05 in the judged classes, r falling from 0.6 to 0 and s from 1.38 to 1.19-1.26. BP and RP have none under the plan: BP fails in two of six ranges, RP in all six. The widths predicted from visits of one transit hold for longer visits to within 7 % in BP and 12 % in RP (one judged class of RP outside 0.9-1.1), with 7-11 % of the transits deviating and quoted errors 1.5-2.4 times too small. The failures come from rule 3: 1-4 % of the visits with three or more transits deviate as a whole, which the model does not contain.
 - Outcome, confirmation (d619fb1; `experiments/S2P2/confirmation.json`): the G model is confirmed. All six ranges count; in all 30 judged classes the width ratio lies within 0.94-1.06 and the median residual within the limits (largest 2.7 mmag at G 19-20, 5.1 mmag at G >= 20). Not covered: G < 14.5, the tails (1-6 % of the visits lie beyond 5 predicted widths, real variables included), and differences between sky density or latitude groups, over which the ranges are pooled. BP and RP were not computed from the confirmation files, which are used up.
+
+## T009 (2026-12-22): S2P3, visits that deviate as a whole in BP and RP
+
+- Question: does one additional share q of visits deviating as a whole complete the BP and RP visit error model of T008? Selection of a noise model, no astrophysical hypothesis.
+- Plan: `prereg/S2P3_whole_visit.md`, fixed by the commit that adds it; written with knowledge of the measurement files.
+- Data: the 15 measurement files of T006, development cells only; then, once, 15 other files (third in the ranking), not read before for this purpose.
+- Settings: `src/lastlightout/s2p3.py`, `scripts/s2p3.py`, `experiments/S2/config.json` at the commit that adds this line.
+- Outcome: open.
