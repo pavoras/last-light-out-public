@@ -215,22 +215,18 @@ def test_planted_dims(depth, sigma):
         assert np.mean(I[r, c, IC["n_faint_out"]] == 0) > 0.93
 
 
-# Share of simulated dims selected with at most one faint visit outside, as in the table of
-# shares, when the nearest visits only had to be less faint than the run (first version of the
-# rule): 10 mmag with k_min 3 and 4, 20 mmag with 3 and 4.
-# Not covered by this comparison: with the fixed level, runs with two or more faint visits outside
-# are nearly all gone (up to 0.12 of all stars before). Most were parts of dims with fewer than
-# two visits on one side; at 0.1 mag and 20 mmag some dims inside the data are lost as well.
-DIMS_BEFORE = {
-    "dim 0.1 mag, 300 d": [0.85675, 0.7905, 0.793, 0.71475],
-    "dim 0.1 mag, 600 d": [0.8815, 0.88075, 0.6775, 0.67225],
-    "dim 0.1 mag, 1200 d": [0.75475, 0.75475, 0.33575, 0.33575],
-    "dim 0.2 mag, 300 d": [0.87325, 0.80475, 0.869, 0.804],
-    "dim 0.2 mag, 600 d": [0.8825, 0.882, 0.87925, 0.879],
-    "dim 0.2 mag, 1200 d": [0.77075, 0.77075, 0.7555, 0.7555],
-    "dim 0.3 mag, 300 d": [0.8715, 0.80575, 0.866, 0.80275],
-    "dim 0.3 mag, 600 d": [0.87575, 0.87525, 0.8785, 0.878],
-    "dim 0.3 mag, 1200 d": [0.75825, 0.75825, 0.7715, 0.7715],
+# Share of the valid dims selected (table of shares, equal errors) before imprecise visits were
+# ignored and more other visits allowed: 10 mmag with k_min 3 and 4, 20 mmag with 3 and 4.
+VALID_DIMS_BEFORE = {
+    "dim 0.1 mag, 300 d": [1.0, 0.9994, 0.9366, 0.8981],
+    "dim 0.1 mag, 600 d": [1.0, 1.0, 0.8185, 0.8065],
+    "dim 0.1 mag, 1200 d": [0.9987, 0.9987, 0.4357, 0.4357],
+    "dim 0.2 mag, 300 d": [1.0, 1.0, 1.0, 1.0],
+    "dim 0.2 mag, 600 d": [1.0, 1.0, 1.0, 1.0],
+    "dim 0.2 mag, 1200 d": [1.0, 1.0, 0.9993, 0.9993],
+    "dim 0.3 mag, 300 d": [1.0, 1.0, 1.0, 1.0],
+    "dim 0.3 mag, 600 d": [1.0, 1.0, 0.9997, 0.9997],
+    "dim 0.3 mag, 1200 d": [1.0, 1.0, 1.0, 1.0],
 }
 
 
@@ -240,32 +236,45 @@ def table():
         return json.load(f)
 
 
-@pytest.mark.parametrize("name", ["dim 0.1 mag, 600 d", "dim 0.3 mag, 1200 d",
+@pytest.mark.parametrize("name", ["dim 0.1 mag, 600 d", "dim 0.3 mag, 1200 d, 5 % imprecise visits",
                                   "step to faint, 0.3 mag", "step to bright, 0.3 mag",
                                   "brightening 0.3 mag, 1200 d", "eclipses 0.3 mag, duty 10 %",
                                   "sinus 0.1 mag, 2500 d"])
 def test_table_of_shares_is_current(name):
     tab = table()
-    assert tab["simulation"] == RS.SIM and list(tab["shares"]) == list(RS.SHAPES)
+    assert tab["simulation"] == RS.SIM and list(tab["shares"]) == RS.CASES
     assert RS.shares(name, 0.02, RULE) == tab["shares"][name]["20 mmag"]
 
 
-def test_shares_of_dims_and_other_shapes():
-    # largest allowed share of all selected stars, k_min 3 and 4
-    limit = {"flat": (.001, .001), "2 % outliers": (.002, .001), "step": (.01, .01),
-             "brightening": (.015, .01), "linear fade": (.001, .001), "eclipses": (.09, .02),
-             "sinus 0.1 mag, 300 d": (.006, .003), "sinus 0.1 mag, 700 d": (.015, .015),
-             "sinus 0.1 mag, 1200 d": (.09, .09), "sinus 0.1 mag, 2500 d": (.06, .06),
-             "sinus 0.1 mag, 5000 d": (.004, .003)}
-    for name, row in table()["shares"].items():
-        cells = [row[s][k] for s in ("10 mmag", "20 mmag") for k in ("k3", "k4")]
-        if name.startswith("dim"):
-            for cell, before in zip(cells, DIMS_BEFORE[name]):
-                assert cell["outside_le1"] > before - 0.02
-            continue
+def test_shares_of_valid_dims():
+    shares = table()["shares"]
+    for name in RS.DIMS:
+        got = [cell["valid_outside_le1"] + cell["valid_outside_ge2"]
+               for row in shares[name].values() for cell in row.values()]
+        if name in VALID_DIMS_BEFORE:
+            assert all(a > b - 0.01 for a, b in zip(got, VALID_DIMS_BEFORE[name])), name
+        elif name.endswith(", 5 % imprecise visits"):
+            assert min(got) >= 0.95, name
+
+
+def test_shares_of_other_shapes():
+    # upper bounds of all selected stars, measured values plus a margin; k_min 3 and 4. Small
+    # steps do pass: at a few widths some visits of the faint state look normal by chance
+    limit = {"flat": (.001, .001), "2 % outliers": (.002, .001),
+             "brightening": (.015, .012), "linear fade": (.001, .001), "eclipses": (.09, .02),
+             "sinus 0.1 mag, 300 d": (.009, .007), "sinus 0.1 mag, 700 d": (.015, .015),
+             "sinus 0.1 mag, 1200 d": (.09, .09), "sinus 0.1 mag, 2500 d": (.065, .065),
+             "sinus 0.1 mag, 5000 d": (.006, .003)}
+    for side in ("faint", "bright"):
+        for depth, most in ((0.1, (.08, .065)), (0.15, (.08, .06)), (0.2, (.055, .045)),
+                            (0.3, (.03, .025))):
+            limit[f"step to {side}, {depth} mag"] = most
+    shares = table()["shares"]
+    for name in RS.SHAPES:
         top, = (v for k, v in limit.items() if name.startswith(k))
-        for cell, most in zip(cells, top * 2):
-            assert cell["outside_le1"] + cell["outside_ge2"] < most, name
+        for row in shares[name].values():
+            for cell, most in zip(row.values(), top):
+                assert cell["outside_le1"] + cell["outside_ge2"] < most, name
 
 
 def test_order_of_stars_and_single_precision():
