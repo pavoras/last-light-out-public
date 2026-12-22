@@ -1,0 +1,30 @@
+{
+  "experiment": "T013",
+  "description": "Survey of artefacts among sources with runs of faint visits, S1 development cells",
+  "_notes": [
+    "files_sha256: sha256 of the sorted file names of the S1 draw (T004), one per line.",
+    "definitions: a run is made of visits fainter than the source's median by at least floor_mag and n_widths predicted widths (T008), at most one normal visit between them. loose: no further condition. t012: the definition that left 722 sources in T012.",
+    "controls: sources of the same file without two neighbouring faint visits at the loose floor, G within dmag, number of visits within visits_rel (at least 1), else within visits_rel_wide (at least 2); their tested visits are as many consecutive visits closest to the middle of the partner's run.",
+    "shared: reference stars are other sources of the level-8 cell with a visit within window_d and a median G within dmag, not in the same or an adjacent level-12 pixel, and with at most quiet_share (at least 1) of their visits outside the tested window deviating. A visit is shared if at least min_share of the references are faint (reference_floor_mag, n_widths), at least usual_factor times their usual share, with a binomial probability below p_max; or if their median shift is at least shift_share of the visit's depth.",
+    "colour: BP and RP depths from visits with at least min_transits transits in the band."
+  ],
+  "files_sha256": "c790e8dde7650aaab1280f595d041a2ef132388aa0bdcbe8eb4b52674115eaf9",
+  "g_min": 14.5,
+  "g_max": 19.0,
+  "g_step": 0.5,
+  "min_visits": 5,
+  "visit_class_edges": [5, 8, 16, 32, 64],
+  "n_widths": 5.0,
+  "definitions": {
+    "loose": {"floor_mag": 0.15, "min_run": 2, "min_span_d": 0.0, "max_elsewhere": null, "recurrent": true},
+    "t012": {"floor_mag": 0.2, "min_run": 3, "min_span_d": 100.0, "max_elsewhere": 1, "recurrent": false}
+  },
+  "controls": {"per_source": 2, "dmag": 0.25, "visits_rel": 0.1, "visits_rel_wide": 0.25},
+  "shared": {"window_d": 0.5, "dmag": 1.5, "quiet_share": 0.1, "min_references": 20,
+             "reference_floor_mag": 0.1, "min_share": 0.05, "usual_factor": 5.0, "p_max": 1e-4,
+             "shift_share": 0.25},
+  "colour": {"min_transits": 3, "min_run_visits": 2, "min_other_visits": 3, "n_errors": 3.0,
+             "same_share": 0.25, "absent_share": 0.5},
+  "sheet": {"sources": 100, "controls": 40, "min_visits": 16, "per_page": 20},
+  "seed": "LLO-T013-2026-12-22"
+}
