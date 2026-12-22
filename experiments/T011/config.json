@@ -1,0 +1,104 @@
+{
+  "experiment": "T011",
+  "description": "Coverage of published dips and fades (>= 100 d, >= 0.2 mag, discovered by surveys other than Gaia) by the Gaia DR4 variability tables; no Gaia light curve is read",
+  "window_mjd": [56863.0, 58868.0],
+  "date_split_mjd": 58178.0,
+  "min_days_in_window": 100.0,
+  "min_depth_mag": 0.2,
+  "sources": {
+    "asassn_slow": {
+      "ref": "arXiv:2507.07174", "survey": "ASAS-SN", "group": "main",
+      "url": "https://arxiv.org/e-print/2507.07174", "member": "anc/Candidates.csv",
+      "rule": "whole ancillary table (g 14.5-15); optical slope > 0 is fading; keep slope * 5.49 yr >= 0.2 mag and Delta g >= 0.3 mag; rows classed as novae are dropped; positions from the 2MASS designation. The companion list for g 13-14.5 (arXiv:2501.14058) is not in its source package and is not used"
+    },
+    "asassn_dippers": {
+      "ref": "arXiv:2507.19594", "survey": "ASAS-SN", "group": "main",
+      "url": "https://arxiv.org/e-print/2507.19594", "member": "main.tex",
+      "rule": "whole table of 31 objects; keep maximum dip duration >= 100 d, depth >= 0.2 mag and a tabulated dip start inside the window at least 100 d before its end (only the most recent dip is dated)"
+    },
+    "ztf_ms_dippers": {
+      "ref": "arXiv:2508.03964", "survey": "ZTF", "group": "main",
+      "url": "https://arxiv.org/e-print/2508.03964", "member": "sample631.tex",
+      "rule": "all rows printed in the arXiv table (excerpt of the 81); event measured on ZTF r light curves by ztf_rule"
+    },
+    "ztf_nap_yso": {
+      "ref": "arXiv:2203.09633", "survey": "ZTF", "group": "main_yso",
+      "url": "https://raw.githubusercontent.com/HarritonResearchLab/NAPYSOs/HEAD/results/results.csv",
+      "rule": "whole table of 323 variable young stars; event measured on ZTF r light curves by ztf_rule"
+    },
+    "ztf_vyscl": {
+      "ref": "arXiv:2411.07744", "survey": "ZTF", "group": "main_cv",
+      "url": "https://arxiv.org/e-print/2411.07744", "member": "main.tex",
+      "rule": "all systems of the complete list with ZTF data; coordinates from the VSX name service; event measured on ZTF r light curves by ztf_rule"
+    },
+    "vvv_dipping": {
+      "ref": "arXiv:2401.14471", "survey": "VVV", "group": "infrared",
+      "url": "https://arxiv.org/e-print/2401.14471", "member": "anc/Table1a_222_formatted.asc",
+      "rule": "all sources of Table 1a initially classified as dipping giant or dipping YSO; event measured on the published 1-day-binned Ks light curves by vvv_rule"
+    },
+    "ogle_cbo": {
+      "ref": "arXiv:2605.08470", "survey": "OGLE", "group": "periodic",
+      "url": "https://arxiv.org/e-print/2605.08470", "member": "paper.tex",
+      "rule": "whole catalogue of 30; keep period times smallest occultation width >= 100 d and I amplitude >= 0.2 mag"
+    },
+    "ztf_cbo": {
+      "ref": "arXiv:2601.16828", "survey": "ZTF", "group": "periodic",
+      "url": "https://arxiv.org/e-print/2601.16828", "member": "main_latest.tex",
+      "rule": "the six systems found by the paper; keep occultation duration >= 100 d (depths stated as >~ 1 mag)"
+    },
+    "rcb": {
+      "ref": "arXiv:2412.16393", "survey": "ASAS-SN, OGLE, ASAS, AAVSO and others", "group": "rcb",
+      "url": "https://zenodo.org/api/records/15671659/files/rcb_decline_frames.zip/content",
+      "url_positions": "https://zenodo.org/api/records/15671659/files/all_hdc.csv/content",
+      "rule": "all R CrB and DY Per stars with a tabulated decline overlapping the window for >= 100 d; one entry per star, the longest overlap is used; depth is not tabulated"
+    },
+    "ztf_ulens_a": {
+      "ref": "arXiv:2311.18627", "survey": "ZTF", "group": "microlensing",
+      "url": "https://arxiv.org/e-print/2311.18627", "members": ["table_high.tex", "table_possible.tex"],
+      "rule": "all rows with Einstein time >= 50 d and peak inside the window (first solution)"
+    },
+    "ztf_ulens_b": {
+      "ref": "arXiv:2001.09584", "survey": "ZTF", "group": "microlensing",
+      "url": "https://arxiv.org/e-print/2001.09584", "member": "microlensing_ZTF.tex",
+      "rule": "as ztf_ulens_a"
+    }
+  },
+  "ztf_rule": {
+    "url": "https://db.ztf.snad.space/api/v3/data/dr24/circle/full/json", "note": "public ZTF data release 24 through the SNAD database (good observations only); the IRSA service took about 100 s per position", "filter": "zr", "radius_arcsec": 1.5,
+    "baseline": "median of all nightly medians of the full light curve",
+    "running_window_d": 20.0, "faint_by_mag": 0.2, "max_gap_d": 150.0, "min_nights": 10,
+    "event": "longest run of nights in the window whose running median is fainter than the baseline by faint_by_mag; kept if it spans >= min_days_in_window; depth = median of the run minus baseline"
+  },
+  "vvv_rule": {"running_window_d": 20.0, "faint_by_mag": 0.2, "max_gap_d": 250.0, "min_nights": 3},
+  "dedupe_arcsec": 2.0,
+  "match": {
+    "table": "gaiadr4.gaia_source", "cone_arcsec": 5.0, "accept_arcsec": 1.5,
+    "ref_epoch_from_table": true,
+    "note": "candidates are moved with their proper motion to the epoch of the list; nearest within accept_arcsec; ambiguous if a second candidate lies within accept_arcsec and is less than 2 mag fainter than the nearest",
+    "list_epoch": {"asassn_slow": 2000.0, "asassn_dippers": 2016.0, "ztf_ms_dippers": 2016.0, "ztf_nap_yso": 2016.0, "ztf_vyscl": 2000.0, "vvv_dipping": 2014.0, "ogle_cbo": 2010.0, "ztf_cbo": 2016.0, "rcb": 2016.0, "ztf_ulens_a": 2019.0, "ztf_ulens_b": 2019.0}
+  },
+  "holdout": "positions in a held-out level-8 cell are dropped before any Gaia query and only counted; every returned source_id is checked again",
+  "tables": ["vari_summary", "vari_classifier_result", "all_source_flags", "all_source_photometry", "science_alerts", "alerts_mixedin_sourceids"],
+  "definitions": {
+    "A": "no row in vari_summary",
+    "B_any": "no best class, no row in a class-specific vari table (in_vari_* flags other than the feature, classifier and unsupervised tables) and no science alert",
+    "B_dip": "best class not RCB, no row in vari_microlensing, no science alert (only these point to a dimming or to a single event)",
+    "C": "relative spread phot_g_flux_standard_deviation / phot_g_flux_median not above the 99th percentile of reference sources of the same G bin and |b| class",
+    "D": "fails one simple preselection on vari_summary: num_selected_g_fov >= 20, skewness_mag_g_fov > 0.8 and range_mag_g_fov > 0.25"
+  },
+  "specific_flags_excluded": ["in_vari_gvd_classifier_feature", "in_vari_classifier_feature", "in_vari_classifier_result", "in_vari_unsupervised"],
+  "reference": {"seed": 11, "cells_low_b": 200, "cells_high_b": 200, "b_split_deg": 10.0, "bright_limit": 14.5, "faint_limit": 21.0, "faint_mod_low_b": 60, "faint_mod_high_b": 6, "g_bin": 0.5, "min_per_bin": 100, "quantile": 0.99},
+  "bins": {
+    "g_edges": [14.5, 17.0, 19.0], "g_labels": ["G<14.5", "14.5-17", "17-19", "G>=19"],
+    "sky": "|b| < 10 / >= 10 deg, Magellanic Clouds separate (within 6 deg of the LMC or 4 deg of the SMC centre)",
+    "date": "event midpoint inside the window before / after 2018-03-01; slow trends and periodic systems are 'throughout'"
+  },
+  "interval": "exact binomial (Clopper-Pearson), 95 %",
+  "other_surveys": {
+    "_note": "estimate from nominal limits, not from light curves; magnitudes are compared with DR4 G; precision per night",
+    "min_days_inside": 30.0, "min_days_outside": 60.0, "precision_fraction_of_depth": 0.3333, "end_mjd": 60676.0,
+    "ASAS-SN": {"start_mjd_north": 56300.0, "start_mjd_south": 56700.0, "dec": [-90, 90], "mag": [10.0, 12.0, 14.0, 15.0, 16.0, 17.0], "sigma": [0.02, 0.02, 0.03, 0.05, 0.10, 0.25]},
+    "ZTF": {"start_mjd_north": 58194.0, "start_mjd_south": 58194.0, "dec": [-28, 90], "mag": [13.0, 14.0, 17.0, 18.0, 19.0, 20.0, 20.6], "sigma": [0.02, 0.015, 0.02, 0.03, 0.05, 0.12, 0.2]},
+    "ATLAS": {"start_mjd_north": 57300.0, "start_mjd_south": 57300.0, "dec": [-45, 90], "mag": [12.5, 14.0, 16.0, 17.0, 18.0, 19.0], "sigma": [0.02, 0.02, 0.03, 0.05, 0.10, 0.25]}
+  }
+}
