@@ -98,3 +98,19 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Outcome of the draw: 3,282 files, 12,185,260,668 rows, 708.2 GB; 21-432 files per stratum. All 348 files of T004 are among them, in the same strata. The extension to download is the other 2,934 files: 10,892,557,052 rows, 633.1 GB. It spans 75,475 cells, of which 15,170 are held out, 37,397 are development and 18,424 validation cells; 5,596 cut edge cells are excluded as before (D009; 4,484 open, 1,112 held out). sha256 of the sorted lists: full draw `3283550bbb9cd2580cd4c03eef07c5ed43569fba7ac9d6d884eeed967d35cd90`, extension `b3c6234bbc71bffcbee1eaaad61238b90e40129ba1d8e8ee524a8cf7528e2513`.
 - Hold-out: unchanged. Rows of held-out sources are dropped on read, before anything is stored, and only counted; every stored file is read again to check that none is left. The reduction code is the version used for the later files of T004 (2eb02da).
 - Earlier tests: the confirmation uses of S2P1, S2P2 and S2P3 (T006, T008, T009) are unaffected. Their file lists were drawn from the 348 files of T004 and stay as recorded; no file of the extension was read for them. The extension files have not been used for any selection or test; each later use gets its own ledger line.
+
+## T011 (2026-12-22): coverage of published dips and fades by Gaia's own tables
+
+- Question: what share of dips and fades of 100 days or more discovered by surveys other than Gaia is absent from the DR4 variability tables, and what share could be confirmed by a survey other than the discovering one? No light curve is searched.
+- Data: published event lists of other surveys, resolved to DR4 source identifiers by position; `vari_summary` and the other DR4 variability, microlensing and alert tables for these identifiers only. Events in held-out cells are dropped by code and only counted.
+- Settings: `experiments/T011/config.json`, committed before the tables are queried. Reported by magnitude (G < 14.5, 14.5-17, 17-19, fainter), sky region and event date (before or after March 2018), with exact binomial intervals. Known biases: published events are the more conspicuous ones and favour the north and the years after 2018.
+- Use: decides whether the full pass can find anything outside Gaia's tables (D011). It cannot establish that a single event is new.
+- Outcome: open.
+
+## T012 (2026-12-22): one-sided outlier runs and reference stars on the S1 development cells
+
+- Question: how often do sources at 14.5 <= G < 19 show one, two, three or more consecutive visits fainter than their median by at least 0.1 mag and five predicted widths, compared with the same count for brighter visits and with independent outliers? How many reference stars does a shared-epoch test find per visit?
+- Data: visit series and D1/D3 scores of the S1 development cells from run 3 of T005; validation cells, held-out cells and the files of T010 are not read.
+- Settings: `scripts/t012.py` and `experiments/T012/config.json`, committed before the run.
+- Use: design of the detector rule and the veto (D011). Counts per group only; no source is named as a candidate, and no rate of events is derived.
+- Outcome: open.
