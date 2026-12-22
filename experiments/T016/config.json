@@ -1,24 +1,29 @@
 {
   "experiment": "T016",
-  "description": "Share of population stars among the S1 development sources and a first completeness of the run statistic for box dims, for the forecast (design only)",
+  "description": "Share of population stars among the S1 development sources and a first completeness of the run statistic for planted dims, for the forecast (design only)",
   "_notes": [
     "File list, range of G, noise widths and the run statistic are those of T015.",
     "Sample: the n_sample sources with the smallest sha256(seed:source_id) among all sources counted by T015. hash_share: only sources whose hash lies below this share of its range are decoded; it must leave more than n_sample of them.",
     "data_window_d: mission start and end of T001 in the time of the visit files (JD - 2455197.5). Starts are uniform from one duration before the window to its end; fully inside: start and end of the dim lie in the window.",
     "population: least number of visits (from the light curve), parallax over error and RUWE; main sequence as in the look-up of T015. The neighbour cut is not included.",
-    "depths and durations are true values of box dims. right_bin: measured depth and duration of the headline range, lower edge included, upper edge not.",
-    "outlier_widths: residuals beyond this many predicted widths are not scaled with the error: bright ones keep their excess flux, faint ones their relative depth.",
+    "Seed, n_sample and hash_share decide the sample; everything else can be changed without a new one.",
+    "right_bin: range of the headline, for true and for measured depth and duration; measured values: lower edge included, upper edge not.",
+    "headline_dims: dims per host, shape and convention with depth and duration drawn log-uniform within right_bin. depths and durations: grid of true values, starts: dims per host, shape and cell of it. Shapes: box; fast fall in the first tenth of the duration with linear recovery in mag, same peak depth and total duration.",
+    "min_hosts: groups with fewer hosts are given by their number only.",
+    "outlier_widths: residuals beyond this many predicted widths are not scaled with the error: bright ones keep their excess flux, faint ones their relative depth. The plan lets both keep their flux; for faint ones the rule used here makes the visit less deep, never deeper, so that its level is not overstated: the more cautious choice for the completeness.",
     "error_curve_step: width in G of the bins of the median error of one transit, from which the change of the error with G is interpolated.",
-    "stars: numbers of stars for which limits are given besides the development cells."
+    "stars: planned numbers of stars for which limits are given besides the development cells; planned_development_stars: the number of the same plan for the development cells. Limits are given for the planned numbers and for these times measured over planned number of the development cells."
   ],
   "seed": "LLO-T016-2026-12-22",
   "n_sample": 6000,
   "hash_share": 0.0035,
   "data_window_d": [1666.0, 3671.0],
   "population": {"min_visits": 32, "min_snr": 10.0, "max_ruwe": 1.4},
-  "depths_mag": [0.1, 0.15, 0.2, 0.3, 0.5],
-  "durations_d": [100.0, 200.0, 300.0, 600.0, 1200.0],
-  "starts": 48,
+  "depths_mag": [0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6],
+  "durations_d": [100.0, 200.0, 300.0, 450.0, 600.0, 900.0, 1200.0, 1500.0],
+  "starts": 24,
+  "headline_dims": 192,
+  "min_hosts": 20,
   "k_min": 4,
   "levels": [3.0, 4.0, 5.0],
   "right_bin": {"depth_mag": [0.2, 0.5], "duration_d": [300.0, 1200.0]},
@@ -27,5 +32,6 @@
   "bootstrap": 2000,
   "confidence": 0.95,
   "k_max": 5,
+  "planned_development_stars": 290000,
   "stars": {"1.3M": 1300000, "2.2M": 2200000}
 }

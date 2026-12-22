@@ -68,9 +68,10 @@ def test_series_are_those_of_t015():
     col, n, s = W.series(h, v, Q.TABLE, TCFG, RULE)
     assert col["source_id"].size == c["stars"] == 200 and (n == 39).all() and s["t"].size == 200 * 39
     off = np.r_[0, np.cumsum(n)]
-    L, first, last, depth, dur = W.runs(off, s["t"], s["g"], s["eg"], s["ntr"], Q.TABLE, TCFG, RULE, 4)
+    L, first, last, depth, dur, med = W.runs(off, s["t"], s["g"], s["eg"], s["ntr"], Q.TABLE, TCFG, RULE, 4)
     assert np.flatnonzero(np.isfinite(L)).tolist() == [50] and L[50] == R["L_k4"][0]
     assert depth[50] == R["depth_k4"][0] and dur[50] == R["duration_k4"][0]
+    assert np.array_equal(med, meds(off, s["g"]))
     # the selection of sources before decoding changes nothing
     keep = np.arange(200) % 7 == 1
     c2, n2, s2 = W.series(*B.subset_v(h, v, keep), Q.TABLE, TCFG, RULE)
@@ -82,7 +83,7 @@ def test_error_curve_and_ratio():
     g = np.random.default_rng(2).uniform(14.5, 19, 6000)
     e = 10 ** (-3 + .1 * (g - 14.5) + .02 * (g - 14.5) ** 2)
     c = W.error_curve(g, e, .5)
-    q = W.error_ratio(c, np.array([15., 17, 18.8]), .5)
+    q = [W.error_ratio(c, x, .5) for x in (15., 17, 18.8)]
     want = 10 ** (.05 + .02 * (np.array([1., 3, 4.8]) ** 2 - np.array([.5, 2.5, 4.3]) ** 2))
     assert np.allclose(q, want, rtol=.04) and np.allclose(W.error_ratio(CURVE, 18.9, .4), 10**.1)
     with pytest.raises(ValueError, match="too few"):
@@ -95,9 +96,9 @@ def test_plant_keeps_residuals_in_predicted_widths():
     med = meds(off, v["g"])
     host, one = np.array([0, 0, 2]), np.ones(3)
     s0, d = np.array([WIN[0] - 1, 2500., 2500.]), np.array([3000., 600, 600])
-    q = 10 ** .1
+    q = 10 ** (.25 * .3)
     o, t, g, eg, ntr = W.plant(off, v["t"], v["g"], v["eg"], v["ntr"], med, Q.TABLE, W.EDGES,
-                               host, s0, d, .3 * one, q * one, 5.0)
+                               host, s0, d, .3 * one, 0, *CURVE, 5.0)
     assert np.diff(o).tolist() == [60] * 3
     F, st = widths(off, v, med)
     s, r = Q.TABLE[2]
@@ -119,6 +120,46 @@ def test_plant_keeps_residuals_in_predicted_widths():
     assert F[5] > 2 and F[6] < .6 and v["t"][6] < s0[0] + d[0]
 
 
+def test_fast_fall_has_the_same_peak_and_duration():
+    off, v = stars(1, noise=0.)
+    s0, d = 2300., 1000.
+    v["t"][30] = s0 + 100                               # one visit at the peak
+    med = meds(off, v["g"])
+    one = np.ones(1)
+    g = W.plant(off, v["t"], v["g"], v["eg"], v["ntr"], med, Q.TABLE, W.EDGES, np.array([0]), s0 * one, d * one,
+                .4 * one, W.SHAPES.index("fast_fall"), *CURVE, 5.0)[2]
+    u = (v["t"] - s0) / d
+    want = np.interp(u, [0, .1, 1], [0, .4, 0], left=0, right=0)
+    assert np.allclose(g - med[0], want, atol=1e-9) and np.isclose((g - med[0]).max(), .4)
+
+
+def test_faint_outliers_never_raise_the_level():
+    """Multiplied faint outliers are less deep than with their flux kept; the level is not higher."""
+    off, v = stars(40, noise=1.0, seed=5)
+    rng = np.random.default_rng(3)
+    v["g"][rng.random(v["g"].size) < .08] += .25
+    med, n = meds(off, v["g"]), 40
+    host, one = np.arange(n), np.ones(n)
+    s0, d = 2300. * one, 700. * one
+    new = W.plant(off, v["t"], v["g"], v["eg"], v["ntr"], med, Q.TABLE, W.EDGES, host, s0, d, .3 * one, 0, *CURVE, 5.0)
+    F, st = widths(off, v, med)
+    s, r = Q.TABLE[2]
+    z = T.A_MAG * (1 - F) / (s * np.hypot(v["eg"] * F, r * st))
+    f = 10 ** -.12
+    k = (z > 5) & (v["t"] >= 2300) & (v["t"] <= 3000) & (f + F - 1 > 0)
+    F2 = 10 ** (-.4 * (new[2] - np.repeat(med, 60)))
+    assert k.sum() > 20 and (F2[k] > (f + F - 1)[k]).all()
+    g, e = new[2].copy(), new[3].copy()
+    g[k] = np.repeat(med, 60)[k] - 2.5 * np.log10((f + F - 1)[k])
+    e[k] = (new[3] * F2)[k] / (f + F - 1)[k]
+    a = W.runs(*new, Q.TABLE, TCFG, RULE, 4)[0]
+    b = W.runs(new[0], new[1], g, e, new[4], Q.TABLE, TCFG, RULE, 4)[0]
+    ok = np.isfinite(a) & np.isfinite(b)
+    for lev in CFG["levels"]:
+        assert (a >= lev).sum() <= (b >= lev).sum()
+    assert ok.sum() > 20 and np.mean(b[ok] - a[ok]) >= 0
+
+
 def test_starts():
     s = W.starts("x", [5, 6], [100., 1200.], 48, WIN)
     assert s.shape == (2, 2, 48) and np.array_equal(s[1], W.starts("x", [6], [100., 1200.], 48, WIN)[0])
@@ -132,7 +173,12 @@ def test_starts():
 
 
 def small(**kw):
-    return {**CFG, "depths_mag": [.05, .3], "durations_d": [100.0, 600.0], "starts": 24, **kw}
+    return {**CFG, "depths_mag": [.05, .3], "durations_d": [100.0, 600.0], "starts": 24, "headline_dims": 24, **kw}
+
+
+def index(cfg, **kw):
+    """Indices of the cells with these values."""
+    return [i for i, c in enumerate(W.cells(cfg)) if all(c[k] == x for k, x in kw.items())]
 
 
 def run(cfg, off, v, sid=None):
@@ -147,20 +193,64 @@ def test_inject_counts_against_single_series():
     C = run(cfg, off, v)
     assert C["before"][:, 0].tolist() == [False, True, False, False, False]
     S, med = W.starts(cfg["seed"], np.arange(5), cfg["durations_d"], 24, WIN), meds(off, v["g"])
-    for h, i, j in np.ndindex(5, 2, 2):
-        n = np.zeros((2, 3, 2), int)
-        for s0 in S[h, j]:
-            d, m = cfg["durations_d"][j], cfg["depths_mag"][i]
-            new = W.plant(off, v["t"], v["g"], v["eg"], v["ntr"], med, Q.TABLE, W.EDGES, np.array([h]),
-                          np.array([s0]), np.array([d]), np.array([m]), W.error_ratio(CURVE, med[[h]], m), 5.0)
-            L, a, b, dep, dur = (x[0] for x in W.runs(*new, Q.TABLE, TCFG, RULE, 4))
-            for l, lev in enumerate(cfg["levels"]):
-                if L >= lev and a <= s0 + d and b >= s0:
-                    bin_ = .2 <= dep < .5 and 300 <= dur < 1200
-                    n[0, l] += [1, bin_]
-                    n[1, l] += np.array([1, bin_]) * (WIN[0] <= s0 and s0 + d <= WIN[1])
-        assert np.array_equal(C["hits"][h, i, j], n)
-    assert (C["trials"][:, :, 0] == 24).all() and (C["trials"][:, 1, 1] < 24).all()
+    H = W.headline_draws(cfg["seed"], np.arange(5), cfg)
+    assert C["dims"].shape == (5, len(W.cells(cfg)), 2)
+
+    def one(h, shape, m, d, s0):
+        """Recovered per level and kind."""
+        new = W.plant(off, v["t"], v["g"], v["eg"], v["ntr"], med, Q.TABLE, W.EDGES, np.array([h]),
+                      np.array([s0]), np.array([d]), np.array([m]), shape, *CURVE, 5.0)
+        L, a, b, dep, dur, _ = (x[0] for x in W.runs(*new, Q.TABLE, TCFG, RULE, 4))
+        bin_ = .2 <= dep < .5 and 300 <= dur < 1200
+        return np.array([[1, bin_, 0] if L >= lev and a <= s0 + d and b >= s0 and not C["before"][h, l] else [0, 0, 0]
+                         for l, lev in enumerate(cfg["levels"])], float)
+    for h, (c, cell) in ((h, x) for h in range(5) for x in enumerate(W.cells(cfg))):
+        shape, n = W.SHAPES.index(cell["shape"]), np.zeros((2, 3, 3))
+        if cell["cell"] == "grid":
+            m, d = cell["depth_mag"], cell["duration_d"]
+            for s0 in S[h, cfg["durations_d"].index(d)]:
+                r = one(h, shape, m, d, s0)
+                n[0] += r
+                n[1] += r * (WIN[0] <= s0 and s0 + d <= WIN[1])
+            assert C["trials"][h, c, 0] == 24
+        else:
+            for x in range(2):
+                for m, d, s0 in H[x][:, h].T:
+                    n[x] += one(h, shape, m, d, s0) * ((WIN[1] - WIN[0] + d) / W.YEAR if x == 0 else 1)
+        assert np.allclose(C["hits"][h, c], n)
+    assert C["hits"][0].sum() > 0 == C["hits"][1, :, :, 0].sum()        # no dim of the star with a run of its own
+
+
+def test_headline_draws():
+    H = W.headline_draws("x", np.arange(300), CFG)
+    assert np.array_equal(H[:, :, 7:8], W.headline_draws("x", [7], CFG))
+    for x in range(2):
+        m, d, s = H[x].reshape(3, -1)
+        for y, (lo, hi) in ((m, (.2, .5)), (d, (300, 1200))):
+            assert lo <= y.min() and y.max() <= hi
+            assert abs(np.mean(np.log(y / lo) / np.log(hi / lo)) - .5) < .01
+        assert (s >= WIN[0] - (d if x == 0 else 0)).all() and (s + (0 if x == 0 else d) <= WIN[1] + 1e-6).all()
+    assert abs(np.corrcoef(m, d)[0, 1]) < .02
+
+
+def test_median_outside_the_range_is_no_hit():
+    cfg = small(depths_mag=[.3], durations_d=[1500.0])
+    off, v = stars(30, g0=18.9, nv=80, err=.012)
+    C = run(cfg, off, v)
+    c = index(cfg, shape="box", cell="grid")[0]
+    hits = C["hits"][:, c, 1, 0].sum(0)
+    S = W.starts(cfg["seed"], np.arange(30), [1500.0], 24, WIN)[:, 0]
+    med, n = meds(off, v["g"]), np.zeros(2, int)
+    for h in range(30):
+        k = 24
+        new = W.plant(off, v["t"], v["g"], v["eg"], v["ntr"], med, Q.TABLE, W.EDGES, np.full(k, h), S[h],
+                      np.full(k, 1500.), np.full(k, .3), 0, *CURVE, 5.0)
+        r = W.runs(*new, Q.TABLE, TCFG, RULE, 4)
+        inside = (S[h] >= WIN[0]) & (S[h] + 1500 <= WIN[1])
+        found = inside & (r[0] >= 3) & (r[1] <= S[h] + 1500) & (r[2] >= S[h])
+        n += [(found & (r[5] < 19)).sum(), (found & (r[5] >= 19)).sum()]
+    # a dim over more than half of the visits moves the median beyond 19
+    assert hits[[0, 2]].tolist() == n.tolist() and n[1] > 20
 
 
 def test_completeness_of_easy_and_impossible_dims():
@@ -168,17 +258,36 @@ def test_completeness_of_easy_and_impossible_dims():
     off, v = stars(60, nv=80)
     C = run(cfg, off, v)
     w = W.resample(600, 60, 500, "b")
-    rows = pd.DataFrame(W.completeness(C, {"a": np.ones(60, bool)}, {"all": np.ones(60, bool)}, w, cfg))
-    r = rows.set_index(["level", "depth_mag", "duration_d", "convention"])
+    few = np.arange(60) < 19
+    rows = pd.DataFrame(W.completeness(C, {"a": np.ones(60, bool)}, {"all": np.ones(60, bool), "few": few}, w, cfg))
+    x = rows[rows.group == "few"]                       # only the number of hosts
+    assert len(x) == 1 and x.hosts.item() == 19 and x.drop(columns=["hosts_set", "group", "hosts"]).isna().all(axis=None)
+    rows = rows[rows.group == "all"]
+    assert set(rows["shape"]) == {"box", "fast_fall"} and set(rows.cell) == {"headline", "grid"}
+    r = rows[(rows["shape"] == "box") & (rows.cell == "grid")].set_index(["level", "depth_mag", "duration_d", "convention"])
     easy, wide = r.loc[(3., .3, 600., "fully_inside")], r.loc[(3., .3, 600., "all_starts")]
     # the two normal visits needed on each side are all that is lost: about 2 x 50 of 1,405 d
-    assert easy.completeness > .85 and easy.right_bin > .8 and easy.completeness_low < easy.completeness < easy.completeness_high
-    assert abs(wide.completeness - easy.completeness * 1405 / 2605) < .08
+    assert easy.selected > .85 and easy.right_bin > .8 and easy.selected_low < easy.selected < easy.selected_high
+    assert abs(wide.selected - easy.selected * 1405 / 2605) < .08
     none = r.loc[(3., .05, 600., "all_starts")]         # below the least depth of a faint visit
-    assert none.completeness == 0 and none.completeness_high == pytest.approx(1 - .025 ** (1 / 60))
+    assert none.selected == 0 and none.selected_high == pytest.approx(1 - .025 ** (1 / 60))
     assert r.loc[(3., .3, 100., "all_starts")].right_bin < .02
-    c = r.completeness.unstack("level")
+    c = r.selected.unstack("level")
     assert (c[3.] >= c[4.]).all() and (c[4.] >= c[5.]).all()
+    h = rows[(rows.cell == "headline") & (rows.level == 3)].set_index(["shape", "convention"])
+    assert (h.selected_low <= h.selected).all() and (h.right_bin <= h.selected).all()
+    # the faint part of a fast fall is shorter and less deep: fewer are measured in the bin
+    assert h.right_bin["box", "fully_inside"] > h.right_bin["fast_fall", "fully_inside"] > 0
+    # 600 d is the only duration of this grid in the bin, 0.3 mag the only depth
+    low = rows[rows.least_favourable_for != ""]
+    assert set(low.depth_mag) == {.3} and set(low.duration_d) == {600.} and set(low["shape"]) == {"box", "fast_fall"}
+
+
+def test_least_favourable_cell_lies_in_the_bin():
+    meta = W.cells(CFG)
+    v = np.array([(c["depth_mag"] - .4) ** 2 + 1e-6 * c["duration_d"] if c["cell"] == "grid" else -1. for c in meta])
+    got = [meta[i] for i in sorted(W.least(-v, CFG))]
+    assert [(c["shape"], c["depth_mag"], c["duration_d"]) for c in got] == [("box", .2, 1200.), ("fast_fall", .2, 1200.)]
 
 
 def test_interval_respects_repeated_use_of_a_host():
@@ -191,6 +300,8 @@ def test_interval_respects_repeated_use_of_a_host():
     lo1, hi1 = W.binomial(50000, 100000)
     assert hi - lo > 20 * (hi1 - lo1)
     assert np.isclose(w.sum(1).mean() / 1000, .1, atol=.002) and np.isclose(w.sum(1).std(), 90**.5, rtol=.1)
+    many = W.ratio(np.stack([hits, trials], 1), np.stack([trials, trials], 1), w)
+    assert many[0].tolist() == [.5, 1] and many[1][0] == lo and many[1][1] == pytest.approx(.025 ** .01)
     assert W.ratio(trials, trials, w)[1] == pytest.approx(.025 ** .01) and np.isnan(W.ratio(hits * 0, hits * 0, w)[0])
 
 
@@ -237,16 +348,26 @@ def test_upper_limit():
 
 def test_limits():
     cfg = {**small(), "depths_mag": [.3], "levels": [3.0], "durations_d": [600.0]}
-    n = 200
-    C = {"trials": np.full((n, 1, 2), 20), "hits": np.zeros((n, 1, 1, 2, 1, 2), int)}
-    C["hits"][:, 0, 0, 0, 0, 0], C["hits"][:, 0, 0, 1, 0, 0] = 10, 16
-    rows = W.limits(C, {"a": np.ones(n, bool)}, W.resample(2000, n, 2000, "b"), 2000, 3e6, cfg)
-    r = {x["stars_of"]: x for x in rows}
-    assert r["development"]["stars"] == 3e5 and r["1.3M"]["b_stars_x_completeness"] == pytest.approx(1.04e6)
-    assert np.isclose(r["1.3M"]["b_limit_k0"], 2.9957 / 1.04, rtol=1e-4)
-    assert np.isclose(r["1.3M"]["a_star_years"], .65e6 * 2605 / 365.25) and \
-        np.isclose(r["1.3M"]["a_limit_k5"], 10.513 / (.65 * 2605 / 365.25), rtol=1e-3)
-    assert 1 < r["development"]["b_limit_k0"] / (2.9957 / .24) < 1.02     # the number of stars is uncertain too
+    n, nc = 200, 4
+    C = {"trials": np.full((n, nc, 2), 20.), "hits": np.zeros((n, nc, 2, 1, 3))}
+    C["hits"][:, :, 0, 0, 0], C["hits"][:, :, 1, 0, 0] = 10, 16
+    C["hits"][:, :, 0, 0, 1], C["hits"][:, :, 1, 0, 1] = 5, 8
+    rows = W.limits(C, {"a": np.ones(n, bool), "b": np.arange(n) < 5}, W.resample(2000, n, 2000, "b"), 2000, 3e6, cfg)
+    assert rows[-1] == {"hosts_set": "b", "hosts": 5}
+    assert len(rows) == 1 + nc * 5
+    r = {x["stars_of"]: x for x in rows[:-1] if x["cell"] == "grid" and x["shape"] == "fast_fall"}
+    plan = r["1.3M as planned"]
+    assert r["development"]["stars"] == 3e5 and plan["b_stars_x_completeness_any"] == pytest.approx(1.04e6)
+    # each count with its own completeness: half of the dims are measured in the bin
+    assert np.isclose(plan["b_limit_k0_any"], 2.9957 / 1.04, rtol=1e-4)
+    assert np.isclose(plan["b_limit_k0_in_bin"], 2.9957 / .52, rtol=1e-4)
+    assert np.isclose(plan["a_star_years_any"], .65e6 * 2605 / 365.25) and \
+        np.isclose(plan["a_limit_k5_any"], 10.513 / (.65 * 2605 / 365.25), rtol=1e-3)
+    assert 1 < r["development"]["b_limit_k0_any"] / (2.9957 / .24) < 1.02     # the number of stars is uncertain too
+    # scaled with 3e5 measured over 2.9e5 planned, and with the scatter of the measured share
+    s = r["1.3M scaled"]
+    assert s["stars"] == pytest.approx(1.3e6 * 3e5 / 2.9e5)
+    assert 1 < s["b_limit_k0_any"] * s["stars"] / (plan["b_limit_k0_any"] * plan["stars"]) < 1.02
 
 
 # ------------------------------------------------------------------ files
@@ -340,16 +461,35 @@ def test_all_commands(tmp_path, monkeypatch, capsys):
     assert look["conditions"]["and RUWE"]["sources"] == (known & many & (s.source_id % 7 != 0)).sum() < \
         look["second_set_missing_ruwe_allowed"]["sources"]
 
+    good = (out / "lookup.parquet").read_bytes()
+    pd.read_parquet(out / "lookup.parquet").assign(ruwe=1.).to_parquet(out / "lookup.parquet")
+    with pytest.raises(B.ChainError, match="lookup.parquet"):
+        X.inject(out, res, **kw)
+    (out / "lookup.parquet").write_bytes(good)
+    # another grid needs no new draw, another seed does
+    cfg = X.load_config()
+    monkeypatch.setattr(X, "load_config", lambda: {**cfg, "seed": "other"})
+    with pytest.raises(B.ChainError):
+        X.inject(out, res, **kw)
+    new = {**cfg, "starts": 12}
+    monkeypatch.setattr(X, "load_config", lambda: new)
     inj = X.inject(out, res, **kw)
+    assert inj["lineage"]["t016_config_sha256"] == X.config_sha() != look["lineage"]["t016_config_sha256"]
+    assert set(inj["hosts_selected_without_dim"]["ruwe_below"]) == {"3.0", "4.0", "5.0"}
     assert inj["hosts"]["ruwe_below"] == look["conditions"]["and RUWE"]["sources"]
     q = inj["error_ratio_per_depth"]["G17"]["0.3"]
     assert np.isclose(q, 6 ** (.3 / 3.5), rtol=.02)
     d = pd.read_csv(res / "completeness.csv", comment="#")
-    e = d[(d.group == "all") & (d.level == 3) & (d.duration_d == 600) & (d.convention == "fully_inside")]
-    assert len(e) == 2 and (e.completeness > .7).all() and {"G14.5-16", "G18-19", "n>=48"} <= set(d.group)
+    e = d[(d.group == "all") & (d.level == 3) & (d.duration_d == 600) & (d.convention == "fully_inside") & (d["shape"] == "box")]
+    assert len(e) == 2 and (e.selected > .7).all() and {"G14.5-16", "G18-19", "n>=48"} <= set(d.group)
+    assert d[d.hosts < 20].selected.isna().all() and d[d.hosts >= 20].selected.notna().all()
     X.limit(out, res, **kw)
     m = pd.read_csv(res / "limits.csv", comment="#")
-    assert len(m) == 2 * 3 * 2 * 3 and np.isfinite(m[(m.duration_d == 600) & (m.stars_of == "1.3M")].b_limit_k0).all()
+    assert len(m) == 2 * 3 * 6 * 5
+    assert np.isfinite(m[(m.duration_d == 600) & (m.stars_of == "1.3M scaled") & (m["shape"] == "box")].b_limit_k0_in_bin).all()
+    head = (res / "limits.csv").read_text().split("hosts_set")[0]
+    assert all(f"({x})" in head for x in "abcde") and "_in_bin: k = stars with a run measured at 0.2-0.5 mag" in head
+    assert X.config_sha() in head
     text = capsys.readouterr().out + "".join(p.read_text() for p in [*res.iterdir(), out / "sample.json"])
     assert "upper bound" in text and not any(str(i) in text for i in s.source_id)
     (out / "sample.parquet").write_bytes(first + b"x")

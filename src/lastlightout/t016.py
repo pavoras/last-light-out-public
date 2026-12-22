@@ -1,12 +1,14 @@
-"""T016: sample, population share, box dims planted in real visit series, limits.
+"""T016: sample, population share, dims planted in real visit series, limits.
 
 Sample. Every source has the hash sha256(seed:source_id); the sample is the set with the n
 smallest hashes. The hash does not depend on the file, the sky position or the data, so this is
 a simple random sample without replacement: every source of all files has the same chance. One
 pass over the files is enough, and only sources below a fixed hash need to be decoded.
 
-Planted dim. Fluxes are relative to the star's median, f = 10^(-0.4 depth), and
-A = 2.5 / ln 10. A visit with relative flux F, error e (of F, times A) and predicted width
+Planted dim. Two shapes of the same total duration and peak depth: ``box``, and ``fast_fall``,
+whose depth in mag grows linearly over the first tenth of the duration and returns linearly to
+zero over the rest. Fluxes are relative to the star's median, f = 10^(-0.4 depth at the visit),
+and A = 2.5 / ln 10. A visit with relative flux F, error e (of F, times A) and predicted width
 w = s sqrt(e^2 + (r st)^2) (model of T008; st: typical error of one transit of the star) has the
 residual z = A (1 - F) / w. Inside the dim::
 
@@ -16,8 +18,19 @@ q is the ratio of the relative errors of one transit at G + depth and at G, take
 sample itself (median per bin of G, log-linear between the bins and beyond the last ones). The
 residual thus keeps its size in units of the error predicted at the new brightness. Residuals
 beyond ``outlier_widths`` are no noise: bright ones keep their excess flux, F' = f + F - 1, faint
-ones their relative depth, F' = f F. Median G, predicted errors, level and scatter are then
+ones their relative depth, F' = f F. As f F >= f + F - 1, such a visit is less deep, and its
+level lower, than with the rule used for the bright ones. Median G, predicted errors, level and scatter are then
 computed again from the changed series, as in T015.
+
+A dim is recovered at a level if the described run reaches it and overlaps the dim in time, the
+new median G is still in the range of the search, and the star has no run at that level without
+the dim. The search can count its stars in two ways, and each has its own completeness: stars
+selected with any measured depth and duration, and stars measured inside ``right_bin``.
+
+Cells. ``headline``: depth and duration of every dim drawn log-uniform within the bin, separately
+for each host. Over all starts a dim counts with weight T + duration, because a constant rate
+gives that many more long dims that touch the data; the dims fully inside are drawn on their
+own, so that their durations are log-uniform too. ``grid``: fixed depth and duration.
 """
 from __future__ import annotations
 
@@ -32,6 +45,10 @@ from . import runstat as RS, t012 as T, t013 as U, t015 as V
 
 COUNTED = (RS.TOO_FEW, RS.NO_RUN, RS.RUN)
 CONVENTIONS = ("all_starts", "fully_inside")
+SHAPES = ("box", "fast_fall")
+KINDS = ("selected", "right_bin", "lost_median_outside")    # of the recovered dims, last axis of ``hits``
+COUNTS = ("_any", "_in_bin")                # what k counts in the limits, order of KINDS
+FALL = 0.1                                  # share of the duration in which fast_fall gets faint
 EDGES = np.array(T.RANGE_EDGES)
 BATCH = 20000                               # planted series per call of the run statistic
 YEAR = 365.25
@@ -125,19 +142,28 @@ def error_curve(g, e1, step, least=10):
     return np.array(rows).T
 
 
-def error_ratio(curve, g, depth):
-    """Relative error of a transit at G + depth over that at G."""
-    x, y = curve
-
-    def f(q):
-        i = np.clip(np.searchsorted(x, q) - 1, 0, x.size - 2)
-        return y[i] + (q - x[i]) * (y[i + 1] - y[i]) / (x[i + 1] - x[i])
-    return 10.0 ** (f(np.asarray(g) + depth) - f(np.asarray(g)))
+@njit(cache=True, error_model="numpy")
+def _log_error(x, y, q):
+    i = min(max(np.searchsorted(x, q) - 1, 0), x.size - 2)
+    return y[i] + (q - x[i]) * (y[i + 1] - y[i]) / (x[i + 1] - x[i])
 
 
 @njit(cache=True, error_model="numpy")
-def plant(off, t, g, eg, ntr, med, table, edges, host, start, dur, depth, q, outlier):
-    """Series of the hosts ``host`` with one box dim each: (offsets, t, g, eg, ntr)."""
+def _profile(shape, u, depth):
+    """Depth in mag at the share ``u`` of the duration."""
+    if shape == 0:
+        return depth
+    return depth * (u / FALL if u < FALL else (1.0 - u) / (1.0 - FALL))
+
+
+def error_ratio(curve, g, depth):
+    """Relative error of a transit at G + depth over that at G."""
+    return 10.0 ** (_log_error(*curve, float(g) + depth) - _log_error(*curve, float(g)))
+
+
+@njit(cache=True, error_model="numpy")
+def plant(off, t, g, eg, ntr, med, table, edges, host, start, dur, depth, shape, cx, cy, outlier):
+    """Series of the hosts ``host`` with one dim each: (offsets, t, g, eg, ntr)."""
     o = np.zeros(host.size + 1, np.int64)
     for i, s in enumerate(host):
         o[i + 1] = o[i] + off[s + 1] - off[s]
@@ -151,16 +177,19 @@ def plant(off, t, g, eg, ntr, med, table, edges, host, start, dur, depth, q, out
             k = np.searchsorted(edges, med[s], side="right") - 1
             last = s
         sw, sy = table[k, 0], table[k, 1] * st
-        f = 10.0 ** (-0.4 * depth[i])
+        y0 = _log_error(cx, cy, med[s])
         for v in range(a, b):
             j = o[i] + v - a
             T2[j], G2[j], E2[j], N2[j] = t[v], g[v], eg[v], ntr[v]
             if not start[i] <= t[v] <= start[i] + dur[i]:
                 continue
+            m = _profile(shape, (t[v] - start[i]) / dur[i], depth[i])
+            f = 10.0 ** (-0.4 * m)
+            q = 10.0 ** (_log_error(cx, cy, med[s] + m) - y0)
             F = 10.0 ** (-0.4 * (g[v] - med[s]))
             e = eg[v] * F
             z = T.A_MAG * (1.0 - F) / (sw * np.sqrt(e**2 + sy**2))
-            e *= f * q[i]
+            e *= f * q
             new = f - z * sw * np.sqrt(e**2 + sy**2) / T.A_MAG
             if z < -outlier:
                 new = f + F - 1.0
@@ -172,20 +201,20 @@ def plant(off, t, g, eg, ntr, med, table, edges, host, start, dur, depth, q, out
 
 
 def runs(off, t, g, eg, ntr, table, tcfg, rule, k_min):
-    """(L, first, last faint visit, depth, duration) of the described run, as in T015; NaN
-    without a run."""
+    """(L, first, last faint visit, depth, duration) of the described run, as in T015 (NaN
+    without a run), and the median G of the series."""
     med, _, dm, _ = T.visit_widths(off, g, eg, ntr, table, EDGES, tcfg["min_visits"])
     p = V.visit_errors(off, dm, eg, ntr, med, table, EDGES)
     F, _, status, _ = RS.run_statistic(*V.merge(off, t, g, p, np.arange(off.size - 1)), rule)
     if not np.isin(status, V.SCORED).all():
         raise ValueError("a host is not scored")
     a = dict(zip(RS.F_NAMES, F[:, rule.k_min.tolist().index(k_min)].T))
-    return a["L"], a["t_first"], a["t_last"], a["depth"], (a["t_last"] - a["t_first"] + a["t_after"] - a["t_before"]) / 2
+    return a["L"], a["t_first"], a["t_last"], a["depth"], (a["t_last"] - a["t_first"] + a["t_after"] - a["t_before"]) / 2, med
 
 
 def starts(seed, sid, durations, n, window):
     """Start times (hosts, durations, n): one uniform value in each of n equal parts of the
-    range from one duration before the window to its end. The same for all depths."""
+    range from one duration before the window to its end. The same for all depths and shapes."""
     out = np.empty((len(sid), len(durations), n))
     for i, s in enumerate(np.asarray(sid).tolist()):
         key = hashlib.sha256(f"{seed}:starts:{s}".encode()).digest()
@@ -195,38 +224,79 @@ def starts(seed, sid, durations, n, window):
     return out
 
 
+def headline_draws(seed, sid, cfg):
+    """Per convention (depth, duration, start), each (hosts, headline_dims), of the headline cell."""
+    n, win, rb = cfg["headline_dims"], cfg["data_window_d"], cfg["right_bin"]
+    out = np.empty((2, 3, len(sid), n))
+    for i, s in enumerate(np.asarray(sid).tolist()):
+        key = hashlib.sha256(f"{seed}:headline:{s}".encode()).digest()
+        u = np.random.default_rng(int.from_bytes(key[:16], "big")).random((2, 3, n))
+        for c in range(2):
+            for j, (lo, hi) in enumerate((rb["depth_mag"], rb["duration_d"])):
+                out[c, j, i] = lo * (hi / lo) ** u[c, j]
+            d = out[c, 1, i]
+            lo, hi = (win[0] - d, win[1]) if c == 0 else (win[0], win[1] - d)
+            out[c, 2, i] = lo + (np.arange(n) + u[c, 2]) / n * (hi - lo)
+    return out
+
+
+def cells(cfg):
+    """The cells in the order of the count arrays. star_years: length of the range of starts;
+    for the headline its mean over the durations."""
+    span, (a, b) = np.diff(cfg["data_window_d"])[0], cfg["right_bin"]["duration_d"]
+    out = []
+    for shape in SHAPES:
+        out.append({"shape": shape, "cell": "headline", "depth_mag": math.nan, "duration_d": math.nan,
+                    "star_years": float(span + (b - a) / math.log(b / a)) / YEAR})
+        out += [{"shape": shape, "cell": "grid", "depth_mag": m, "duration_d": d, "star_years": float(span + d) / YEAR}
+                for m in cfg["depths_mag"] for d in cfg["durations_d"]]
+    return out
+
+
 def inject(off, vis, med, sid, curve, table, cfg, tcfg, rule):
-    """Counts per host: ``trials`` (host, duration, convention) and ``hits`` (host, depth,
-    duration, convention, level, [selected and overlapping, also in the right bin]);
-    ``before`` (host, level): selected without a planted dim."""
+    """Per host: ``dims`` (host, cell, convention) number of dims, ``trials`` the sum of their
+    weights, ``hits`` (host, cell, convention, level, kind) that of the recovered ones; ``before``
+    (host, level): selected without a planted dim, no dim of the host is recovered then."""
     t, g, eg, ntr = (vis[k] for k in ("t", "g", "eg", "ntr"))
-    D, M, lev, win = cfg["durations_d"], cfg["depths_mag"], np.array(cfg["levels"]), cfg["data_window_d"]
+    lev, win, meta = np.array(cfg["levels"]), cfg["data_window_d"], cells(cfg)
     if t.min() < win[0] - 2 or t.max() > win[1] + 2:       # the last visit can end after the window
         raise ValueError("visits outside the data window")
     nh, n, rb = off.size - 1, cfg["starts"], cfg["right_bin"]
     before = runs(off, t, g, eg, ntr, table, tcfg, rule, cfg["k_min"])[0][:, None] >= lev
-    S = starts(cfg["seed"], sid, D, n, win)
-    trials = np.empty((nh, len(D), 2), np.int64)
-    hits = np.zeros((nh, len(M), len(D), 2, lev.size, 2), np.int64)
-    for j, d in enumerate(D):
-        s = S[:, j].ravel()
-        inside = (s >= win[0]) & (s + d <= win[1])
-        trials[:, j] = np.c_[np.full(nh, n), inside.reshape(nh, n).sum(1)]
-        host = np.repeat(np.arange(nh), n)
-        for i, m in enumerate(M):
-            q = error_ratio(curve, med, m)[host]
-            for a in range(0, host.size, BATCH):
-                c = slice(a, a + BATCH)
-                h, one = host[c], np.ones(host[c].size)
-                L, first, last, depth, dur = runs(*plant(off, t, g, eg, ntr, med, table, EDGES, h, s[c], d * one,
-                                                         m * one, q[c], cfg["outlier_widths"]), table, tcfg, rule, cfg["k_min"])
-                ok = (L[:, None] >= lev) & ((first <= s[c] + d) & (last >= s[c]))[:, None]
-                right = (depth >= rb["depth_mag"][0]) & (depth < rb["depth_mag"][1]) & \
-                    (dur >= rb["duration_d"][0]) & (dur < rb["duration_d"][1])
-                hit = np.stack([ok, ok & right[:, None]], -1)
-                np.add.at(hits, (h, i, j, 0), hit)
-                np.add.at(hits, (h[inside[c]], i, j, 1), hit[inside[c]])
-    return {"trials": trials, "hits": hits, "before": before}
+    S, H = starts(cfg["seed"], sid, cfg["durations_d"], n, win), headline_draws(cfg["seed"], sid, cfg)
+    C = {"dims": np.zeros((nh, len(meta), 2), np.int64), "trials": np.zeros((nh, len(meta), 2)),
+         "hits": np.zeros((nh, len(meta), 2, lev.size, len(KINDS))), "before": before}
+
+    def count(c, host, m, d, s, w, use):
+        for a in range(0, host.size, BATCH):
+            q = slice(a, a + BATCH)
+            h = host[q]
+            L, first, last, depth, dur, new = runs(*plant(
+                off, t, g, eg, ntr, med, table, EDGES, h, s[q], d[q], m[q], SHAPES.index(meta[c]["shape"]), *curve,
+                cfg["outlier_widths"]), table, tcfg, rule, cfg["k_min"])
+            seen = (new >= tcfg["g_min"]) & (new < tcfg["g_max"])
+            right = (depth >= rb["depth_mag"][0]) & (depth < rb["depth_mag"][1]) & \
+                (dur >= rb["duration_d"][0]) & (dur < rb["duration_d"][1])
+            ok = (L[:, None] >= lev) & ((first <= s[q] + d[q]) & (last >= s[q]))[:, None] & ~before[h]
+            hit = ok[:, :, None] & np.stack([seen, seen & right, ~seen], -1)[:, None]
+            for x in range(2):
+                u = use[x][q]
+                np.add.at(C["dims"], (h[u], c, x), 1)
+                np.add.at(C["trials"], (h[u], c, x), w[q][u])
+                np.add.at(C["hits"], (h[u], c, x), hit[u] * w[q][u][:, None, None])
+    for c, cell in enumerate(meta):
+        if cell["cell"] == "headline":
+            for x in range(2):
+                m, d, s = H[x].reshape(3, -1)
+                w = (win[1] - win[0] + d) / YEAR if x == 0 else np.ones(d.size)
+                count(c, np.repeat(np.arange(nh), cfg["headline_dims"]), m, d, s, w, np.arange(2)[:, None] == np.full(d.size, x))
+        else:
+            d = cell["duration_d"]
+            s = S[:, cfg["durations_d"].index(d)].ravel()
+            one = np.ones(s.size)
+            count(c, np.repeat(np.arange(nh), n), cell["depth_mag"] * one, d * one, s, one,
+                  np.stack([one > 0, (s >= win[0]) & (s + d <= win[1])]))
+    return C
 
 
 # ------------------------------------------------------------------ intervals
@@ -240,19 +310,36 @@ def resample(n_sample, n_hosts, n, seed):
 
 
 def ratio(hits, trials, W, conf=0.95):
-    """(completeness, low, high, values of the bootstrap over hosts). If no dim or every dim is
-    recovered the bootstrap has no width: exact binomial interval with one trial per host."""
-    k, n = hits.sum(), trials.sum()
-    if n == 0:
-        return math.nan, math.nan, math.nan, np.full(len(W), math.nan)
+    """(completeness, low, high, values of the bootstrap over hosts) from sums per host; further
+    axes of ``hits`` and ``trials`` are kept. If no dim or every dim is recovered the bootstrap
+    has no width: exact binomial interval with one trial per host."""
+    shape = np.shape(hits)[1:]
+    hits, trials = (np.asarray(a, float).reshape(len(hits), -1) for a in (hits, trials))
+    k, n = hits.sum(0), trials.sum(0)
     with np.errstate(invalid="ignore"):
-        x = (W @ hits) / (W @ trials)
-    if k in (0, n):
-        hosts = int((trials > 0).sum())
-        lo, hi = binomial(hosts if k else 0, hosts, conf)
-    else:
-        lo, hi = np.nanquantile(x, [(1 - conf) / 2, (1 + conf) / 2]).tolist()
-    return float(k / n), lo, hi, x
+        x, v = (W @ hits) / (W @ trials), k / n
+        lo, hi = np.full(n.size, math.nan), np.full(n.size, math.nan)
+        if (n > 0).any():
+            lo[n > 0], hi[n > 0] = np.nanquantile(x[:, n > 0], [(1 - conf) / 2, (1 + conf) / 2], axis=0)
+    none, full = (n > 0) & (k == 0), (n > 0) & (np.abs(n - k) < 1e-9 * n)
+    for i in np.flatnonzero(none | full):
+        hosts = int((trials[:, i] > 0).sum())
+        lo[i], hi[i] = binomial(hosts if full[i] else 0, hosts, conf)
+    return (*(a.reshape(shape) if shape else float(a[0]) for a in (v, lo, hi)), x.reshape(len(x), *shape))
+
+
+def least(value, cfg):
+    """Index of the grid cell of each shape within the headline bin, edges included, at which
+    ``value`` (one per cell) is smallest: {index of the cell}."""
+    rb, meta = cfg["right_bin"], cells(cfg)
+    out = set()
+    for shape in SHAPES:
+        c = [i for i, a in enumerate(meta) if a["shape"] == shape and a["cell"] == "grid"
+             and rb["depth_mag"][0] <= a["depth_mag"] <= rb["depth_mag"][1]
+             and rb["duration_d"][0] <= a["duration_d"] <= rb["duration_d"][1] and np.isfinite(value[i])]
+        if c:
+            out.add(min(c, key=lambda i: value[i]))
+    return out
 
 
 def host_groups(g, visits, tcfg15):
@@ -266,21 +353,29 @@ def host_groups(g, visits, tcfg15):
 
 
 def completeness(C, sets, groups, W, cfg):
-    """Rows per host set, group, level, depth, duration and convention."""
-    rows = []
+    """Rows per host set, group, level, cell and convention; for a group with fewer than
+    ``min_hosts`` hosts one row with their number only."""
+    rows, meta = [], cells(cfg)
     for (name, m), (label, q) in ((a, b) for a in sets.items() for b in groups.items()):
         h = m & q
-        if not h.any():
+        if h.sum() < cfg["min_hosts"]:
+            rows.append({"hosts_set": name, "group": label, "hosts": int(h.sum())})
             continue
-        for l, i, j, c in np.ndindex(len(cfg["levels"]), len(cfg["depths_mag"]), len(cfg["durations_d"]), 2):
-            tr = C["trials"][h, j, c]
-            r = {"hosts_set": name, "group": label, "level": cfg["levels"][l], "depth_mag": cfg["depths_mag"][i],
-                 "duration_d": cfg["durations_d"][j], "convention": CONVENTIONS[c], "hosts": int(h.sum()),
-                 "dims": int(tr.sum())}
-            for x, key in enumerate(("completeness", "right_bin")):
-                v = ratio(C["hits"][h, i, j, c, l, x], tr, W[:, h], cfg["confidence"])
-                r.update({key: v[0], f"{key}_low": v[1], f"{key}_high": v[2]})
-            rows.append(r)
+        tr = np.broadcast_to(C["trials"][h][:, :, :, None, None], C["hits"][h].shape)
+        val = ratio(C["hits"][h], tr, W[:, h], cfg["confidence"])[:3]
+        dims = C["dims"][h].sum(0)
+        for l, x in np.ndindex(len(cfg["levels"]), 2):
+            low = [least(val[0][:, x, l, i], cfg) for i in range(2)]
+            for c, cell in enumerate(meta):
+                r = {"hosts_set": name, "group": label, "hosts": int(h.sum()), "level": cfg["levels"][l],
+                     "hosts_with_own_run": int(C["before"][h, l].sum()), "shape": cell["shape"], "cell": cell["cell"],
+                     "depth_mag": cell["depth_mag"], "duration_d": cell["duration_d"],
+                     "convention": CONVENTIONS[x], "dims": int(dims[c, x])}
+                for i, key in enumerate(KINDS[:2]):
+                    r.update({key: val[0][c, x, l, i], f"{key}_low": val[1][c, x, l, i], f"{key}_high": val[2][c, x, l, i]})
+                r[KINDS[2]] = val[0][c, x, l, 2]
+                r["least_favourable_for"] = " ".join(k for k, s in zip(KINDS, low) if c in s)
+                rows.append(r)
     return rows
 
 
@@ -295,35 +390,54 @@ def upper_limit(k, E, conf=0.95):
 
     def f(x):
         return np.mean(special.gammaincc(k + 1, math.exp(x) * E)) - (1 - conf)
-    x = math.log((k + 3) / E[E > 0].mean())
-    lo, hi = x - 5, x + 5
+    x = math.log(special.gammainccinv(k + 1, 1 - conf) / E.mean())
+    lo, hi = x - 0.1, x + 0.3
+    while f(lo) < 0:
+        lo -= 1
     while f(hi) > 0:
-        hi += 5
-    return math.exp(optimize.brentq(f, lo, hi, xtol=1e-10))
+        hi += 1
+    return math.exp(optimize.brentq(f, lo, hi, xtol=1e-7))
 
 
 def limits(C, sets, W, n_sample, total, cfg):
-    """Rows per host set, level, depth, duration and number of stars: N x completeness and the
-    limits for k = 0 .. k_max. (a) dims per million star-years, exposure N x completeness over all
-    starts x (T + duration); (b) stars with a dim fully inside the data, per million stars. For the
-    development cells the number of stars is drawn again together with the completeness."""
-    span, rows = cfg["data_window_d"][1] - cfg["data_window_d"][0], []
+    """Rows per host set, level, cell and number of stars: N x completeness and the limits for
+    k = 0 .. k_max. (a) dims per million star-years, exposure N x completeness over all starts x
+    star_years; (b) stars with a dim fully inside the data, per million stars. ``_in_bin``: k is the
+    number of stars with a run measured inside right_bin; ``_any``: k is the number of all selected
+    stars. Numbers of stars: the development cells (share of the sample x sources of T015); the
+    planned ones; the planned ones times measured over planned number of the development cells.
+    Where the measured number enters, it is drawn again together with the completeness."""
+    rows, meta = [], cells(cfg)
     for name, h in sets.items():
-        if not h.any():
+        if h.sum() < cfg["min_hosts"]:
+            rows.append({"hosts_set": name, "hosts": int(h.sum())})
             continue
-        numbers = {"development": (h.sum() / n_sample * total, W[:, h].sum(1) / n_sample * total),
-                   **{k: (float(v), float(v)) for k, v in cfg["stars"].items()}}
-        for l, i, j in np.ndindex(len(cfg["levels"]), len(cfg["depths_mag"]), len(cfg["durations_d"])):
-            val = [ratio(C["hits"][h, i, j, c, l, 0], C["trials"][h, j, c], W[:, h]) for c in (0, 1)]
-            for label, (n, draws) in numbers.items():
-                years = (span + cfg["durations_d"][j]) / YEAR
-                r = {"hosts_set": name, "level": cfg["levels"][l], "depth_mag": cfg["depths_mag"][i],
-                     "duration_d": cfg["durations_d"][j], "stars_of": label, "stars": n,
-                     "a_stars_x_completeness": n * val[0][0], "a_star_years": n * val[0][0] * years,
-                     "b_stars_x_completeness": n * val[1][0]}
-                for k in range(cfg["k_max"] + 1):
-                    r[f"a_limit_k{k}"] = 1e6 * upper_limit(k, draws * val[0][3] * years, cfg["confidence"])
-                for k in range(cfg["k_max"] + 1):
-                    r[f"b_limit_k{k}"] = 1e6 * upper_limit(k, draws * val[1][3], cfg["confidence"])
-                rows.append(r)
+        w, measured = W[:, h], h.sum() / n_sample * total
+        drawn = w.sum(1) / n_sample * total
+        numbers = {"development": (measured, True)}
+        for k, v in cfg["stars"].items():
+            numbers[f"{k} scaled"] = (v * measured / cfg["planned_development_stars"], True)
+            numbers[f"{k} as planned"] = (float(v), False)
+        tr = np.broadcast_to(C["trials"][h][:, :, :, None, None], (h.sum(), *C["hits"].shape[1:4], 2))
+        val, _, _, draws = ratio(C["hits"][h][..., :2], tr, w)
+        years = np.array([c["star_years"] for c in meta])
+        for l in range(len(cfg["levels"])):
+            low = {f"{'ab'[x]}{s}": least(val[:, x, l, i] * (years if x == 0 else 1), cfg)
+                   for x in range(2) for i, s in enumerate(COUNTS)}
+            for c, cell in enumerate(meta):
+                # limits for one star, and for a number of stars with the relative scatter of the measured one
+                one = {(x, i, k, u): upper_limit(k, draws[:, c, x, l, i] * (years[c] if x == 0 else 1)
+                                                 * (drawn / measured if u else 1), cfg["confidence"])
+                       for x, i, k, u in np.ndindex(2, 2, cfg["k_max"] + 1, 2)}
+                for label, (n, uncertain) in numbers.items():
+                    r = {"hosts_set": name, "hosts": int(h.sum()), "level": cfg["levels"][l], "shape": cell["shape"],
+                         "cell": cell["cell"], "depth_mag": cell["depth_mag"], "duration_d": cell["duration_d"],
+                         "stars_of": label, "stars": n,
+                         "least_favourable_for": " ".join(k for k, s in low.items() if c in s)}
+                    for i, s in enumerate(COUNTS):
+                        r[f"a_star_years{s}"] = n * val[c, 0, l, i] * years[c]
+                        r[f"b_stars_x_completeness{s}"] = n * val[c, 1, l, i]
+                    for x, k, i in np.ndindex(2, cfg["k_max"] + 1, 2):
+                        r[f"{'ab'[x]}_limit_k{k}{COUNTS[i]}"] = 1e6 * one[x, i, k, int(uncertain)] / n
+                    rows.append(r)
     return rows
