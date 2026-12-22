@@ -1,0 +1,158 @@
+{
+ "sources_in_catalogue": 2000033276,
+ "sample": 400000,
+ "held_out_rows_dropped": 7989,
+ "open_rows": 32311,
+ "open_rows_in_drawn_files": 3389,
+ "scale": 5000.08319,
+ "in_drawn_files": {
+  "snr_above_5": {
+   "evolved": {
+    "sample": 460,
+    "millions": 2.3
+   },
+   "main_sequence": {
+    "sample": 2892,
+    "millions": 14.46
+   },
+   "no_colour": {
+    "sample": 36,
+    "millions": 0.18
+   },
+   "white_dwarf": {
+    "sample": 1,
+    "millions": 0.005
+   }
+  },
+  "snr_above_10": {
+   "evolved": {
+    "sample": 201,
+    "millions": 1.005
+   },
+   "main_sequence": {
+    "sample": 1588,
+    "millions": 7.94
+   },
+   "no_colour": {
+    "sample": 21,
+    "millions": 0.105
+   },
+   "white_dwarf": {
+    "sample": 1,
+    "millions": 0.005
+   }
+  }
+ },
+ "main_sequence_by_periods": {
+  "snr_above_5": {
+   "at_least_16": {
+    "sample": 2727,
+    "millions": 13.635
+   },
+   "at_least_24": {
+    "sample": 2692,
+    "millions": 13.46
+   },
+   "at_least_32": {
+    "sample": 1887,
+    "millions": 9.435
+   }
+  },
+  "snr_above_10": {
+   "at_least_16": {
+    "sample": 1504,
+    "millions": 7.52
+   },
+   "at_least_24": {
+    "sample": 1495,
+    "millions": 7.475
+   },
+   "at_least_32": {
+    "sample": 1067,
+    "millions": 5.335
+   }
+  }
+ },
+ "main_sequence_by_g": {
+  "snr_above_5": {
+   "14.5": {
+    "sample": 112,
+    "millions": 0.56
+   },
+   "15.0": {
+    "sample": 135,
+    "millions": 0.675
+   },
+   "15.5": {
+    "sample": 209,
+    "millions": 1.045
+   },
+   "16.0": {
+    "sample": 298,
+    "millions": 1.49
+   },
+   "16.5": {
+    "sample": 434,
+    "millions": 2.17
+   },
+   "17.0": {
+    "sample": 573,
+    "millions": 2.865
+   },
+   "17.5": {
+    "sample": 440,
+    "millions": 2.2
+   },
+   "18.0": {
+    "sample": 394,
+    "millions": 1.97
+   },
+   "18.5": {
+    "sample": 297,
+    "millions": 1.485
+   }
+  },
+  "snr_above_10": {
+   "14.5": {
+    "sample": 109,
+    "millions": 0.545
+   },
+   "15.0": {
+    "sample": 129,
+    "millions": 0.645
+   },
+   "15.5": {
+    "sample": 203,
+    "millions": 1.015
+   },
+   "16.0": {
+    "sample": 261,
+    "millions": 1.305
+   },
+   "16.5": {
+    "sample": 282,
+    "millions": 1.41
+   },
+   "17.0": {
+    "sample": 234,
+    "millions": 1.17
+   },
+   "17.5": {
+    "sample": 150,
+    "millions": 0.75
+   },
+   "18.0": {
+    "sample": 131,
+    "millions": 0.655
+   },
+   "18.5": {
+    "sample": 89,
+    "millions": 0.445
+   }
+  }
+ },
+ "main_sequence_strict": {
+  "sample": 1049,
+  "millions": 5.245
+ }
+}
