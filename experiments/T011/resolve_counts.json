@@ -1,0 +1,19 @@
+{
+ "held_out_dropped": {
+  "rcb": 21,
+  "asassn_slow": 18,
+  "ztf_nap_yso": 4,
+  "ztf_vyscl": 1,
+  "vvv_dipping": 1,
+  "ogle_cbo": 1,
+  "ztf_cbo": 1,
+  "ztf_ulens_a": 1,
+  "ztf_ulens_b": 1
+ },
+ "unmatched": {
+  "vvv_dipping": 9,
+  "ztf_ulens_a": 3,
+  "rcb": 1
+ },
+ "ambiguous": 12
+}

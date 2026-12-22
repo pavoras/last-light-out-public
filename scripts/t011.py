@@ -330,7 +330,7 @@ def resolve():
         dx = ((g.ra - r.ra + 180) % 360 - 180) * cd * 3600 + g.pmra.fillna(0) * dt / 1000
         dy = (g.dec - r.dec) * 3600 + g.pmdec.fillna(0) * dt / 1000
         sep = np.hypot(dx, dy)
-        c = g[sep < CFG["match"]["accept_arcsec"]].assign(sep=sep).sort_values("sep")
+        c = g.assign(sep=sep)[sep < CFG["match"]["accept_arcsec"]].sort_values("sep")
         o = dict(source_id=0, g=np.nan, sep=np.nan, ambiguous=False)
         if len(c):
             b = c.iloc[0]
@@ -453,7 +453,11 @@ def summary():
     v["specific_tables"] = ["+".join(f[8:] for f in flags if str(getattr(r, f)).lower() in ("true", "1")) for r in v.itertuples()]
     v["ulens"] = truth(v.in_vari_microlensing)
     d = d.merge(v.drop(columns=[c for c in v.columns if c.startswith("in_vari_")]), on="source_id", how="left")
-    d = d.merge(rd("vari_classifier_result"), on="source_id", how="left")
+    # several classifier rows per source are possible: one row each, RCB first, then the most probable class
+    k = rd("vari_classifier_result")
+    k = (k.assign(_r=~k.classifier_best_class_name.eq("RCB"), _p=-k.classifier_best_class_prob.fillna(-1))
+         .sort_values(["_r", "_p"]).drop_duplicates("source_id").drop(columns=["_r", "_p"]))
+    d = d.merge(k, on="source_id", how="left", validate="one_to_one")
     d = d.merge(rd("all_source_flags"), on="source_id", how="left")
     d = d.merge(rd("all_source_photometry"), on="source_id", how="left")
     al = set(rd("science_alerts").source_id) | set(rd("alerts_mixedin_sourceids").mixed_in_source_id)

@@ -1,0 +1,29 @@
+{
+ "listed": {
+  "asassn_slow": 426,
+  "asassn_dippers": 31,
+  "ztf_ms_dippers": 29,
+  "ztf_nap_yso": 323,
+  "ztf_vyscl": 12,
+  "vvv_dipping": 29,
+  "ogle_cbo": 30,
+  "ztf_cbo": 6,
+  "rcb": 191,
+  "ztf_ulens_a": 52,
+  "ztf_ulens_b": 25
+ },
+ "events": {
+  "rcb": 145,
+  "asassn_slow": 90,
+  "ztf_ulens_b": 15,
+  "ztf_nap_yso": 13,
+  "vvv_dipping": 12,
+  "ztf_ulens_a": 11,
+  "ogle_cbo": 6,
+  "ztf_vyscl": 3,
+  "ztf_cbo": 2,
+  "asassn_dippers": 1,
+  "ztf_ms_dippers": 1
+ },
+ "duplicates_removed": 2
+}
