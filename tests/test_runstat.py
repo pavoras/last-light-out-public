@@ -1,0 +1,277 @@
+"""Run statistic: reference written from the event definition, planted dims, other shapes."""
+import json
+import math
+import os
+import statistics
+
+import numpy as np
+import pytest
+
+from lastlightout import runstat as R
+
+RULE = R.load_rule()
+HERE = os.path.dirname(os.path.abspath(__file__))
+FC = {name: i for i, name in enumerate(R.F_NAMES)}
+IC = {name: i for i, name in enumerate(R.I_NAMES)}
+
+
+# ---- reference: the definition, step by step, without shortcuts --------------------------
+with open(os.path.join(HERE, "..", "experiments", "S2", "cn_table.json"), encoding="utf-8") as _f:
+    _t = json.load(_f)
+CN = dict(zip(_t["n"], _t[next(k for k in _t if k.startswith("c"))]))
+
+
+def level_and_scatter(x, p, i, j):
+    """Median and scatter factor of the visits outside i..j; None if they are too few."""
+    out = [v for v in range(len(x)) if not i <= v <= j]
+    if len(out) < 8 or len(out) < 0.25 * len(x):
+        return None
+    b = statistics.median(x[v] for v in out)
+    mad = statistics.median(abs(x[v] - b) / p[v] for v in out)
+    return b, max(1.0, 1.4826 * mad / CN[len(out)])
+
+
+def faint_visits(x, p, b, s, level):
+    return [x[v] - b >= 0.07 and (x[v] - b) / (s * p[v]) >= level for v in range(len(x))]
+
+
+def is_run(x, p, i, j, b, s, level, k_min):
+    f = faint_visits(x, p, b, s, level)
+    inside = f[i:j + 1]
+    if not (f[i] and f[j]) or sum(inside) < k_min or inside.count(False) > 1:
+        return False
+    return i >= 2 and len(x) - 1 - j >= 2 and not any(f[i - 2:i]) and not any(f[j + 1:j + 3])
+
+
+def reference(t, x, p, k_min):
+    """None, or the nine float and three integer values of one star."""
+    n = len(x)
+    pairs = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            bs = level_and_scatter(x, p, i, j)
+            if bs is None:
+                continue
+            b, s = bs
+            f = faint_visits(x, p, b, s, 3.0)
+            if not (f[i] and f[j]):
+                continue
+            # the state of the pair changes only at the levels of its visits
+            levels = sorted({(x[v] - b) / (s * p[v]) for v in range(n) if f[v]}, reverse=True)
+            for level in levels:
+                if is_run(x, p, i, j, b, s, level, k_min):
+                    pairs.append((level, i, j, b, s))
+                    break
+    if not pairs:
+        return None
+    top, i0, j0 = max(pairs, key=lambda r: (r[0], r[2] - r[1], -r[1]))[:3]
+    level, i, j, b, s = max((r for r in pairs if r[1] <= i0 and r[2] >= j0),
+                            key=lambda r: (r[2] - r[1], r[0], -r[1]))
+    f = faint_visits(x, p, b, s, 3.0)
+    before = [t[v] for v in range(i) if not f[v]]
+    after = [t[v] for v in range(j + 1, n) if not f[v]]
+    nin = sum(f[i:j + 1])
+    return ([top, level, t[i], t[j], before[-1] if before else math.nan,
+             after[0] if after else math.nan,
+             statistics.median(x[v] - b for v in range(i, j + 1) if f[v]), b, s],
+            [nin, j - i + 1 - nin, sum(f) - nin])
+
+
+def random_series(rng):
+    """A short series on coarse grids (ties in time, magnitude and error) with, at random,
+    a dim, a step, a brightening, outliers of both signs and missing magnitudes."""
+    n = int(rng.integers(0, 14)) if rng.random() < 0.1 else int(rng.integers(12, 40))
+    t = np.sort(rng.integers(0, rng.choice([25, 200, 2000]), n)).astype(float)
+    p = rng.choice([1.0, 1.5, 2.0], n) / rng.choice([64, 128, 256])
+    x = 16 + p * rng.standard_normal(n) * rng.choice([0.5, 1.0, 2.0])
+    if n > 5:
+        a = int(rng.integers(0, n - 3))
+        m = int(rng.integers(3, 12)) if rng.random() < 0.8 else n
+        x[a:a + m] += rng.choice([0.1, 0.2, 0.4, 0.4, -0.3]) * rng.choice([1.0, 1.0, 0.0])
+        out = rng.random(n) < rng.choice([0.0, 0.05, 0.15])
+        x[out] += rng.choice([-0.5, 0.15, 0.5], out.sum())
+    x = np.rint(x * 128) / 128
+    x[rng.random(n) < 0.02] = np.nan
+    return t, x, p
+
+
+def flat(series):
+    off = np.concatenate([[0], np.cumsum([len(s[0]) for s in series])])
+    return (off, *(np.concatenate([s[i] for s in series]) for i in range(3)))
+
+
+def test_equal_to_the_reference():
+    rng = np.random.default_rng(31)
+    series = [random_series(rng) for _ in range(2500)]
+    F, I, status, nvis = R.run_statistic(*flat(series), RULE)
+    found = np.zeros(2, int)
+    parts = 0
+    for r, (t, x, p) in enumerate(series):
+        ok = np.isfinite(x)
+        t, x, p = (a[ok].tolist() for a in (t, x, p))
+        assert nvis[r] == len(x)
+        refs = [reference(t, x, p, k) for k in (3, 4)] if len(x) >= 12 else [None, None]
+        want = R.TOO_FEW if len(x) < 12 else R.NO_RUN if refs[0] is None else R.RUN
+        assert status[r] == want
+        for c, ref in enumerate(refs):
+            if ref is None:
+                assert np.isnan(F[r, c]).all() and (I[r, c] == -1).all()
+                continue
+            found[c] += 1
+            parts += ref[0][0] != ref[0][1]
+            np.testing.assert_allclose(F[r, c], ref[0], rtol=1e-12, atol=0)
+            assert I[r, c].tolist() == ref[1]
+    assert found.min() > 500 and parts > 100
+    assert np.sum(status == R.TOO_FEW) > 100 and np.sum(status == R.NO_RUN) > 500
+
+
+# ---- simulated stars ----------------------------------------------------------------------
+N, NV, T_END = 2000, 42, 2000.0
+
+
+def stars(seed, sigma, shape):
+    """(offsets, times, magnitudes, errors), the last three as (N, NV) arrays."""
+    rng = np.random.default_rng(seed)
+    t = np.sort(rng.uniform(0, T_END, (N, NV)), axis=1)
+    x = 16 + rng.normal(0, sigma, (N, NV)) + shape(t, rng)
+    return np.arange(N + 1) * NV, t, x, np.full((N, NV), sigma)
+
+
+def run(off, t, x, p):
+    return R.run_statistic(off, t.ravel(), x.ravel(), p.ravel(), RULE)
+
+
+@pytest.mark.parametrize("depth,sigma", [(0.4, 0.01), (0.2, 0.02), (0.12, 0.01)])
+def test_planted_dims(depth, sigma):
+    rng = np.random.default_rng(5)
+    t0 = rng.uniform(100, 900, (N, 1))
+    t1 = t0 + rng.uniform(150, 1000, (N, 1))
+    off, t, x, p = stars(6, sigma, lambda t, _: depth * ((t >= t0) & (t <= t1)))
+    F, I, status, _ = run(off, t, x, p)
+    ev = (t >= t0) & (t <= t1)
+    first = ev.argmax(1)
+    last = NV - 1 - ev[:, ::-1].argmax(1)
+    r = np.arange(N)
+    for c, k in enumerate((3, 4)):
+        can = (ev.sum(1) >= k) & (first >= 2) & (last <= NV - 3) & (ev.sum(1) <= 30)
+        assert can.sum() > 1500
+        sel = np.isfinite(F[:, c, 0])
+        assert np.mean(sel[can]) > 0.99
+        assert np.mean(sel[ev.sum(1) < k]) < 0.02
+        r = np.flatnonzero(can & sel)
+        G = F[r, c]
+        exact = ((G[:, FC["t_first"]] == t[r, first[r]]) & (G[:, FC["t_last"]] == t[r, last[r]])
+                 & (G[:, FC["t_before"]] == t[r, first[r] - 1])
+                 & (G[:, FC["t_after"]] == t[r, last[r] + 1]))
+        assert exact.mean() > 0.96
+        dur = (t1 - t0)[r, 0]
+        inside = ((G[:, FC["t_last"]] - G[:, FC["t_first"]] <= dur)
+                  & (G[:, FC["t_after"]] - G[:, FC["t_before"]] >= dur))
+        assert inside.mean() > 0.96
+        assert abs(np.median(G[:, FC["depth"]]) - depth) < 0.1 * depth
+        assert np.mean(I[r, c, IC["n_faint_in"]] == ev[r].sum(1)) > 0.93
+        assert np.mean(I[r, c, IC["n_faint_out"]] == 0) > 0.93
+
+
+def eclipses(t, rng):
+    period = np.exp(rng.uniform(0, math.log(30), (N, 1)))
+    return 0.3 * ((t / period + rng.random((N, 1))) % 1 < 0.1)
+
+
+def sinus(period):
+    return lambda t, rng: 0.1 * np.sin(2 * np.pi * (t / period + rng.random((N, 1))))
+
+
+def outliers(t, rng):
+    return 0.3 * (rng.random(t.shape) < 0.02)
+
+
+SHAPES = {
+    "flat": lambda t, rng: 0 * t,
+    "outliers": outliers,
+    "brightening": lambda t, rng: -0.3 * ((t > 700) & (t < 1300)),
+    "step to faint": lambda t, rng: 0.3 * (t > 1200),
+    "step to bright": lambda t, rng: 0.3 * (t < 800),
+    "linear fade": lambda t, rng: 0.2 * t / T_END,
+    "eclipses": eclipses,
+    "sinus 30 d": sinus(30), "sinus 700 d": sinus(700), "sinus 1200 d": sinus(1200),
+    "sinus 2500 d": sinus(2500), "sinus 5000 d": sinus(5000),
+}
+# Measured shares of selected stars (10 mmag, 2000 stars) lie inside these bounds, for
+# k_min 3 and 4: all selected stars; those with at most one faint visit outside the run.
+# Steps and brightenings pass the definition: at a level just above the nearest visits a few
+# visits of the long faint state form a run. Their other faint visits give them away.
+BOUNDS = {
+    "flat": [(0, .002), (0, .002), (0, .002), (0, .002)],
+    "outliers": [(0, .003), (0, .002), (0, .003), (0, .002)],
+    "brightening": [(.03, .09), (.03, .09), (0, .002), (0, .002)],
+    "step to faint": [(.80, .93), (.65, .80), (0, .005), (0, .005)],
+    "step to bright": [(.80, .93), (.65, .80), (0, .005), (0, .005)],
+    "linear fade": [(0, .002), (0, .002), (0, .002), (0, .002)],
+    "eclipses": [(.05, .11), (0, .025), (0, .02), (0, .006)],
+    "sinus 30 d": [(0, .01), (0, .005), (0, .004), (0, .002)],
+    "sinus 700 d": [(0, .025), (0, .025), (0, .005), (0, .005)],
+    "sinus 1200 d": [(.04, .10), (.04, .10), (.01, .04), (.01, .04)],
+    "sinus 2500 d": [(.08, .16), (.08, .16), (.02, .06), (.02, .06)],
+    "sinus 5000 d": [(0, .015), (0, .01), (0, .002), (0, .002)],
+}
+
+
+@pytest.mark.parametrize("name", SHAPES)
+def test_selected_share_of_other_shapes(name):
+    F, I, _, _ = run(*stars(7, 0.01, SHAPES[name]))
+    sel = np.isfinite(F[:, :, 0])
+    single = sel & (I[:, :, IC["n_faint_out"]] < 2)
+    shares = [*sel.mean(0), *single.mean(0)]
+    for share, (lo, hi) in zip(shares, BOUNDS[name]):
+        assert lo <= share <= hi
+
+
+def test_order_of_stars_and_single_precision():
+    rng = np.random.default_rng(8)
+    series = [random_series(rng) for _ in range(1500)]
+    want = R.run_statistic(*flat(series), RULE)
+    order = rng.permutation(len(series))
+    got = R.run_statistic(*flat([series[i] for i in order]), RULE)
+    for a, b in zip(want, got):
+        assert a[order].tobytes() == b.tobytes()
+    # times and magnitudes of these series are exact in float32, and so are the errors
+    off, *arrays = flat(series)
+    got = R.run_statistic(off.astype(np.int32), *(a.astype(np.float32) for a in arrays), RULE)
+    for a, b in zip(want, got):
+        assert a.tobytes() == b.tobytes()
+    # magnitudes rounded to float32: the same runs, levels within the rounding
+    off, t, x, p = stars(9, 0.02, lambda t, _: 0.2 * ((t > 700) & (t < 1200)))
+    A = run(off, t, x, p)
+    B = run(off, t, x.astype(np.float32), p)
+    assert np.array_equal(A[2], B[2]) and np.array_equal(A[1], B[1])
+    np.testing.assert_allclose(A[0], B[0], rtol=1e-3)
+
+
+def test_every_star_has_a_status():
+    t = np.arange(20.0)
+    x = np.full(20, 16.0)
+    x[8:13] += 0.3
+    p = np.full(20, 0.01)
+
+    def status(t=t, x=x, p=p):
+        F, I, s, n = R.run_statistic([0, len(t)], t, x, p, RULE)
+        assert np.isfinite(F[0]).all() == (s[0] == R.RUN)
+        return s[0], n[0]
+
+    def changed(a, i, value):
+        a = a.copy()
+        a[i] = value
+        return a
+
+    assert status() == (R.RUN, 20)
+    assert status(x=np.full(20, 16.0)) == (R.NO_RUN, 20)
+    for bad in (np.nan, np.inf, 0.0, -0.01):
+        assert status(p=changed(p, 3, bad)) == (R.BAD_NOISE, 20)
+    assert status(x=changed(x, 3, np.nan), p=changed(p, 3, np.nan)) == (R.RUN, 19)
+    assert status(t=changed(t, 3, np.nan)) == (R.RUN, 19)
+    assert status(t=changed(t, 3, 9.0)) == (R.UNSORTED, 0)
+    assert status(t[:11], x[:11], p[:11]) == (R.TOO_FEW, 11)
+    assert status(t[:0], x[:0], p[:0]) == (R.TOO_FEW, 0)
+    with pytest.raises(ValueError):
+        R.run_statistic([0, 19], t, x, p, RULE)
