@@ -2,7 +2,7 @@
  "experiment": "T014",
  "description": "Stars with a reliable parallax in the open cells of the 10 % sample, from a random sample of gaia_source",
  "sample": 1000000,
- "chunk": 250000,
+ "chunk": 100000,
  "g_min": 14.5,
  "g_max": 19.0,
  "snr": [5, 10],

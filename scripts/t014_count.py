@@ -21,7 +21,7 @@ COLS = ("source_id, phot_g_mean_mag AS g, bp_rp, parallax, parallax_error AS per
         "visibility_periods_used AS periods, logg, classprob_dsc_combmod_quasar AS p_qso")
 
 
-def job(query, manifest=None):
+def job(query, manifest=None, tries=4):
     """Run a query as an asynchronous job. Synchronous replies are cut off without an error
     when the query is slow, so no row list is taken from them here."""
     url = archive.TAP_URL + "/async"
@@ -32,9 +32,13 @@ def job(query, manifest=None):
         phase = archive.request(f"{url}/{here}/phase", timeout=60).content.decode().strip()
         if phase == "COMPLETED":
             break
+        if phase in ("ERROR", "ABORTED") and tries > 1:      # 60 s limit, slow archive
+            print(f"job {here}: {phase}, again", flush=True)
+            time.sleep(20)
+            return job(query, manifest, tries - 1)
         if phase in ("ERROR", "ABORTED"):
             raise SystemExit(f"job {here}: {phase}")
-        time.sleep(10)
+        time.sleep(5)
     r = archive.request(f"{url}/{here}/results/result", timeout=600)
     if manifest:
         archive.record(r, manifest)
@@ -69,7 +73,7 @@ def main():
     a = ap.parse_args()
     cfg = json.load(open(a.config, encoding="utf-8"))
 
-    total = int(job("SELECT MAX(random_index) AS m FROM gaiadr4.gaia_source").iloc[0, 0]) + 1
+    total = int(job("SELECT COUNT(*) AS n FROM gaiadr4.gaia_source").iloc[0, 0])
     parts, held = [], 0
     for lo in range(0, cfg["sample"], cfg["chunk"]):
         where = (f"FROM gaiadr4.gaia_source WHERE random_index BETWEEN {lo} AND {lo + cfg['chunk'] - 1} "
