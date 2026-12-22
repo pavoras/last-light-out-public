@@ -5,9 +5,11 @@ of the draw by source_id range. Only catalogue columns are read, no light curve.
 held-out cells are dropped on receipt and only counted.
 """
 import argparse
+import io
 import json
 import os
 import sys
+import time
 
 import numpy as np
 import pandas as pd
@@ -17,6 +19,26 @@ from lastlightout import archive, holdout  # noqa: E402
 
 COLS = ("source_id, phot_g_mean_mag AS g, bp_rp, parallax, parallax_error AS perr, ruwe, "
         "visibility_periods_used AS periods, logg, classprob_dsc_combmod_quasar AS p_qso")
+
+
+def job(query, manifest=None):
+    """Run a query as an asynchronous job. Synchronous replies are cut off without an error
+    when the query is slow, so no row list is taken from them here."""
+    url = archive.TAP_URL + "/async"
+    r = archive.request(url, data={"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "PHASE": "RUN",
+                                   "QUERY": query}, timeout=60, describe=f"POST {url} QUERY={query}")
+    here = r.content.decode().split("<uws:jobId><![CDATA[")[1].split("]]>")[0]
+    while True:
+        phase = archive.request(f"{url}/{here}/phase", timeout=60).content.decode().strip()
+        if phase == "COMPLETED":
+            break
+        if phase in ("ERROR", "ABORTED"):
+            raise SystemExit(f"job {here}: {phase}")
+        time.sleep(10)
+    r = archive.request(f"{url}/{here}/results/result", timeout=600)
+    if manifest:
+        archive.record(r, manifest)
+    return pd.read_csv(io.BytesIO(r.content))
 
 
 def in_files(ids, first, last):
@@ -47,17 +69,16 @@ def main():
     a = ap.parse_args()
     cfg = json.load(open(a.config, encoding="utf-8"))
 
-    total = int(archive.tap_sync("SELECT MAX(random_index) AS m FROM gaiadr4.gaia_source",
-                                 timeout=300, retries=3, backoff=10)[0].iloc[0, 0]) + 1
+    total = int(job("SELECT MAX(random_index) AS m FROM gaiadr4.gaia_source").iloc[0, 0]) + 1
     parts, held = [], 0
     for lo in range(0, cfg["sample"], cfg["chunk"]):
-        df, _, capped = archive.tap_sync(
-            f"SELECT {COLS} FROM gaiadr4.gaia_source WHERE random_index BETWEEN {lo} AND {lo + cfg['chunk'] - 1} "
-            f"AND phot_g_mean_mag >= {cfg['g_min']} AND phot_g_mean_mag < {cfg['g_max']} "
-            f"AND parallax > {cfg['snr'][0]} * parallax_error",
-            manifest_path=a.manifest, timeout=300, retries=3, backoff=10)
-        if capped:
-            raise SystemExit("row cap reached: use a smaller chunk")
+        where = (f"FROM gaiadr4.gaia_source WHERE random_index BETWEEN {lo} AND {lo + cfg['chunk'] - 1} "
+                 f"AND phot_g_mean_mag >= {cfg['g_min']} AND phot_g_mean_mag < {cfg['g_max']} "
+                 f"AND parallax > {cfg['snr'][0]} * parallax_error")
+        expected = int(job("SELECT COUNT(*) AS n " + where).iloc[0, 0])
+        df = job(f"SELECT {COLS} {where}", a.manifest)
+        if len(df) != expected or df.source_id.duplicated().any():
+            raise SystemExit(f"{len(df)} rows received, {expected} expected")
         h = np.asarray(holdout.is_held_out(df.source_id.to_numpy("int64")))
         held += int(h.sum())
         parts.append(df[~h])

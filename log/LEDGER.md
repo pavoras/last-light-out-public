@@ -136,6 +136,7 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 ## T014 (2026-12-22): number of stars with a reliable parallax in the 10 % sample
 
 - Question: does the open part of the 10 % sample (T010) hold at least 3 million usable stars (first end point of D012)? Bookkeeping for the plan, no hypothesis is tested.
-- Data: catalogue columns of `gaia_source` for a random sample of 4 million sources (`random_index` below 4,000,000) with 14.5 <= G < 19 and a parallax above five times its error. No light curves. Rows in held-out cells are dropped on receipt and only counted. The sample is matched to the drawn files by `source_id`.
+- Data: catalogue columns of `gaia_source` for a random sample of 1 million sources (`random_index` below 1,000,000) with 14.5 <= G < 19 and a parallax above five times its error. No light curves. Rows in held-out cells are dropped on receipt and only counted. The sample is matched to the drawn files by `source_id`.
 - Settings: `scripts/t014_count.py`, `experiments/T014/config.json`, committed before the run. Main sequence: neither white dwarf (M_G > 6 + 5 (BP-RP)) nor evolved (M_G < 4 and BP-RP > 0.9, or log g < 3.5), without correction for extinction. The number of visibility periods stands in for the number of visits.
+- Change before any result: the first run was stopped because the archive cut its synchronous replies off without an error (8,193 rows where about 20,000 were due). The rows now come from asynchronous jobs, each checked against a separate count, and the sample is 1 instead of 4 million, which is enough for a comparison with 3 million stars.
 - Outcome: open.
