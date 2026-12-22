@@ -22,32 +22,59 @@ with open(os.path.join(HERE, "..", "experiments", "S2", "cn_table.json"), encodi
 CN = dict(zip(_t["n"], _t[next(k for k in _t if k.startswith("c"))]))
 
 
+def scatter(x, p, b, visits):
+    mad = statistics.median(abs(x[v] - b) / p[v] for v in visits)
+    return max(1.0, 1.4826 * mad / CN[len(visits)])
+
+
 def level_and_scatter(x, p, i, j):
     """Median and scatter factor of the visits outside i..j; None if they are too few."""
     out = [v for v in range(len(x)) if not i <= v <= j]
     if len(out) < 8 or len(out) < 0.25 * len(x):
         return None
     b = statistics.median(x[v] for v in out)
-    mad = statistics.median(abs(x[v] - b) / p[v] for v in out)
-    return b, max(1.0, 1.4826 * mad / CN[len(out)])
+    return b, scatter(x, p, b, out)
 
 
-def faint_visits(x, p, b, s, level):
-    return [x[v] - b >= 0.07 and (x[v] - b) / (s * p[v]) >= level for v in range(len(x))]
+def is_faint(x, p, b, s, v, level):
+    return x[v] - b >= 0.07 and (x[v] - b) / (s * p[v]) >= level
 
 
-def is_run(x, p, i, j, b, s, level, k_min):
-    f = faint_visits(x, p, b, s, level)
-    inside = f[i:j + 1]
-    if not (f[i] and f[j]) or sum(inside) < k_min or inside.count(False) > 1:
-        return False
-    # normal visits: judged at the fixed level 3, not at the level of the run
-    f = faint_visits(x, p, b, s, 3.0)
-    return i >= 2 and len(x) - 1 - j >= 2 and not any(f[i - 2:i]) and not any(f[j + 1:j + 3])
+def informative_visits(x, p, i, j, b, s):
+    """Visits that could show a dim as deep as the median faint visit of the pair."""
+    depths = [x[v] - b for v in range(i, j + 1) if is_faint(x, p, b, s, v, 3.0)]
+    if not depths:
+        return []
+    return [v for v in range(len(x)) if 3.0 * s * p[v] <= statistics.median(depths)]
+
+
+def ends_and_numbers(x, p, i, j, b, s, visits, level, k_min):
+    inside = [v for v in visits if i <= v <= j]
+    faint = [v for v in inside if is_faint(x, p, b, s, v, level)]
+    return (i in faint and j in faint and len(faint) >= k_min
+            and len(inside) - len(faint) <= max(1, len(faint) // 4))
+
+
+def neighbours_normal(x, p, i, j, b, s, visits):
+    """The two nearest informative visits of each side exist and are not faint at level 3."""
+    left = [v for v in visits if v < i][-2:]
+    right = [v for v in visits if v > j][:2]
+    return (len(left) == len(right) == 2
+            and not any(is_faint(x, p, b, s, v, 3.0) for v in left + right))
+
+
+def highest(x, p, i, j, b, s, visits, k_min, least):
+    """Highest level >= least that meets the conditions on ends and numbers; the state of the
+    pair changes only at the levels of its visits."""
+    levels = sorted({(x[v] - b) / (s * p[v]) for v in range(i, j + 1)}, reverse=True)
+    for level in levels:
+        if level >= least and ends_and_numbers(x, p, i, j, b, s, visits, level, k_min):
+            return level
+    return None
 
 
 def reference(t, x, p, k_min):
-    """None, or the nine float and three integer values of one star."""
+    """None, or the float and the integer values of one star."""
     n = len(x)
     pairs = []
     for i in range(n):
@@ -56,36 +83,44 @@ def reference(t, x, p, k_min):
             if bs is None:
                 continue
             b, s = bs
-            f = faint_visits(x, p, b, s, 3.0)
-            if not (f[i] and f[j]):
+            if not (is_faint(x, p, b, s, i, 3.0) and is_faint(x, p, b, s, j, 3.0)):
                 continue
-            # the state of the pair changes only at the levels of its visits
-            levels = sorted({(x[v] - b) / (s * p[v]) for v in range(n) if f[v]}, reverse=True)
-            for level in levels:
-                if is_run(x, p, i, j, b, s, level, k_min):
+            visits = informative_visits(x, p, i, j, b, s)
+            if neighbours_normal(x, p, i, j, b, s, visits):
+                level = highest(x, p, i, j, b, s, visits, k_min, 3.0)
+                if level is not None:
                     pairs.append((level, i, j, b, s))
-                    break
     if not pairs:
         return None
     top, i0, j0 = max(pairs, key=lambda r: (r[0], r[2] - r[1], -r[1]))[:3]
     level, i, j, b, s = max((r for r in pairs if r[1] <= i0 and r[2] >= j0),
                             key=lambda r: (r[2] - r[1], r[0], -r[1]))
-    f = faint_visits(x, p, b, s, 3.0)
-    before = [t[v] for v in range(i) if not f[v]]
-    after = [t[v] for v in range(j + 1, n) if not f[v]]
-    nin = sum(f[i:j + 1])
-    return ([top, level, t[i], t[j], before[-1] if before else math.nan,
-             after[0] if after else math.nan,
-             statistics.median(x[v] - b for v in range(i, j + 1) if f[v]), b, s],
-            [nin, j - i + 1 - nin, sum(f) - nin])
+    visits = informative_visits(x, p, i, j, b, s)
+    faint = [v for v in visits if is_faint(x, p, b, s, v, 3.0)]
+    normal = [v for v in visits if v not in faint]
+    run = [v for v in faint if i <= v <= j]
+    other = [v for v in normal if i <= v <= j]
+    before = [t[v] for v in normal if v < i]
+    after = [t[v] for v in normal if v > j]
+    b_all = statistics.median(x)
+    s_all = scatter(x, p, b_all, range(n))
+    gaps = [t[w] - t[v] for v, w in zip(run, run[1:])]
+    return ([top, level, t[i], t[j], before[-1], after[0],
+             statistics.median(x[v] - b for v in run), b, s, b_all, s_all,
+             highest(x, p, i, j, b_all, s_all, visits, k_min, 0.0) or 0.0, max(gaps)],
+            [len(run), len(other), len(faint) - len(run), j - i + 1 - len(run) - len(other),
+             1 + sum(g > 30 for g in gaps)])
 
 
 def random_series(rng):
-    """A short series on coarse grids (ties in time, magnitude and error) with, at random,
-    a dim, a step, a brightening, outliers of both signs and missing magnitudes."""
+    """A short series on coarse grids (ties in magnitude and error, a few in time) with, at
+    random, imprecise visits, a dim, a step, a brightening, outliers of both signs and missing magnitudes."""
     n = int(rng.integers(0, 14)) if rng.random() < 0.1 else int(rng.integers(12, 40))
-    t = np.sort(rng.integers(0, rng.choice([25, 200, 2000]), n)).astype(float)
+    t = np.sort(rng.choice(rng.choice([60, 200, 2000]), n, replace=False)).astype(float)
+    if n > 1 and rng.random() < 0.03:
+        t[1] = t[0]
     p = rng.choice([1.0, 1.5, 2.0], n) / rng.choice([64, 128, 256])
+    p[rng.random(n) < rng.choice([0.0, 0.1, 0.3])] *= 5
     x = 16 + p * rng.standard_normal(n) * rng.choice([0.5, 1.0, 2.0])
     if n > 5:
         a = int(rng.integers(0, n - 3))
@@ -112,6 +147,9 @@ def test_equal_to_the_reference():
         ok = np.isfinite(x)
         t, x, p = (a[ok].tolist() for a in (t, x, p))
         assert nvis[r] == len(x)
+        if len(set(t)) < len(t):
+            assert status[r] == R.EQUAL_TIMES and np.isnan(F[r]).all()
+            continue
         refs = [reference(t, x, p, k) for k in (3, 4)] if len(x) >= 12 else [None, None]
         want = R.TOO_FEW if len(x) < 12 else R.NO_RUN if refs[0] is None else R.RUN
         assert status[r] == want
@@ -123,6 +161,9 @@ def test_equal_to_the_reference():
             np.testing.assert_allclose(F[r, c], ref[0], rtol=1e-12, atol=0)
             assert I[r, c].tolist() == ref[1]
     assert found.min() > 400
+    assert np.sum(I[:, :, IC["n_ignored_in"]] > 0) > 100
+    assert np.sum(I[:, :, IC["n_other_in"]] > 1) > 10
+    assert np.sum(status == R.EQUAL_TIMES) > 20
     assert np.sum(status == R.TOO_FEW) > 100 and np.sum(status == R.NO_RUN) > 500
 
 
@@ -270,6 +311,8 @@ def test_every_star_has_a_status():
         assert status(p=changed(p, 3, bad)) == (R.BAD_NOISE, 20)
     assert status(x=changed(x, 3, np.nan), p=changed(p, 3, np.nan)) == (R.RUN, 19)
     assert status(t=changed(t, 3, np.nan)) == (R.RUN, 19)
+    assert status(t=changed(t, 3, 2.0)) == (R.EQUAL_TIMES, 20)
+    assert status(t=changed(t, 3, 2.0), x=changed(x, 3, np.nan)) == (R.RUN, 19)
     assert status(t=changed(t, 3, 9.0)) == (R.UNSORTED, 0)
     assert status(t[:11], x[:11], p[:11]) == (R.TOO_FEW, 11)
     assert status(t[:0], x[:0], p[:0]) == (R.TOO_FEW, 0)

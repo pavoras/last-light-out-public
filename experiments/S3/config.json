@@ -25,9 +25,10 @@
   "medvar_table": "../S2/medvar_table.json",
   "miss_lnq_max": 20.0,
   "run": {
-    "_note": "run of faint visits, definitions in src/lastlightout/runstat.py. k_min: least number of faint visits, one result each; l_min: lowest level (in units of s times the predicted error) at which a run counts; faint_mag: least depth of a faint visit in mag; max_other: visits inside a run that are not faint; n_side: visits required on each side, the nearest n_side of each side normal; normal_level: a visit is normal if it is below this level or less than faint_mag deep, whatever the level of the run; min_outside, min_outside_frac: visits outside the run, number and share of all; s_min: least scatter factor; min_visits = min_outside + the largest k_min",
-    "k_min": [3, 4], "l_min": 3.0, "normal_level": 3.0, "faint_mag": 0.07, "max_other": 1, "n_side": 2,
-    "min_visits": 12, "min_outside": 8, "min_outside_frac": 0.25, "s_min": 1.0
+    "_note": "run of faint visits, definitions in src/lastlightout/runstat.py. k_min: least number of faint visits, one result each; l_min: lowest level (in units of s times the predicted error) at which a run counts; faint_mag: least depth of a faint visit in mag; max_other, faint_per_other: visits inside a run that may be not faint, max(max_other, floor(number of faint visits / faint_per_other)); group_gap_d: longer gaps separate groups of faint visits (label only); n_side: visits required on each side, the nearest n_side of each side normal; normal_level: a visit is normal if it is below this level or less than faint_mag deep, whatever the level of the run; it is in units of the predicted error times the scatter factor s, not of the predicted error alone. Visits whose normal_level * s * error exceeds the median depth of the run are ignored in the run and among its neighbours; min_outside, min_outside_frac: visits outside the run, number and share of all; s_min: least scatter factor; min_visits = min_outside + the largest k_min",
+    "k_min": [3, 4], "l_min": 3.0, "normal_level": 3.0, "faint_mag": 0.07, "max_other": 1, "faint_per_other": 4, "n_side": 2,
+    "min_visits": 12, "min_outside": 8, "min_outside_frac": 0.25, "s_min": 1.0,
+    "group_gap_d": 30.0
   },
   "d6": {"kth": 10, "reference_size": 200000},
   "norm": {"bin": 0.02, "max": 60.0, "top": 10000, "visit_class_edges": [8, 16, 32, 64],
