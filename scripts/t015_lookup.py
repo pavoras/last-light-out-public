@@ -42,6 +42,14 @@ def query(columns, table, ids, manifest, complete):
     return pd.concat(parts).drop_duplicates("source_id")
 
 
+def kinds(d):
+    """(kind of every source, absolute magnitude) from g_cat, parallax, snr, bp_rp and logg."""
+    mg = d.g_cat + 5 * np.log10(d.parallax.where(d.parallax > 0) / 100)
+    evolved = ((mg < 4) & (d.bp_rp > 0.9)) | (d.logg < 3.5)
+    return np.select([d.g_cat.isna(), d.parallax.isna() | (d.snr <= 0), d.bp_rp.isna(), mg > 6 + 5 * d.bp_rp, evolved],
+                     ["not_in_catalogue", "no_parallax", "no_colour", "white_dwarf", "evolved"], "main_sequence"), mg
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", type=Path, required=True)
@@ -56,10 +64,7 @@ def main():
     for cols, table, complete in ((GAIA, "gaia_source", True),
                                   ("classifier_best_class_name AS cls", "vari_classifier_result", False)):
         d = d.merge(query(cols, table, ids, man, complete), "left", "source_id")
-    mg = d.g_cat + 5 * np.log10(d.parallax.where(d.parallax > 0) / 100)
-    evolved = ((mg < 4) & (d.bp_rp > 0.9)) | (d.logg < 3.5)
-    d["kind"] = np.select([d.g_cat.isna(), d.parallax.isna() | (d.snr <= 0), d.bp_rp.isna(), mg > 6 + 5 * d.bp_rp, evolved],
-                          ["not_in_catalogue", "no_parallax", "no_colour", "white_dwarf", "evolved"], "main_sequence")
+    d["kind"], mg = kinds(d)
     d["cls"] = d.cls.fillna("no class")
     d["mg"] = mg
     d.to_parquet(a.run / "lookup.parquet")
