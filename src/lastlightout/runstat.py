@@ -9,23 +9,19 @@ For every pair, from the visits OUTSIDE it (at least ``min_outside`` and
     b = median(x),   s = max(s_min, 1.4826 * median(|x - b| / p) / c(n_out))
     r_v = (x_v - b) / (s p_v)   if x_v - b >= faint_mag, else -inf
 
-Visit v is faint at level L if r_v >= L. The pair is a run at L if its two ends are faint, it
-holds at least ``k_min`` faint and at most ``max_other`` other visits, and there are at least
-``n_side`` visits on each side of it of which the ``n_side`` nearest are not faint.
+Visit v is faint at level L if r_v >= L, and normal if r_v < ``normal_level``, whatever L is.
+The pair is a run at L if its two ends are faint, it holds at least ``k_min`` faint and at most
+``max_other`` other visits, and there are at least ``n_side`` visits on each side of it of
+which the ``n_side`` nearest are normal.
 
-b and s do not depend on L, so the levels at which a pair is a run form one interval,
-(largest r of the nearest outside visits, r of the weakest visit the run needs]. The
-statistic of the star, ``L``, is the largest upper end of a non-empty interval, if it is at
-least ``l_min``. It is exact; a grid of levels would only round it down and could miss
-intervals shorter than its step. A run at L need not be one at a lower level, where a nearest
-visit may become faint: L answers "at which highest level is there a run", not "is there a run
-at all levels below".
+b, s and the normal visits do not depend on L, so a pair is a run at every level up to r of the
+weakest visit it needs. The statistic of the star, ``L``, is the largest of these values over
+all pairs, if it is at least ``l_min``; it is exact, no grid of levels is needed.
 
-The pair that reaches L is often a part of the event only: where all visits of a dim are far
-above ``l_min``, L is highest for a few of them whose neighbours are slightly less faint. The
-run that is described is therefore the longest pair (most visits; then larger upper end; then
-earlier) that contains the pair of L and is a run at any level >= ``l_min``; ``L_run`` is its
-own upper end. In the description "faint" means r >= ``l_min`` with the b and s of this pair.
+The pair that reaches L can be a part of the event only. The run that is described is
+therefore the longest pair (most visits; then larger upper level; then earlier) that contains
+the pair of L and is a run at ``l_min``; ``L_run`` is its own upper level. In the description
+"faint" means r >= ``l_min`` with the b and s of this pair.
 
 Threads: none; the caller parallelises over blocks of stars.
 """
@@ -46,7 +42,7 @@ CONFIG_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
 
 TOO_FEW = 1                # fewer than min_visits usable visits
 BAD_NOISE = 2              # a visit with time and magnitude has no finite, positive error
-NO_RUN = 3                 # scored, no run at any level >= l_min
+NO_RUN = 3                 # scored, no run at l_min
 RUN = 4                    # scored, a run for the smallest k_min at least
 UNSORTED = 5               # times decrease
 
@@ -61,6 +57,7 @@ _NB = dict(nogil=True, cache=True, fastmath=False, error_model="numpy")
 class Rule(NamedTuple):
     k_min: np.ndarray
     l_min: float
+    normal_level: float
     faint_mag: float
     max_other: int
     n_side: int
@@ -77,9 +74,9 @@ def load_rule(path=CONFIG_PATH) -> Rule:
         cfg = json.load(f)
     c = {k: v for k, v in cfg["run"].items() if not k.startswith("_")}
     k_min = np.array(c.pop("k_min"), np.int64)
-    if k_min.min() < 2 or c["n_side"] < 1 or c["l_min"] <= 0 or \
+    if k_min.min() < 2 or c["n_side"] < 1 or min(c["l_min"], c["normal_level"]) <= 0 or \
             c["min_visits"] < c["min_outside"] + k_min.max():
-        raise ValueError("run rule: k_min >= 2, n_side >= 1, l_min > 0 and "
+        raise ValueError("run rule: k_min >= 2, n_side >= 1, levels > 0 and "
                          "min_visits >= min_outside + max(k_min) are required")
     cn = load_cn(os.path.join(os.path.dirname(path), cfg["cn_table"]))
     return Rule(k_min=k_min, cn=np.ascontiguousarray(cn, np.float64), **c)
@@ -87,8 +84,7 @@ def load_rule(path=CONFIG_PATH) -> Rule:
 
 @njit(**_NB)
 def _pair(i, j, k, n, X, P, XS, ORD, q, TMP):
-    """(upper end of the levels at which (i, j) is a run, b, s); -inf if there is none
-    >= l_min."""
+    """(highest level at which (i, j) is a run, b, s); -inf if it is none at l_min."""
     none = (-np.inf, 0.0, 0.0)
     m = j - i + 1
     nout = n - m
@@ -131,7 +127,7 @@ def _pair(i, j, k, n, X, P, XS, ORD, q, TMP):
     for h in range(1, q.n_side + 1):
         for v in (i - h, j + h):
             d = X[v] - b
-            if d >= q.faint_mag and d / (s * P[v]) >= top:
+            if d >= q.faint_mag and d / (s * P[v]) >= q.normal_level:
                 return none
     return top, b, s
 

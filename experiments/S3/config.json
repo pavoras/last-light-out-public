@@ -25,8 +25,8 @@
   "medvar_table": "../S2/medvar_table.json",
   "miss_lnq_max": 20.0,
   "run": {
-    "_note": "run of faint visits, definitions in src/lastlightout/runstat.py. k_min: least number of faint visits, one result each; l_min: lowest level (in units of s times the predicted error) at which a run counts; faint_mag: least depth of a faint visit in mag; max_other: visits inside a run that are not faint; n_side: visits required on each side, the nearest n_side of each side not faint; min_outside, min_outside_frac: visits outside the run, number and share of all; s_min: least scatter factor; min_visits = min_outside + the largest k_min",
-    "k_min": [3, 4], "l_min": 3.0, "faint_mag": 0.07, "max_other": 1, "n_side": 2,
+    "_note": "run of faint visits, definitions in src/lastlightout/runstat.py. k_min: least number of faint visits, one result each; l_min: lowest level (in units of s times the predicted error) at which a run counts; faint_mag: least depth of a faint visit in mag; max_other: visits inside a run that are not faint; n_side: visits required on each side, the nearest n_side of each side normal; normal_level: a visit is normal if it is below this level or less than faint_mag deep, whatever the level of the run; min_outside, min_outside_frac: visits outside the run, number and share of all; s_min: least scatter factor; min_visits = min_outside + the largest k_min",
+    "k_min": [3, 4], "l_min": 3.0, "normal_level": 3.0, "faint_mag": 0.07, "max_other": 1, "n_side": 2,
     "min_visits": 12, "min_outside": 8, "min_outside_frac": 0.25, "s_min": 1.0
   },
   "d6": {"kth": 10, "reference_size": 200000},

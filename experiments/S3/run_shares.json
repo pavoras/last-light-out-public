@@ -1,0 +1,558 @@
+{
+ "description": "Simulated series: share of stars with a run (L >= l_min), split by the number of faint visits outside the run; shapes in scripts/run_shares.py",
+ "simulation": {
+  "stars": 4000,
+  "visits": 42,
+  "mission_d": 2000.0,
+  "noise_mag": [
+   0.01,
+   0.02
+  ],
+  "seed": 7
+ },
+ "rule": {
+  "k_min": [
+   3,
+   4
+  ],
+  "l_min": 3.0,
+  "normal_level": 3.0,
+  "faint_mag": 0.07,
+  "max_other": 1,
+  "n_side": 2,
+  "min_visits": 12,
+  "min_outside": 8,
+  "min_outside_frac": 0.25,
+  "s_min": 1.0
+ },
+ "shares": {
+  "flat": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   }
+  },
+  "2 % outliers, 0.3 mag": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.00075,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.00025,
+     "outside_ge2": 0.0005
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   }
+  },
+  "dim 0.1 mag, 300 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.8455,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.7815,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.7795,
+     "outside_ge2": 0.0085
+    },
+    "k4": {
+     "outside_le1": 0.7045,
+     "outside_ge2": 0.0045
+    }
+   }
+  },
+  "dim 0.1 mag, 600 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.87425,
+     "outside_ge2": 0.00125
+    },
+    "k4": {
+     "outside_le1": 0.87375,
+     "outside_ge2": 0.001
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.6685,
+     "outside_ge2": 0.049
+    },
+    "k4": {
+     "outside_le1": 0.6625,
+     "outside_ge2": 0.03625
+    }
+   }
+  },
+  "dim 0.1 mag, 1200 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.746,
+     "outside_ge2": 0.0045
+    },
+    "k4": {
+     "outside_le1": 0.746,
+     "outside_ge2": 0.0035
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.332,
+     "outside_ge2": 0.0075
+    },
+    "k4": {
+     "outside_le1": 0.332,
+     "outside_ge2": 0.007
+    }
+   }
+  },
+  "dim 0.2 mag, 300 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.86075,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.79525,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.859,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.796,
+     "outside_ge2": 0.0
+    }
+   }
+  },
+  "dim 0.2 mag, 600 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.87325,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.87275,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.8695,
+     "outside_ge2": 0.0015
+    },
+    "k4": {
+     "outside_le1": 0.86925,
+     "outside_ge2": 0.001
+    }
+   }
+  },
+  "dim 0.2 mag, 1200 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.7605,
+     "outside_ge2": 0.0015
+    },
+    "k4": {
+     "outside_le1": 0.7605,
+     "outside_ge2": 0.001
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.74525,
+     "outside_ge2": 0.006
+    },
+    "k4": {
+     "outside_le1": 0.74525,
+     "outside_ge2": 0.0045
+    }
+   }
+  },
+  "dim 0.3 mag, 300 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.85975,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.796,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.8565,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.7945,
+     "outside_ge2": 0.0
+    }
+   }
+  },
+  "dim 0.3 mag, 600 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.86525,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.86475,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.86725,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.86675,
+     "outside_ge2": 0.0
+    }
+   }
+  },
+  "dim 0.3 mag, 1200 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.74925,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.74925,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.758,
+     "outside_ge2": 0.00325
+    },
+    "k4": {
+     "outside_le1": 0.758,
+     "outside_ge2": 0.00225
+    }
+   }
+  },
+  "step to faint, 0.3 mag": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0085
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.00625
+    }
+   }
+  },
+  "step to bright, 0.3 mag": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.00025
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.009
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.00525
+    }
+   }
+  },
+  "brightening 0.3 mag, 300 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   }
+  },
+  "brightening 0.3 mag, 600 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0035
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0035
+    }
+   }
+  },
+  "brightening 0.3 mag, 1200 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.01075
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.00425
+    }
+   }
+  },
+  "linear fade, 0.2 mag": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.0005,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   }
+  },
+  "linear fade, 0.5 mag": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   }
+  },
+  "eclipses 0.3 mag, duty 10 %": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.008,
+     "outside_ge2": 0.065
+    },
+    "k4": {
+     "outside_le1": 0.001,
+     "outside_ge2": 0.00975
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.00775,
+     "outside_ge2": 0.06125
+    },
+    "k4": {
+     "outside_le1": 0.00075,
+     "outside_ge2": 0.00825
+    }
+   }
+  },
+  "sinus 0.1 mag, 300 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.003
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.00125
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.00025,
+     "outside_ge2": 0.00175
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.00125
+    }
+   }
+  },
+  "sinus 0.1 mag, 700 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.00075,
+     "outside_ge2": 0.009
+    },
+    "k4": {
+     "outside_le1": 0.00075,
+     "outside_ge2": 0.008
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.00125,
+     "outside_ge2": 0.00475
+    },
+    "k4": {
+     "outside_le1": 0.00075,
+     "outside_ge2": 0.00325
+    }
+   }
+  },
+  "sinus 0.1 mag, 1200 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.01925,
+     "outside_ge2": 0.046
+    },
+    "k4": {
+     "outside_le1": 0.0185,
+     "outside_ge2": 0.0455
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.0145,
+     "outside_ge2": 0.02225
+    },
+    "k4": {
+     "outside_le1": 0.01425,
+     "outside_ge2": 0.02175
+    }
+   }
+  },
+  "sinus 0.1 mag, 2500 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.04025,
+     "outside_ge2": 0.00075
+    },
+    "k4": {
+     "outside_le1": 0.0395,
+     "outside_ge2": 0.0005
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.02475,
+     "outside_ge2": 0.002
+    },
+    "k4": {
+     "outside_le1": 0.02325,
+     "outside_ge2": 0.00175
+    }
+   }
+  },
+  "sinus 0.1 mag, 5000 d": {
+   "10 mmag": {
+    "k3": {
+     "outside_le1": 0.00025,
+     "outside_ge2": 0.0005
+    },
+    "k4": {
+     "outside_le1": 0.0,
+     "outside_ge2": 0.0
+    }
+   },
+   "20 mmag": {
+    "k3": {
+     "outside_le1": 0.0005,
+     "outside_ge2": 0.00075
+    },
+    "k4": {
+     "outside_le1": 0.00025,
+     "outside_ge2": 0.00025
+    }
+   }
+  }
+ }
+}

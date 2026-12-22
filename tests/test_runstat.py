@@ -7,6 +7,7 @@ import statistics
 import numpy as np
 import pytest
 
+import run_shares as RS
 from lastlightout import runstat as R
 
 RULE = R.load_rule()
@@ -40,6 +41,8 @@ def is_run(x, p, i, j, b, s, level, k_min):
     inside = f[i:j + 1]
     if not (f[i] and f[j]) or sum(inside) < k_min or inside.count(False) > 1:
         return False
+    # normal visits: judged at the fixed level 3, not at the level of the run
+    f = faint_visits(x, p, b, s, 3.0)
     return i >= 2 and len(x) - 1 - j >= 2 and not any(f[i - 2:i]) and not any(f[j + 1:j + 3])
 
 
@@ -105,7 +108,6 @@ def test_equal_to_the_reference():
     series = [random_series(rng) for _ in range(2500)]
     F, I, status, nvis = R.run_statistic(*flat(series), RULE)
     found = np.zeros(2, int)
-    parts = 0
     for r, (t, x, p) in enumerate(series):
         ok = np.isfinite(x)
         t, x, p = (a[ok].tolist() for a in (t, x, p))
@@ -118,10 +120,9 @@ def test_equal_to_the_reference():
                 assert np.isnan(F[r, c]).all() and (I[r, c] == -1).all()
                 continue
             found[c] += 1
-            parts += ref[0][0] != ref[0][1]
             np.testing.assert_allclose(F[r, c], ref[0], rtol=1e-12, atol=0)
             assert I[r, c].tolist() == ref[1]
-    assert found.min() > 500 and parts > 100
+    assert found.min() > 400
     assert np.sum(status == R.TOO_FEW) > 100 and np.sum(status == R.NO_RUN) > 500
 
 
@@ -173,58 +174,57 @@ def test_planted_dims(depth, sigma):
         assert np.mean(I[r, c, IC["n_faint_out"]] == 0) > 0.93
 
 
-def eclipses(t, rng):
-    period = np.exp(rng.uniform(0, math.log(30), (N, 1)))
-    return 0.3 * ((t / period + rng.random((N, 1))) % 1 < 0.1)
-
-
-def sinus(period):
-    return lambda t, rng: 0.1 * np.sin(2 * np.pi * (t / period + rng.random((N, 1))))
-
-
-def outliers(t, rng):
-    return 0.3 * (rng.random(t.shape) < 0.02)
-
-
-SHAPES = {
-    "flat": lambda t, rng: 0 * t,
-    "outliers": outliers,
-    "brightening": lambda t, rng: -0.3 * ((t > 700) & (t < 1300)),
-    "step to faint": lambda t, rng: 0.3 * (t > 1200),
-    "step to bright": lambda t, rng: 0.3 * (t < 800),
-    "linear fade": lambda t, rng: 0.2 * t / T_END,
-    "eclipses": eclipses,
-    "sinus 30 d": sinus(30), "sinus 700 d": sinus(700), "sinus 1200 d": sinus(1200),
-    "sinus 2500 d": sinus(2500), "sinus 5000 d": sinus(5000),
-}
-# Measured shares of selected stars (10 mmag, 2000 stars) lie inside these bounds, for
-# k_min 3 and 4: all selected stars; those with at most one faint visit outside the run.
-# Steps and brightenings pass the definition: at a level just above the nearest visits a few
-# visits of the long faint state form a run. Their other faint visits give them away.
-BOUNDS = {
-    "flat": [(0, .002), (0, .002), (0, .002), (0, .002)],
-    "outliers": [(0, .003), (0, .002), (0, .003), (0, .002)],
-    "brightening": [(.03, .09), (.03, .09), (0, .002), (0, .002)],
-    "step to faint": [(.80, .93), (.65, .80), (0, .005), (0, .005)],
-    "step to bright": [(.80, .93), (.65, .80), (0, .005), (0, .005)],
-    "linear fade": [(0, .002), (0, .002), (0, .002), (0, .002)],
-    "eclipses": [(.05, .11), (0, .025), (0, .02), (0, .006)],
-    "sinus 30 d": [(0, .01), (0, .005), (0, .004), (0, .002)],
-    "sinus 700 d": [(0, .025), (0, .025), (0, .005), (0, .005)],
-    "sinus 1200 d": [(.04, .10), (.04, .10), (.01, .04), (.01, .04)],
-    "sinus 2500 d": [(.08, .16), (.08, .16), (.02, .06), (.02, .06)],
-    "sinus 5000 d": [(0, .015), (0, .01), (0, .002), (0, .002)],
+# Share of simulated dims selected with at most one faint visit outside, as in the table of
+# shares, when the nearest visits only had to be less faint than the run (first version of the
+# rule): 10 mmag with k_min 3 and 4, 20 mmag with 3 and 4.
+# Not covered by this comparison: with the fixed level, runs with two or more faint visits outside
+# are nearly all gone (up to 0.12 of all stars before). Most were parts of dims with fewer than
+# two visits on one side; at 0.1 mag and 20 mmag some dims inside the data are lost as well.
+DIMS_BEFORE = {
+    "dim 0.1 mag, 300 d": [0.85675, 0.7905, 0.793, 0.71475],
+    "dim 0.1 mag, 600 d": [0.8815, 0.88075, 0.6775, 0.67225],
+    "dim 0.1 mag, 1200 d": [0.75475, 0.75475, 0.33575, 0.33575],
+    "dim 0.2 mag, 300 d": [0.87325, 0.80475, 0.869, 0.804],
+    "dim 0.2 mag, 600 d": [0.8825, 0.882, 0.87925, 0.879],
+    "dim 0.2 mag, 1200 d": [0.77075, 0.77075, 0.7555, 0.7555],
+    "dim 0.3 mag, 300 d": [0.8715, 0.80575, 0.866, 0.80275],
+    "dim 0.3 mag, 600 d": [0.87575, 0.87525, 0.8785, 0.878],
+    "dim 0.3 mag, 1200 d": [0.75825, 0.75825, 0.7715, 0.7715],
 }
 
 
-@pytest.mark.parametrize("name", SHAPES)
-def test_selected_share_of_other_shapes(name):
-    F, I, _, _ = run(*stars(7, 0.01, SHAPES[name]))
-    sel = np.isfinite(F[:, :, 0])
-    single = sel & (I[:, :, IC["n_faint_out"]] < 2)
-    shares = [*sel.mean(0), *single.mean(0)]
-    for share, (lo, hi) in zip(shares, BOUNDS[name]):
-        assert lo <= share <= hi
+def table():
+    with open(os.path.join(HERE, "..", "experiments", "S3", "run_shares.json"),
+              encoding="utf-8") as f:
+        return json.load(f)
+
+
+@pytest.mark.parametrize("name", ["dim 0.1 mag, 600 d", "dim 0.3 mag, 1200 d",
+                                  "step to faint, 0.3 mag", "step to bright, 0.3 mag",
+                                  "brightening 0.3 mag, 1200 d", "eclipses 0.3 mag, duty 10 %",
+                                  "sinus 0.1 mag, 2500 d"])
+def test_table_of_shares_is_current(name):
+    tab = table()
+    assert tab["simulation"] == RS.SIM and list(tab["shares"]) == list(RS.SHAPES)
+    assert RS.shares(name, 0.02, RULE) == tab["shares"][name]["20 mmag"]
+
+
+def test_shares_of_dims_and_other_shapes():
+    # largest allowed share of all selected stars, k_min 3 and 4
+    limit = {"flat": (.001, .001), "2 % outliers": (.002, .001), "step": (.01, .01),
+             "brightening": (.015, .01), "linear fade": (.001, .001), "eclipses": (.09, .02),
+             "sinus 0.1 mag, 300 d": (.006, .003), "sinus 0.1 mag, 700 d": (.015, .015),
+             "sinus 0.1 mag, 1200 d": (.09, .09), "sinus 0.1 mag, 2500 d": (.06, .06),
+             "sinus 0.1 mag, 5000 d": (.004, .003)}
+    for name, row in table()["shares"].items():
+        cells = [row[s][k] for s in ("10 mmag", "20 mmag") for k in ("k3", "k4")]
+        if name.startswith("dim"):
+            for cell, before in zip(cells, DIMS_BEFORE[name]):
+                assert cell["outside_le1"] > before - 0.02
+            continue
+        top, = (v for k, v in limit.items() if name.startswith(k))
+        for cell, most in zip(cells, top * 2):
+            assert cell["outside_le1"] + cell["outside_ge2"] < most, name
 
 
 def test_order_of_stars_and_single_precision():
