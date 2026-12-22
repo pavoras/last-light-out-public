@@ -24,6 +24,11 @@
   "cn_table": "../S2/cn_table.json",
   "medvar_table": "../S2/medvar_table.json",
   "miss_lnq_max": 20.0,
+  "run": {
+    "_note": "run of faint visits, definitions in src/lastlightout/runstat.py. k_min: least number of faint visits, one result each; l_min: lowest level (in units of s times the predicted error) at which a run counts; faint_mag: least depth of a faint visit in mag; max_other: visits inside a run that are not faint; n_side: visits required on each side, the nearest n_side of each side not faint; min_outside, min_outside_frac: visits outside the run, number and share of all; s_min: least scatter factor; min_visits = min_outside + the largest k_min",
+    "k_min": [3, 4], "l_min": 3.0, "faint_mag": 0.07, "max_other": 1, "n_side": 2,
+    "min_visits": 12, "min_outside": 8, "min_outside_frac": 0.25, "s_min": 1.0
+  },
   "d6": {"kth": 10, "reference_size": 200000},
   "norm": {"bin": 0.02, "max": 60.0, "top": 10000, "visit_class_edges": [8, 16, 32, 64],
            "n_tail": 100, "min_tail": 20, "tail_frac": 0.1, "max_extra": 1.0,
