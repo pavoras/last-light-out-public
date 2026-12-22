@@ -95,3 +95,14 @@ One file of the bulk archive (`region=000/sector_001/EpochPhotometry_000_001_001
 - 3,750,039 rows (one per field-of-view transit) in 2 row groups; 205,745 distinct sources (about 18 transit rows per source in this file); 70,692 distinct HEALPix level-12 indices between 0 and 78,360.
 - 23 columns: `solution_id, source_id, transit_id, g_n_obs, g_obs_time, g_flux, g_flux_error, g_flux_over_error, g_mag`, the same five per band for BP and RP (`*_obs_time, *_flux, *_flux_error, *_flux_over_error, *_mag`), `transit_acq_flags, transit_proc_flags` (int32), `phot_ccd_proc_flags, xp_ccd_info_flags` (lists of int32).
 - At this rate, transferring the full 7.075 TB would take about 20 hours of pure download time; decode and reduction cost per transit row is still to be measured (F3).
+
+## Flag bits of the epoch photometry (GDR4 documentation, release 1.0, read 2026-12-22)
+
+Bit 0 is the least significant bit. Sources: `chap_datamodel/sec_dm_photometry/ssec_dm_epoch_photometry_ccd.html` and `ssec_dm_epoch_photometry.html` under https://gea.esac.esa.int/archive/documentation/GDR4/Gaia_archive/. Only the bits looked up so far:
+
+- `phot_ccd_proc_flags`, 12 entries per transit (SM, AF1-AF9, BP, RP): 4 calibration replaced by a neighbouring one; 6 excluded from the mean source photometry by pre-filtering on flags; **7 rejected as an outlier when the mean source photometry was accumulated**; 12 crowding information available (BP, RP); 14 truncation or multiple gates (BP, RP).
+- `transit_proc_flags`: 10 colour missing or dubious; 13 anomalously high samples in some windows.
+- `transit_acq_flags`: 0 RP window truncated; 1 BP window truncated; 6 AF2-9 windows two-dimensional; 12 AF2-9 windows trimmed across scan; 13 always set.
+- `xp_ccd_info_flags`: 0 numerical saturation; 1 hot column.
+
+Bit 7 depends on the measured flux itself: a real short event can set it. It must not be used as a quality mask in a search for events.
