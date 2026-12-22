@@ -1,0 +1,23 @@
+{
+  "experiment": "T012",
+  "description": "One-sided outlier runs and reference stars on the S1 development cells (counts per group)",
+  "_notes": [
+    "files_sha256: sha256 of the sorted file names of the S1 draw (T004), one per line.",
+    "A visit deviates at a depth floor if it lies that far from the source's median G and at least n_widths predicted widths away; the width is that of T008 (s, r per G range), without a group factor.",
+    "visit_class_edges: lower edges of the classes of usable G visits per source, the last one open; sources with fewer than min_visits are only counted.",
+    "Reference stars: other sources of the same level-8 cell with a visit within reference_window_d and a median G within reference_dmag, not in the same or an adjacent level-12 pixel; deviating at the lowest depth floor."
+  ],
+  "files_sha256": "c790e8dde7650aaab1280f595d041a2ef132388aa0bdcbe8eb4b52674115eaf9",
+  "g_min": 14.5,
+  "g_max": 19.0,
+  "g_step": 0.5,
+  "min_visits": 5,
+  "visit_class_edges": [5, 8, 16, 32, 64],
+  "depth_floors_mag": [0.1, 0.15, 0.2, 0.3],
+  "n_widths": 5.0,
+  "random_visit_share": 0.01,
+  "reference_window_d": 0.5,
+  "reference_dmag": 1.5,
+  "min_references": 20,
+  "seed": "LLO-T012-2026-12-22"
+}
