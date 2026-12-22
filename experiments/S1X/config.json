@@ -1,0 +1,47 @@
+{
+  "experiment": "S1X",
+  "description": "S1X: extension of the S1 subset from 1 % to 10 % of the archive rows; the same deterministic draw (salt, strata, order) with a larger row target, so it contains every S1 file",
+  "_notes": [
+    "sky position: centre of the median level-8 cell (cell_min + cell_max) // 2 (nested, nside 256), rotated from ICRS to the J2000 mean ecliptic with the given obliquity; stratified on |beta| in degrees.",
+    "density: num_rows / n_cells, rows per level-8 cell spanned by the file. Density classes: row-weighted terciles over all files of the index (held-out files included).",
+    "strata: beta bands [e_i, e_i+1) on beta_band_edges_deg x three density classes = 15 strata B1D1..B5D3 (B = beta band from the ecliptic, D = density class from sparse).",
+    "eligibility: files whose cells are all held out (n_heldout_cells == n_cells) are excluded.",
+    "draw: per stratum, Efraimidis-Spirakis weighted sampling without replacement with weight num_rows; key = ln(u)/num_rows, u = (top 52 bits of sha256('<salt>:<relpath>') + 0.5) / 2**52; files taken by descending key (ties by path) while the next file brings the stratum's rows nearer its target (taken iff rows so far + next rows / 2 <= target), and in any case until min_files_per_stratum are taken. Row target of a stratum = row_fraction x all index rows x stratum eligible rows / all eligible rows. A stratum with fewer eligible files than the minimum gives all its files.",
+    "cut cells (D008): the first (last) cell of a drawn file is cut if another file of the same region and sector spans that cell. Neighbour files are NOT added; cut cells are excluded from analysis. Cells strictly inside a file are complete.",
+    "dev/val: by level-8 cell, sha256('<devval salt>:<cell>') as an integer mod 3: 0 or 1 -> development, 2 -> validation. Applies to open (not held-out), uncut cells. No cell lists are stored; the script reports counts only.",
+    "held-out cells (holdout.py) are only counted per file, never listed; cut_cells.csv lists only open cut cells, held-out cut cells are counted.",
+    "list hashes: files.txt is the full 10 % draw (S1 files included), files_ext.txt the files of files.txt that are not in the S1 list (files of the extension to download); both are sorted relpaths, one per line with a trailing newline. full_list_sha256 = sha256 of files.txt, list_sha256 = sha256 of files_ext.txt.",
+    "full_list_sha256 and list_sha256 were added after the draw (T010) to pin the resulting lists; scripts/s1_queue.py refuses any other list."
+  ],
+  "index": "F:/LastLightOut/index/index.parquet",
+  "index_sha256": "cbeef83c07f0217ecd34080fcc66e845ce12ce99d3695ae7685158eab6317cd5",
+  "full_list_sha256": "3283550bbb9cd2580cd4c03eef07c5ed43569fba7ac9d6d884eeed967d35cd90",
+  "list_sha256": "b3c6234bbc71bffcbee1eaaad61238b90e40129ba1d8e8ee524a8cf7528e2513",
+  "outdir": "F:/LastLightOut/s1x",
+  "draw": {
+    "salt": "LLO-S1-2026-12-21",
+    "row_fraction": 0.10,
+    "min_files_per_stratum": 12,
+    "beta_band_edges_deg": [0, 10, 25, 45, 65, 90],
+    "density_classes": 3,
+    "density_class_weighting": "rows",
+    "weight": "num_rows",
+    "scheme": "efraimidis-spirakis",
+    "target_files_approx": 3350,
+    "stop_rule": "nearest-to-target: take next iff cum_rows + next_rows / 2 <= target, min files first",
+    "exclude": "n_heldout_cells == n_cells"
+  },
+  "sky": {
+    "cell_level": 8,
+    "nside": 256,
+    "position": "centre of median cell (cell_min + cell_max) // 2",
+    "frame": "ICRS -> J2000 mean ecliptic",
+    "obliquity_deg": 23.4392911
+  },
+  "devval": {
+    "salt": "LLO-S1-devval-2026-12-21",
+    "unit": "level-8 cell",
+    "rule": "int(sha256('<salt>:<cell>'), 16) % 3: 0,1 -> dev; 2 -> val",
+    "dev_share": 0.6667
+  }
+}

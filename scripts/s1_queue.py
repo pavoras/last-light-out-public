@@ -89,7 +89,7 @@ def read_file_list(text: str) -> list[str]:
 
 def build_jobs(relpaths, md5_text: str, md5_sha256: str, sizes_text: str, *, chunk: int,
                commit: str, env_lock: str, prefix: str, attempts_max: int = 3,
-               list_sha256: str | None = None) -> list[dict]:
+               list_sha256: str | None = None, threads: int = THREADS) -> list[dict]:
     if not 1 <= chunk <= FETCH_MAX_FILES:
         raise SystemExit(f"--chunk must be between 1 and {FETCH_MAX_FILES}")
     md5 = f3.parse_md5_listing(md5_text)
@@ -112,7 +112,7 @@ def build_jobs(relpaths, md5_text: str, md5_sha256: str, sizes_text: str, *, chu
             "entry": "fetch_reduce",
             "args": args,
             "commit": commit,
-            "requires": {"ram_gb": RAM_GB, "disk_gb": DISK_GB, "threads": THREADS, "gpu": False,
+            "requires": {"ram_gb": RAM_GB, "disk_gb": DISK_GB, "threads": threads, "gpu": False,
                          "platform": "windows-x86", "env_lock": env_lock},
             "attempts_max": attempts_max,
             "timeout_s": TIMEOUT_BASE_S + TIMEOUT_PER_FILE_S * len(part),
@@ -135,6 +135,8 @@ def main(argv=None) -> int:
     ap.add_argument("--env-lock", required=True,
                     help="env-lock.json of the workers (its sha256 is used) or the 64-hex sha256")
     ap.add_argument("--prefix", default="s1", help="job id prefix (default s1)")
+    ap.add_argument("--threads", type=int, default=THREADS,
+                    help="minimum cores a worker must offer to take the jobs (default %(default)s)")
     ap.add_argument("--attempts-max", type=int, default=3)
     ap.add_argument("--out-dir", help="write job-<id>.json files here instead of printing")
     ap.add_argument("--config", default=DEFAULT_CONFIG,
@@ -147,7 +149,7 @@ def main(argv=None) -> int:
     jobs = build_jobs(relpaths, _checked_text(a.md5_listing, a.md5_sha256, "md5 listing"),
                       a.md5_sha256, _checked_text(a.sizes_listing, a.sizes_sha256, "size listing"),
                       chunk=a.chunk, commit=a.commit, env_lock=env_lock, prefix=a.prefix,
-                      attempts_max=a.attempts_max, list_sha256=list_sha256)
+                      attempts_max=a.attempts_max, list_sha256=list_sha256, threads=a.threads)
     if a.out_dir:
         os.makedirs(a.out_dir, exist_ok=True)
         for job in jobs:
