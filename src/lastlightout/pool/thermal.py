@@ -375,6 +375,12 @@ class ThermalPolicy:
                     and 0 < resume < soft < hard <= 200 and soft > 10,
                     "invalid thermal thresholds")
             self.thresholds[device] = (soft, hard, resume)
+        # Lowest charge at which work goes on without mains power; None: pause at once.
+        self.battery_min = config.get("battery_min_percent")
+        require(self.battery_min is None or (type(self.battery_min) in (int, float)
+                                             and 30 <= self.battery_min <= 95),
+                "invalid battery_min_percent")
+        self.on_battery_ok = True
         self.history = {device: deque(maxlen=3) for device in self.thresholds}
         self.hard_latched = set()
         self.cool_since = None
@@ -412,6 +418,12 @@ class ThermalPolicy:
             percent = None
         ac = power.ac if type(power.ac) is bool else None
         battery_pause = ac is not True or (percent is not None and percent < 30)
+        if ac is not False or percent is None:
+            self.on_battery_ok = True
+        elif self.battery_min is not None:
+            # After a pause the charge must rise 5 points before work resumes on battery.
+            self.on_battery_ok = percent >= self.battery_min + (0 if self.on_battery_ok else 5)
+            battery_pause = not self.on_battery_ok
         limit = self.state.processes if self.sampled else self.maximum
         if missing:
             limit = min(limit, max(1, self.maximum // 2))

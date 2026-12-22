@@ -168,6 +168,17 @@ def test_stale_thermal_state_reduces_load():
     assert len(warnings) == 1
 
 
+def test_battery_minimum_lets_work_go_on_down_to_the_limit():
+    policy = ThermalPolicy(4, config={"battery_min_percent": 50})
+    seen = [samples(policy, 50, count=1, power=Power(ac, p)).throttle == "battery_pause"
+            for ac, p in ((False, 90), (False, 50), (False, 49), (False, 52), (False, 55),
+                          (False, 49), (True, 49), (False, None), (None, 90), (True, 20))]
+    assert seen == [False, False, True, True, False, True, False, True, True, True]
+    for bad in (10, 100, "50", True):
+        with pytest.raises(Exception):
+            ThermalPolicy(4, config={"battery_min_percent": bad})
+
+
 def test_battery_and_low_charge_pause_immediately():
     policy = ThermalPolicy(4)
     assert not samples(policy, 50, power=AC).paused
