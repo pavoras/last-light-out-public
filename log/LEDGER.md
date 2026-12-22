@@ -64,3 +64,10 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Data: 15 measurement files of the T004 subset, development cells only. 15 confirmation files are read once, after the selection is committed.
 - Settings: `src/lastlightout/s2p1.py`, `scripts/s2p1.py`, `experiments/S2/config.json` at the commit that adds this line.
 - Outcome (measurement, 23a5c34): no model qualifies in any band, so none is selected and the confirmation files stay unread. G: with the unweighted mean the widths fit in all judged ranges (largest misfit 5 %), but visits of three or more transits are brighter than the source's other visits (median z/s 0.05-0.7), which fails the plan's median rule. BP, RP: within visits, differences of consecutive transits are 2.1-2.9 times wider than the quoted errors at G > 16, and 10-17 % of them exceed 5. The median comes closest and fails at n = 2, where it equals the mean. The formula check with Gaussian fluxes gives widths of 0.97-1.05 for the two means; for the median it falls to 0.6-0.9 in long G visits, where v(n) does not hold.
+
+## T007 (2026-12-22): epoch dependence of the brightness offset of long visits
+
+- Question: visits of three or more transits are brighter in G than the source's other visits (T006). Is this confined to the first month (scanning of the ecliptic poles), to isolated epochs (calibration), or present at all epochs (scan geometry)? Exploratory; it decides whether an offset can be corrected and enters the next model selection as background, not as a test.
+- Data: the 15 measurement files of T006, development cells only. Two of them hold no development sources, which is why no class in T006 had more than 13 files. The confirmation files stay unread.
+- Settings: `scripts/s2p1_epoch.py` at the commit that adds this line; 30-day bins, five |beta| bands, eight G ranges, transit classes 1, 2, 3-4, >= 5; cells with at least 300 visits are reported.
+- Outcome: open.
