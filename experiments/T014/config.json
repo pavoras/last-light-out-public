@@ -1,0 +1,13 @@
+{
+ "experiment": "T014",
+ "description": "Stars with a reliable parallax in the open cells of the 10 % sample, from a random sample of gaia_source",
+ "sample": 4000000,
+ "chunk": 200000,
+ "g_min": 14.5,
+ "g_max": 19.0,
+ "snr": [5, 10],
+ "periods": [16, 24, 32],
+ "path_column": "path",
+ "first_column": "sid_min",
+ "last_column": "sid_max"
+}
