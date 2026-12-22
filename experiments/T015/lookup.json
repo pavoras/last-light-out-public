@@ -1,0 +1,86 @@
+{
+ "sources": 708,
+ "kinds": {
+  "main_sequence": 301,
+  "no_parallax": 126,
+  "evolved": 111,
+  "not_in_catalogue": 104,
+  "no_colour": 66
+ },
+ "classes": {
+  "no class": 487,
+  "ECL": 88,
+  "AGN": 59,
+  "SOLARLIKE": 32,
+  "LPV": 28,
+  "YSO": 7,
+  "L": 3,
+  "BE|GCAS": 2,
+  "S": 2
+ },
+ "L>=3, all_runs": {
+  "all": 675,
+  "and visits>=32": 337,
+  "and snr>10": 56,
+  "and main_sequence": 44,
+  "and ruwe<1.4": 31,
+  "last_by_class": {
+   "ECL": 13,
+   "SOLARLIKE": 9,
+   "no class": 7,
+   "YSO": 2
+  },
+  "last_recurrent": 18
+ },
+ "L>=3, 0.2-0.5 mag, 300-1200 d": {
+  "all": 129,
+  "and visits>=32": 48,
+  "and snr>10": 3,
+  "and main_sequence": 3,
+  "and ruwe<1.4": 0,
+  "last_by_class": {},
+  "last_recurrent": 0
+ },
+ "L>=4, all_runs": {
+  "all": 328,
+  "and visits>=32": 125,
+  "and snr>10": 27,
+  "and main_sequence": 17,
+  "and ruwe<1.4": 11,
+  "last_by_class": {
+   "ECL": 7,
+   "no class": 4
+  },
+  "last_recurrent": 10
+ },
+ "L>=4, 0.2-0.5 mag, 300-1200 d": {
+  "all": 53,
+  "and visits>=32": 13,
+  "and snr>10": 2,
+  "and main_sequence": 2,
+  "and ruwe<1.4": 0,
+  "last_by_class": {},
+  "last_recurrent": 0
+ },
+ "L>=5, all_runs": {
+  "all": 229,
+  "and visits>=32": 79,
+  "and snr>10": 16,
+  "and main_sequence": 10,
+  "and ruwe<1.4": 4,
+  "last_by_class": {
+   "ECL": 3,
+   "no class": 1
+  },
+  "last_recurrent": 4
+ },
+ "L>=5, 0.2-0.5 mag, 300-1200 d": {
+  "all": 38,
+  "and visits>=32": 10,
+  "and snr>10": 2,
+  "and main_sequence": 2,
+  "and ruwe<1.4": 0,
+  "last_by_class": {},
+  "last_recurrent": 0
+ }
+}
