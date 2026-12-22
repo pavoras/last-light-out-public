@@ -87,4 +87,5 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Plan: `prereg/S2P3_whole_visit.md`, fixed by the commit that adds it; written with knowledge of the measurement files.
 - Data: the 15 measurement files of T006, development cells only; then, once, 15 other files (third in the ranking), not read before for this purpose.
 - Settings: `src/lastlightout/s2p3.py`, `scripts/s2p3.py`, `experiments/S2/config.json` at the commit that adds this line.
-- Outcome: open.
+- Outcome, measurement (565cb2e; `experiments/S2P3/selection.json`): BP has a model in all six ranges, with width ratios of 0.97-1.08 and q falling from 3 % at G 14.5-16 to 0.5 % at G >= 18. RP has none: four of six ranges fail, all of them at n = 2 with ratios of 1.10-1.12, as the plan expected, one also in rule 3 at n = 4; its other judged classes lie within 1.00-1.09. RP needs no further model for the search: visits of two transits do not support a candidate there, and the ranges can be used with a width about 10 % larger.
+- Outcome, confirmation: open, BP only.
