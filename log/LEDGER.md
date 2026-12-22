@@ -55,7 +55,7 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Settings: `experiments/S2/config.json` and `experiments/S2/chain.json` at the commit of each run; per-shard transit statistics from commit 5985d2a.
 - Run 1 (c3bb61f): visit weighting chosen automatically (median). Outcome: criterion not met, 481 of 1450 group-bands within the range. The choice rested on a constant error factor and switched off the noise floor.
 - Run 2 (dc45599): inverse-variance weighting. Outcome: criterion not met, 384 of 1451. Widths grow with the number of transits per visit, most in BP and RP.
-- Both runs judged raw groups, not the merged groups of the design. Run 3 (6594d23) repeats run 2 with the check per merged group, a minimum of 10,000 visits and a bootstrap over files. Outcome: open.
+- Both runs judged raw groups, not the merged groups of the design. Run 3 (6594d23) repeats run 2 with the check per merged group, a minimum of 10,000 visits and a bootstrap over files. Outcome: criterion not met, 246 of 544 judged group-bands within the range (G 122 of 182, BP 61 of 181, RP 63 of 181), 144 below the minimum count. This is the reference for the noise model of T008.
 
 ## T006 (2026-12-22): S2P1, selection of the visit error model
 
