@@ -21,7 +21,7 @@ COLS = ("source_id, phot_g_mean_mag AS g, bp_rp, parallax, parallax_error AS per
         "visibility_periods_used AS periods, logg, classprob_dsc_combmod_quasar AS p_qso")
 
 
-def job(query, manifest=None, tries=4):
+def job(query, manifest=None, tries=12):
     """Run a query as an asynchronous job. Synchronous replies are cut off without an error
     when the query is slow, so no row list is taken from them here."""
     url = archive.TAP_URL + "/async"
@@ -34,7 +34,7 @@ def job(query, manifest=None, tries=4):
             break
         if phase in ("ERROR", "ABORTED") and tries > 1:      # 60 s limit, slow archive
             print(f"job {here}: {phase}, again", flush=True)
-            time.sleep(20)
+            time.sleep(60)
             return job(query, manifest, tries - 1)
         if phase in ("ERROR", "ABORTED"):
             raise SystemExit(f"job {here}: {phase}")
@@ -81,7 +81,7 @@ def main():
                  f"AND parallax > {cfg['snr'][0]} * parallax_error")
         expected = int(job("SELECT COUNT(*) AS n " + where).iloc[0, 0])
         df = job(f"SELECT {COLS} {where}", a.manifest)
-        if len(df) != expected or df.source_id.duplicated().any():
+        if len(df) != expected or len(df) >= archive.TAP_ROW_CAP or df.source_id.duplicated().any():
             raise SystemExit(f"{len(df)} rows received, {expected} expected")
         h = np.asarray(holdout.is_held_out(df.source_id.to_numpy("int64")))
         held += int(h.sum())
