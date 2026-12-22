@@ -78,4 +78,5 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Plan: `prereg/S2P2_simulated_error.md`, fixed by the commit that adds it. It was written with knowledge of the measurement files (T006, T007); only the confirmation files test it.
 - Data: the 15 measurement files of T006, development cells only; then, once, the 15 confirmation files, still unread.
 - Settings: `src/lastlightout/s2p2.py`, `scripts/s2p2.py`, `experiments/S2/config.json` at the commit that adds this line.
-- Outcome: open.
+- Outcome, measurement (227650b; `experiments/S2P2/selection.json`): G has a model in all six ranges, with width ratios of 0.97-1.05 in the judged classes, r falling from 0.6 to 0 and s from 1.38 to 1.19-1.26. BP and RP have none under the plan: BP fails in two of six ranges, RP in all six. The widths predicted from visits of one transit hold for longer visits to within 7 % in BP and 12 % in RP (one judged class of RP outside 0.9-1.1), with 7-11 % of the transits deviating and quoted errors 1.5-2.4 times too small. The failures come from rule 3: 1-4 % of the visits with three or more transits deviate as a whole, which the model does not contain.
+- Outcome, confirmation: open. Only the G model is confirmed; BP and RP are not computed from the confirmation files.
