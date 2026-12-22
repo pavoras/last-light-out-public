@@ -169,7 +169,7 @@ def test_stale_thermal_state_reduces_load():
 
 
 def test_battery_minimum_lets_work_go_on_down_to_the_limit():
-    policy = ThermalPolicy(4, config={"battery_min_percent": 50})
+    policy = ThermalPolicy(4)
     seen = [samples(policy, 50, count=1, power=Power(ac, p)).throttle == "battery_pause"
             for ac, p in ((False, 90), (False, 50), (False, 49), (False, 52), (False, 55),
                           (False, 49), (True, 49), (False, None), (None, 90), (True, 20))]
@@ -180,7 +180,7 @@ def test_battery_minimum_lets_work_go_on_down_to_the_limit():
 
 
 def test_battery_and_low_charge_pause_immediately():
-    policy = ThermalPolicy(4)
+    policy = ThermalPolicy(4, config={"battery_min_percent": None})
     assert not samples(policy, 50, power=AC).paused
     assert samples(policy, 50, count=1, power=Power(False, 100)).throttle == "battery_pause"
     assert samples(policy, 50, count=1, power=Power(True, 29)).paused
@@ -314,7 +314,7 @@ def test_paused_job_is_accepted_with_byte_identical_output(tmp_path, monkeypatch
         return Temperatures(95 if cause in ("temperature", "max_pause") and danger() else 55)
 
     def power():
-        return Power(False, 90) if cause == "battery" and danger() else AC
+        return Power(False, 40) if cause == "battery" and danger() else AC
 
     monitor = ThermalMonitor(ThermalPolicy(1), sensor, power, interval=0.1)
     config = {"worker": "demo", "token": "token", "url": "http://127.0.0.1:1",

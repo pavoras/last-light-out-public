@@ -375,8 +375,8 @@ class ThermalPolicy:
                     and 0 < resume < soft < hard <= 200 and soft > 10,
                     "invalid thermal thresholds")
             self.thresholds[device] = (soft, hard, resume)
-        # Lowest charge at which work goes on without mains power; None: pause at once.
-        self.battery_min = config.get("battery_min_percent")
+        # Lowest charge at which work goes on without mains power; null: pause at once.
+        self.battery_min = config.get("battery_min_percent", 50)
         require(self.battery_min is None or (type(self.battery_min) in (int, float)
                                              and 30 <= self.battery_min <= 95),
                 "invalid battery_min_percent")
