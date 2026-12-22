@@ -1,0 +1,267 @@
+{
+ "_note": "development_cells: share x number of sources of T015, before the neighbour cut; intervals exact, 95 %",
+ "classes_of_population": {
+  "ECL": 2,
+  "SOLARLIKE": 54,
+  "YSO": 2,
+  "no class": 892
+ },
+ "conditions": {
+  "all": {
+   "development_cells": 2226286.0,
+   "development_high": 2226286.0,
+   "development_low": 2224917.670562567,
+   "share": 1.0,
+   "share_high": 1.0,
+   "share_low": 0.9993853757165824,
+   "sources": 6000
+  },
+  "and RUWE": {
+   "development_cells": 352495.2833333333,
+   "development_high": 373613.8224035988,
+   "development_low": 332119.15818692185,
+   "share": 0.15833333333333333,
+   "share_high": 0.16781932887490592,
+   "share_low": 0.149180814229134,
+   "sources": 950
+  },
+  "and main sequence": {
+   "development_cells": 383292.23966666666,
+   "development_high": 405097.82430254243,
+   "development_low": 362198.73464622715,
+   "share": 0.17216666666666666,
+   "share_high": 0.1819612683646856,
+   "share_low": 0.16269191588422474,
+   "sources": 1033
+  },
+  "and parallax ratio": {
+   "development_cells": 434867.8653333333,
+   "development_high": 457714.0526268616,
+   "development_low": 412683.0797012598,
+   "share": 0.19533333333333333,
+   "share_high": 0.2055953514628676,
+   "share_low": 0.18536840266760865,
+   "sources": 1172
+  },
+  "visits": {
+   "development_cells": 1704964.0283333333,
+   "development_high": 1728712.518845215,
+   "development_low": 1680638.8373754115,
+   "share": 0.7658333333333334,
+   "share_high": 0.7765006467476393,
+   "share_low": 0.7549069784274849,
+   "sources": 4595
+  }
+ },
+ "format": "llo-t016/1",
+ "kind_after_parallax_ratio": {
+  "evolved": {
+   "development_cells": 50091.435,
+   "development_high": 59166.2919449617,
+   "development_low": 42071.750150533415,
+   "share": 0.0225,
+   "share_high": 0.026576231420833485,
+   "share_low": 0.01889772929018707,
+   "sources": 135
+  },
+  "main_sequence": {
+   "development_cells": 383292.23966666666,
+   "development_high": 405097.82430254243,
+   "development_low": 362198.73464622715,
+   "share": 0.17216666666666666,
+   "share_high": 0.1819612683646856,
+   "share_low": 0.16269191588422474,
+   "sources": 1033
+  },
+  "no_colour": {
+   "development_cells": 1113.143,
+   "development_high": 3251.5130953546222,
+   "development_low": 229.58327736541065,
+   "share": 0.0005,
+   "share_high": 0.0014605100581662114,
+   "share_low": 0.00010312389215285487,
+   "sources": 3
+  },
+  "white_dwarf": {
+   "development_cells": 371.04766666666666,
+   "development_high": 2066.557854566862,
+   "development_low": 9.394093757849701,
+   "share": 0.00016666666666666666,
+   "share_high": 0.0009282535373114065,
+   "share_low": 4.219625761402489e-06,
+   "sources": 1
+  }
+ },
+ "lineage": {
+  "code_sha256": "1bf7e15b4675d4100be61a5558d19999c917bf40117e4323b91099291c1b6266",
+  "config_sha256": "60bd4d780de22aac24f7ab5470942e4090b5fb3a962d913c3b88bfe4807ee51f",
+  "format": "llo-t016/1",
+  "model_sha256": "de8eef45937b0892cf4edbca42fa0560792fe9a8df98a7ffb2ada9046d04b100",
+  "rule_sha256": "2111a4bc410b8279af5a632d625167f7df6c551c05bf4d6c527e778818465e93",
+  "t013_config_sha256": "0ed5a3be927757aca74a951ba3bd8ee1f63efa719c6c4a118bf775bfeafd8bc1",
+  "t016_config_sha256": "c6246d0b8211235307e40f7506cc798332e2d5e5568178b41dd5517a0812825c"
+ },
+ "lookup_sha256": "a330f93528646741cb830a9eb798f4711707fe0e7d7abb39561dddaf407f9b25",
+ "parallax_ratio_after_visits": {
+  "above": {
+   "development_cells": 434867.8653333333,
+   "development_high": 457714.0526268616,
+   "development_low": 412683.0797012598,
+   "share": 0.19533333333333333,
+   "share_high": 0.2055953514628676,
+   "share_low": 0.18536840266760865,
+   "sources": 1172
+  },
+  "missing": {
+   "development_cells": 10760.382333333333,
+   "development_high": 15437.407444059023,
+   "development_low": 7211.5574008404965,
+   "share": 0.004833333333333334,
+   "share_high": 0.00693415286448328,
+   "share_low": 0.0032392771642279997,
+   "sources": 29
+  },
+  "not_above": {
+   "development_cells": 1251172.732,
+   "development_high": 1279233.9328756738,
+   "development_low": 1222977.2275436423,
+   "share": 0.562,
+   "share_high": 0.5746044905621621,
+   "share_low": 0.5493351831452213,
+   "sources": 3372
+  },
+  "not_in_catalogue": {
+   "development_cells": 8163.048666666667,
+   "development_high": 12347.304515676109,
+   "development_low": 5118.818183650916,
+   "share": 0.0036666666666666666,
+   "share_high": 0.005546144797063859,
+   "share_low": 0.002299263519444903,
+   "sources": 22
+  }
+ },
+ "population_settings": {
+  "max_ruwe": 1.4,
+  "min_snr": 10.0,
+  "min_visits": 32
+ },
+ "ruwe_after_main_sequence": {
+  "above": {
+   "development_cells": 7420.953333333334,
+   "development_high": 11450.659332945168,
+   "development_low": 4535.476695591082,
+   "share": 0.0033333333333333335,
+   "share_high": 0.005143390980738848,
+   "share_low": 0.0020372390140310282,
+   "sources": 20
+  },
+  "below": {
+   "development_cells": 352495.2833333333,
+   "development_high": 373613.8224035988,
+   "development_low": 332119.15818692185,
+   "share": 0.15833333333333333,
+   "share_high": 0.16781932887490592,
+   "share_low": 0.149180814229134,
+   "sources": 950
+  },
+  "missing": {
+   "development_cells": 23376.003,
+   "development_high": 29864.118057205218,
+   "development_low": 17983.174843181616,
+   "share": 0.0105,
+   "share_high": 0.01341432235445276,
+   "share_low": 0.008077657067951565,
+   "sources": 63
+  }
+ },
+ "ruwe_of_missing_bp_rp_after_parallax_ratio": {
+  "below": {
+   "development_cells": 1113.143,
+   "development_high": 3251.5130953546222,
+   "development_low": 229.58327736541065,
+   "share": 0.0005,
+   "share_high": 0.0014605100581662114,
+   "share_low": 0.00010312389215285487,
+   "sources": 3
+  }
+ },
+ "sample": 6000,
+ "sample_sha256": "e550628462bd5a150280a1a24356fff81dc886f5b84f955f01eb5feb4f8ee47c",
+ "second_set_missing_ruwe_allowed": {
+  "development_cells": 375871.28633333335,
+  "development_high": 397516.0829971893,
+  "development_low": 354945.8730859288,
+  "share": 0.16883333333333334,
+  "share_high": 0.17855571251725488,
+  "share_low": 0.15943408577600937,
+  "sources": 1013
+ },
+ "t015_sources": 2226286,
+ "whole_sample_bp_rp": {
+  "given": {
+   "development_cells": 2188439.138,
+   "development_high": 2195380.304006937,
+   "development_low": 2180426.28155173,
+   "share": 0.983,
+   "share_high": 0.9861178231399456,
+   "share_low": 0.9794007964617888,
+   "sources": 5898
+  },
+  "missing": {
+   "development_cells": 24489.145999999997,
+   "development_high": 31109.46904312526,
+   "development_low": 18962.01025948044,
+   "share": 0.011,
+   "share_high": 0.013973707350774007,
+   "share_low": 0.008517328977265473,
+   "sources": 66
+  },
+  "not_in_catalogue": {
+   "development_cells": 13357.716,
+   "development_high": 18471.36830911511,
+   "development_low": 9363.225658015528,
+   "share": 0.006,
+   "share_high": 0.008296943119219682,
+   "share_low": 0.004205760471931966,
+   "sources": 36
+  }
+ },
+ "whole_sample_ruwe": {
+  "above": {
+   "development_cells": 48236.19666666667,
+   "development_high": 57159.81342841447,
+   "development_low": 40370.14116442139,
+   "share": 0.021666666666666667,
+   "share_high": 0.025674964235688706,
+   "share_low": 0.018133402969978424,
+   "sources": 130
+  },
+  "below": {
+   "development_cells": 2049667.3106666666,
+   "development_high": 2064618.8812054256,
+   "development_low": 2033797.919017648,
+   "share": 0.9206666666666666,
+   "share_high": 0.9273825919964576,
+   "share_low": 0.9135384757473425,
+   "sources": 5524
+  },
+  "missing": {
+   "development_cells": 115024.77666666667,
+   "development_high": 128173.22594800332,
+   "development_low": 102857.89690396692,
+   "share": 0.051666666666666666,
+   "share_high": 0.0575726685376467,
+   "share_low": 0.046201564805225796,
+   "sources": 310
+  },
+  "not_in_catalogue": {
+   "development_cells": 13357.716,
+   "development_high": 18471.36830911511,
+   "development_low": 9363.225658015528,
+   "share": 0.006,
+   "share_high": 0.008296943119219682,
+   "share_low": 0.004205760471931966,
+   "sources": 36
+  }
+ }
+}
