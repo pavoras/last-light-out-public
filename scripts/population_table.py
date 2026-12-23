@@ -40,6 +40,7 @@ import t015_lookup as L  # noqa: E402
 import t016_forecast as X  # noqa: E402
 from lastlightout import archive, holdout, sample, t016 as W, testlock, vproduct as VP  # noqa: E402
 
+EMPTY, MANY = "files without a star", 1000
 STEP, FORMAT = "population", "llo-population/1"
 CONFIG = ROOT / "experiments" / "T022" / "config.json"
 FILES = ROOT / "experiments" / "S1" / "files.txt"
@@ -207,8 +208,12 @@ def stars(chain, ranges, j2, salt, out, cfg, log=print):
         d = sample.table(Path(out) / "catalogue" / f"{stem}.parquet").to_pandas()
         h, v = B.read_v_verified(Path(chain) / "j2", stem, "dev", j2[stem]["files"])
         P.check_dev(h["source_id"].astype(np.int64), salt)
-        if len(d) == 0 or not np.isin(h["source_id"], d.source_id.to_numpy()).any():
-            raise B.ChainError(f"no star with a parallax in {stem}")
+        if not np.isin(h["source_id"], d.source_id.to_numpy()).any():
+            # a file without a whole development cell (cells cut by its ends are left out of the visit files)
+            if len(h["source_id"]) > MANY:
+                raise B.ChainError(f"no star with a parallax in {stem}")
+            J.write_json_atomic(folder / f"{stem}.json", {EMPTY: 1})
+            continue
         r, n, ser, counts = join(d, h, v, model, tcfg, cfg)
         o = pa.array(np.r_[0, np.cumsum(n)].astype(np.int32))
         tab = pa.Table.from_pandas(r, preserve_index=False)
@@ -231,6 +236,8 @@ def table(ranges, out, result, git, cfg, log=print):
             for k, n in sample.doc(out / folder / f"{stem}.json").items():
                 c = counts.setdefault(folder, {})
                 c[k] = c.get(k, 0) + n
+        if EMPTY in sample.doc(out / "stars" / f"{stem}.json"):
+            continue
         t = sample.table(out / "stars" / f"{stem}.parquet")
         tabs.append(t.select([c for c in t.column_names if not c.startswith("v_")]).append_column(
             "file", pa.array([stem] * t.num_rows, pa.string())))

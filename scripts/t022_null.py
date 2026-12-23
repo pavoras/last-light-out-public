@@ -56,7 +56,7 @@ def load_stars(out):
         raise B.ChainError("held-out source, or a source twice")
     c = {k: tab.column(f"v_{k}").combine_chunks() for k in X.SERIES}
     off = np.r_[0, np.cumsum(c["t"].value_lengths().to_numpy())].astype(np.int64)
-    return len(tabs), {k: tab.column(k).to_numpy() for k in want[:3]}, off, {k: a.flatten().to_numpy() for k, a in c.items()}
+    return len(list((Path(out) / "stars").glob("*.json"))), {k: tab.column(k).to_numpy() for k in want[:3]}, off, {k: a.flatten().to_numpy() for k, a in c.items()}
 
 
 def check_t016(d, t016, c16):
