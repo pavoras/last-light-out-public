@@ -1,245 +1,149 @@
 # Last Light Out: research plan
+Version 1.0, 2026-12-23. Replaces version 0.2.1; scope of decisions D012 and D013. **[E]** marks estimates; all other numbers name their source and include the corrections of the review of T014-T016.
 
-Version 0.2.1, 2026-12-20. Phase F (feasibility). The full search plan is deferred until phase F has decided whether, and at what scope, the search goes ahead (D002, D003).
+**Headline range:** true dims of **0.2-0.5 mag lasting 300-1,200 d**. 0.2 mag is the lowest tested depth at which both shapes are recovered in more than 60 % of cases at every tested duration in the range (L >= 5, fully inside the data). At 0.15 mag and 300 d the fast fall drops to 49 %, at 0.1 mag to 3 % (T016).
 
-## Current scope (D012, 2026-12-22)
+**Decision sample:** the open extension files, about 2.7 million population stars before the neighbour cut (cautious count 2.3), 2.3 million (2.0) after it (T018).
 
-The project now answers one question on the 10 % sample: how often do ordinary stars with a reliable parallax dim by 0.1-0.5 mag for 100 days or more, with measured completeness? The full pass (phase P), all other targets, detectors D4-D6 and GPU code are dropped. The text below is the earlier, wider plan; it is kept as a record and is valid only where D012 keeps it. A rewritten plan for this scope follows.
+## 1. Question
+*What share of ordinary main-sequence stars with a reliable parallax, 14.5 <= G < 19, becomes fainter by an amount and for a time in the headline range and recovers within the 5.5 years of Gaia DR4 epoch photometry, with measured completeness?*
 
-## Aim
+- The answer is an **upper limit on the share of stars**. A rate per star-year is given second. A share or rate of real events is quoted only if enough survivors can be judged.
+- Outside the question: dims touching the ends of the data, permanent steps, slow fades, dims of 100 d. At 200 d and 0.3 mag, 55 % (box) and 41 % (fast fall) are recovered over all starts (L >= 5, T016); this is tabulated, not claimed.
+- The data show that a star became fainter, not why. **Dims caused by star spots are included in the limit at every depth.** It is a limit on long dims, not on dust.
+- **The limit counts every selected population star**, whatever its measured depth and duration and whatever its label. Impurity makes such a limit weaker, not wrong, **provided that all rules and thresholds are frozen before the test files are read**. What can then still make it wrong is an unmeasured loss of real dims.
 
-Search the epoch photometry of Gaia DR4 for rare or unexplained variable-star behaviour, first of all long, non-periodic dimming events, with artefacts of the scanning law and processing removed, and report every result honestly, including nulls.
+## 2. Population
+Fixed from catalogue columns and the number of visits, never from the shape of a light curve.
 
-## Why a feasibility phase first
-
-An evaluation of the access facts (`docs/DATA.md`), the published DR4 work of the first weeks and the resources of the project gave three reasons not to start a full-sky search now:
-
-1. Sampling. Sources have about 42 field-of-view transits in the median, grouped in visits. A 100-day event in a source with 20 visits covers about one visit on average, so the fraction of events that can be recovered at all may be low. This must be measured before a search is designed around it.
-2. Confirmation. A dimming found only in Gaia data cannot be called real without independent evidence. Whether public surveys (ZTF, ASAS-SN, ATLAS and others) can decide candidate events must be measured.
-3. Operations. A full pass over the 7.075 TB of epoch photometry needs streaming compute whose access, terms and throughput are not yet established.
-
-## Target population
-
-Sources in `gaia_source` with G ≤ 19 (provisional; F1 also reports G 19–20.5). Results of phase F are weighted to this population by magnitude and ecliptic latitude; source density is reported per stratum but not used as a weight, because one cell per position leaves rare density classes unsampled in some latitude bands.
-
-## Hold-out, fixed now (content-blind)
-
-- Unit: HEALPix level-8 cell (nested), cell = `source_id // 2**43`.
-- A cell is held out if `int(sha256(f"{SALT}:{cell}").hexdigest(), 16) % 5 == 0`, with `SALT = a3f4d71c83d99db44562e86752711e9e`. Expected share 20 %.
-- Fixed on 2026-12-20, before any search. Phase-0 probes read epoch rows of a handful of sources for format checks only (listed in `log/LEDGER.md` as T000). No phase-F work selects sources in held-out cells; F2 queries exclude them in ADQL.
-- The loader that enforces the lock, the treatment of sources near cell boundaries and the single opening are specified and reviewed before any bulk search.
-
-## Phase F: three tests (target: four weeks, decided without waiting for outside replies)
-
-### F1, recoverability from the sampling alone (T001)
-
-- Sources: about 150 sky positions in five |ecliptic latitude| bands and six longitude bins, outside held-out cells; about 20 sources per position spread over magnitude and density; transit times via DataLink (about 6 h of anonymous calls). Only times and per-transit flags are kept; fluxes are dropped on receipt.
-- Definitions: a transit is one field-of-view row; a visit is a group of transits with gaps under 2 days.
-- Events: dips of 30, 100, 300 and 600 days, box-shaped and triangular, start times uniform over the mission (and beyond its edges for events partly covered). For each source and event, report the number of in-dip visits (≥1, ≥2, ≥3) and whether there is a visit before and after.
-- Faint sources: for each magnitude bin, count in-dip transits as lost when the dipped source would fall below G 20.7.
-- Reported per stratum and weighted to the target population.
-- Decision threshold, fixed before the computation: F1 passes if, weighted to the target population, at least 30 % of 300-day box dips of depth 0.5 mag have ≥2 in-dip visits and at least one visit outside the dip. Below 10 %: the dimming search is not continued in this form. In between: the search is restricted to the strata that pass.
-
-### F2, decidability by independent data
-
-- Positive control: about 20 published long-dimming events, checked with the same procedure.
-- Candidates: about 120 objects selected from DR4 summary tables (`science_alerts`, `vari_summary`, `vari_classifier_result`, `spurious_signal`, `vari_unsupervised`), stratified by event epoch (2014–2017 versus 2018 onward), magnitude, declination (north or south of −30°) and crowding, about equal numbers per stratum, reweighted to the target population.
-- Each candidate is scored confirmed (independent data show the event), refuted (independent data cover the epoch with sufficient precision and show no event), or undecidable. Coverage counts only with at least 3 independent epochs inside and 3 outside the event, photometric precision no worse than one third of the depth, and no unresolved neighbour within the survey's resolution.
-- Decision threshold, fixed now: F2 passes if, weighted to the target population, at most 60 % of candidates are undecidable. Otherwise the search is limited to the strata where most candidates are decidable, or stopped.
-- Whether a candidate is already published is recorded but does not enter the score.
-
-### F3, operations
-
-- Terms of use of the archive and of the compute platform for streamed bulk reads (read 2026-12-20; see D003).
-- On the platform that would run the search: rows per file, decode CPU seconds per transit row, peak memory, sustained download rate over at least two hours, and time for a fixed reference reduction (per-source summary of times and fluxes), on files sampled by source density outside held-out cells. Throughput is reported per transit row so that it transfers to any volume.
-
-## Data discipline in phase F
-
-- Every ADQL query, DataLink batch, external light curve and bulk file read in phase F is recorded in `log/LEDGER.md` (query text or source-list hash, counts).
-- Every download writes a manifest line (url, bytes, Last-Modified, sha256).
-- Phase F is exploratory. Any later confirmatory test is designed and registered before it touches the held-out cells.
-
-## Phase S (1 % subset) and phase P (single full pass)
-
-**Changed by D011 (2026-12-22):** first target are non-periodic dips and fades of 100 days or more at 14.5 <= G < 19; the sample is 10 % of the files; the coverage of Gaia's own variability tables is checked first; phase P starts only after a gate. Where the text below differs, D011 holds.
-
-Replaces F2 and "After phase F". Values marked (a) are assumptions that phase S measures before they are fixed; the others come from `docs/DATA.md`, T001 and T002. The table under "Compute and wall time" gives the transfer volume of every step.
-
-### Scope
-
-One-off events lasting months to years in G, BP and RP: dips, fades, disappearances, brightenings, and microlensing outside DPAC's selection (brightenings with constant baseline, G0 < 19, tE > 20 d, 1 < BP−RP < 4). Population: every non-held-out ("open") source in the epoch files with ≥ 8 clean G transits (provisional) and G ≤ 20.5, whether or not it is in `gaia_source` (817 M entries of `all_source_photometry` are not; they carry a flag). About 0.46 bn open sources have G < 19 (T001 weights: 5.16 M in a 0.9 % sample, times 0.8). Every source keeps the score of every search detector (T1–T4, D1–D3, D6 below). Paczyński fits (D4) and periodograms (D5) refine and annotate sources above the loose thresholds; they are not scores for every source.
-
-Rule for the design: the archive is read in full once. Phase P therefore stores, for every open source, the inputs of every search detector and of the planned vetting, and everything that cannot be redone from the stored products is decided in phase S (list under phase P).
-
-### Phase S
-
-**S0 Preconditions.**
-- Hold-out loader reviewed. It guards the auxiliary tables too: held-out rows are dropped and only counted.
-- File index, built on the hosted platform from the Parquet footers of all 33,470 files and `_MD5SUM.txt`: rows, source_id range, level-8 cells touched, whether held-out cells occur. It is the work ledger for S, P and the final test.
-- Boundary check: are files sorted by source_id, do ranges overlap, does a source or a level-8 cell continue in the next file? All later processing works on complete cells with carry-over across files; a source is scored once.
-- Population and auxiliary join, staged on the hosted platform from the bulk files (TAP truncates silently at 50,000 rows): per source mean G, BP, RP, `in_gaia_source`, primary/secondary, `spurious_signal` and `vari_*` summary columns. Completeness is verified: each epoch source has one row; unmatched sources are counted and flagged. `science_alerts`, `alerts_mixedin_sourceids` and `gaia_gaps` are downloaded in full.
-- Platform limits are taken from the platform's published documentation and terms, not probed by tests (D007): session length, working-disk and dataset quotas, and whether parallel sessions are allowed; without a documented allowance, one session runs at a time. Measured only in the course of regular work: one representative output shard pulled to the archive disk and hash-verified, with the pull rate from the platform and the copy rate inside the local network, and recovery after an interruption. The platform is treated as transient storage only.
-- Controls: the 19 published events are resolved to DR4 identifiers by position, and hold-out status is recomputed from them before epoch data are requested. At present 4 are held out and 1 is unresolved; 14 remain, 4 of them microlensing.
-- *Exit:* index covers every file once; boundary rule fixed; join complete; loader tests pass; limits recorded.
-
-**S1 Subset.** 335 files (1.0 %: 71 GB, 1.2 bn rows, about 0.94 bn open; about 22 M open sources, 4.6 M with G < 19).
-- Files are drawn by salted hash in 15 strata (five |β| bands × three row-density classes), proportional to rows, at least 12 per stratum. Cells cut by the edge of a drawn file (they continue in the neighbouring file of the same sector, D008) are excluded from analysis instead of being completed from the neighbouring files (D009); no incomplete cell is processed.
-- The list is hashed before download. Development and validation are assigned by level-8 cell (salted hash, two thirds to one third).
-- All open rows are kept lossless in reduced form: 19–55 GB at 20–58 bytes per row, to be measured. A copy stays on the hosted platform only while its quota allows; the primary copy goes to the archive disk and is downloaded once to the main laptop and copied to the second laptop over the local network.
-- Storage measurement: every phase-P product is encoded for the subset with the production encoder, list-valued flags included; sizes and visits per source are reported per stratum and scaled by rows. Product sizes and session counts are fixed from these numbers only.
-
-Patches instead of random sources: patches are phase P's work unit and allow neighbour-based artefact tests; the cost is clustering, so uncertainties come from a bootstrap over files.
-
-Controls come by DataLink (about 3,000 open sources, 6 h): alert sources where a catalogued star faded or brightened, the verified published events, DPAC microlensing events, known RCB stars and dippers; as negatives, literature constants and galaxies.
-
-**S2 Noise and artefact model (no injections).** Groups: G bin (0.5 mag) × density × scan pattern × primary/secondary. Per group:
-- observed scatter over quoted error, per band;
-- outlier rate per bit of the four flag columns, which fixes the per-transit mask;
-- probability p that an expected transit is present, by magnitude, crowding and epoch;
-- a patch-epoch table (per level-8 cell and visit: median normalised residual, fractions beyond ±3σ, fraction of expected sources missing), compared with `gaia_gaps`.
-
-Raw series are used; DPAC's outlier rejection is only a flag. Data are streamed cell by cell with reused buffers; peak memory and run time, including surrogate generation with its repetitions and sorting, are benchmarked on the densest files against 32 GB before the null runs are sized. *Exit:* normalised residuals of the low-variability majority have robust width 0.9–1.1 in every group.
-
-**S3 Detectors,** all on visit-level series (a visit is a group of transits with gaps under 2 days).
-
-*Computed in P for every source (cost linear in visits):*
-- T1 dip, T2 brightening: scan statistic over a fixed set of window lengths (dyadic, 20–1300 d) with box, triangular and fast-rise templates, in two scalings (group noise; the source's robust scatter), so that neither a long event nor a noisy source hides a window.
-- T3 fade/disappearance: change point, trend, and visits missed relative to level-10 neighbours of similar brightness in the same level-8 cell.
-- T4 smooth bump, the stand-in for the microlensing bank: symmetric bump templates (12 log-spaced widths, 10–2000 d; peaks up to one width outside the window), plus the summed positive excess and the lag-1 correlation of visit residuals, which respond to broad, blended magnifications below the T2 threshold.
-
-*Computed after P from the stored visit series (product V), again for every source:* D1–D3, the same searches with the noise scale taken outside the tested window and all window lengths; D6, isolation score within the group; colour change per window, labelled grey or reddened.
-
-*Refinement above the loose thresholds:* D4 Paczyński fits with blending and parallax, no colour or G0 cut (on V); D5 Lomb-Scargle, 0.0004–25 d⁻¹, scan-law comb marked, on the transit rows (C, W) of tight candidates, controls and a random comparison sample (≤ 10⁶ sources).
-
-**S4 Sensitivity and false alarms, measured before any candidate list is opened.**
-
-*Injections* go into real open light curves on their real sampling; hosts are random, variables included. The signal is applied to the source's mean flux and the transit's residual is rescaled to the group noise at the new brightness. Only the additional loss is simulated: an observed transit is kept with probability p(new)/p(original), capped at 1, since the original incompleteness is already in the data; for brightenings missing transits stay missing. Eligibility (≥ 8 clean transits) is applied again; hosts that drop out count as misses. A recovery must overlap the injected event in time and have its direction. Grid:
-- dips of 30–1000 d, box, triangular and asymmetric, 0.05–2 mag, including partly covered events;
-- steps, ramps and complete disappearance;
-- microlensing with tE 20–1000 d, u0 0.05–1, parallax 0–0.5, blending 0.2–1, peaks inside and outside the window;
-- outbursts of 0.3–3 mag over 10–300 d.
-
-250 injections per event cell and stratum (4 magnitude ranges × 5 |β| bands × 3 densities; about 2.5 M light curves; binomial standard error ≤ 0.032).
-
-Recovery targets at the tight threshold, fixed now:
-
-| Event | Stratum | Target |
+| Condition | Value | Reason |
 |---|---|---|
-| Box dip ≥ 0.2 mag (G ≤ 17) or ≥ 0.5 mag (17 < G ≤ 19), 100–600 d | each \|β\| band | ≥ 0.8 × the T001 sampling ceiling (300 d, weighted: ≥ 0.73) |
-| Same, 19 < G ≤ 20.5 | weighted | ≥ 0.5, else no claims in this stratum |
-| Step ≥ 0.3 mag at least 200 d before the end; disappearance | G ≤ 19 | ≥ 0.85 |
-| Microlensing, tE 40–320 d, u0 < 0.5, fully covered | G0 ≤ 19 | ≥ 0.7 |
-| Microlensing, tE > 320 d, or peak outside the window, or G0 19–20.5 | each | ≥ 0.3, else dropped from claims |
-| DPAC microlensing events, G0 < 19 | open sky | ≥ 0.9 |
-| Alert and published events, ≥ 3 in-event visits, ≥ 0.5 mag | open sky | ≥ 0.8 |
-| 30-d events | all | reported, no target (ceiling 0.08) |
+| Brightness | 14.5 <= median G < 19 | range of the confirmed noise model (T008) |
+| Parallax over error | > 10 | error of M_G below 0.22 mag; keeps giants out |
+| Main sequence | neither white dwarf nor evolved, cuts of T014 and T015 | the numbers below rest on these cuts |
+| RUWE | < 1.4, value present | removes many close pairs |
+| BP-RP | value present | without it the star cannot be placed on the main sequence |
+| Neighbours | no source within 2.5 arcsec; none within 5 arcsec brighter than G + 1 [E] | 22 of 100 inspected runs were jumps of G between two levels in crowded fields (T013) |
+| Visits | >= 32 usable; no visit is removed by a flag | of 129 runs in the headline range 48 remain with this cut (T015); the outlier flag of DR4 is not used, since a real dim can set it |
 
-*Structured null.* Surrogates keep each host's real timestamps, masks and gaps and the measured patch-epoch residual field of its cell. Whole-visit residual blocks (three bands together) are placed on them from quiet donor stars of the same group and scan-angle class. Surrogates pass the whole pipeline, vetoes included. Their score tails are compared with untouched real control patches; a group whose real tail exceeds the surrogate tail more than threefold at the 10⁻⁴ level is excluded from claims.
+- **Missing RUWE or colour:** excluded from numerator and denominator alike. A missing RUWE is commoner among selected stars (14 %) than among others (6 %) (T015); including them would add 7 % more stars but raise the selected ones from 31 to 40 (L >= 3) (T016). A dim that removes the RUWE or raises it above 1.4 would be lost without a trace in the completeness. **The result therefore holds for stars with RUWE < 1.4 in the catalogue and does not cover dims that change the RUWE.** A second count with missing RUWE allowed is always made, and the weaker of the two limits is quoted. A missing colour concerns 3 of 1,172 stars with a good parallax, but 5 of 12 selected ones, all with fewer than 32 visits (T015, T016).
+- **Sources absent from `gaia_source`** have no parallax and are outside the population. They are 15 % of the stars with runs but 0.6 % of ordinary sources in this brightness range (T015).
+- **Neighbour cut:** it costs stars, not completeness. The radii were fixed before the count. It removes 14 % of the population stars (T018). For the comparison subset (section 9) any source within 5 arcsec counts; this removes 29 %.
+- **Variable stars stay in.** The variability class was derived from light curves that contain the event; removing stars by class would remove dims without a measured loss. A second result is given for **quiet stars**: robust scatter *outside* the run of at most 2 %.
+- **Denominator:** stars of complete open cells that meet all conditions and were scored.
 
-False-alarm budget:
-- At most 1 chance detection per 10⁶ sources, all detectors counted jointly, shown at the level the data allow. Independent trials are limited by supply: one surrogate per quiet host, each donor block used once, gives about 1.5–2 × 10⁷ (a) in the subset (0.94 bn open transit rows cannot give more). Only these count towards n. The stated rate is the exact one-sided 95 % binomial (Clopper-Pearson) upper bound for k exceedances in n trials; for k = 0 it is 1 − 0.05^(1/n), below 10⁻⁶ only for n ≥ 3 × 10⁶. It is stated for all sources together (about 2 × 10⁻⁷ at k = 0) and for each of 12 families of groups (magnitude range × density); where a family has fewer trials, the weaker bound it supports is the claim. Single groups (about 300, some 10⁴–10⁵ trials each) are only checked at the 10⁻⁴ level. Up to ten further resamples per host with reused blocks smooth the per-group threshold estimates; they are not counted in n. The bound holds under the null model; the tail comparison above tests the model.
-- On validation cells, at most 2 real candidates per 10⁵ target sources after vetoes.
-- No file or group holds more than five times its share; thresholds are recomputed leaving each file out.
-- A stratum where targets and budget cannot both hold is excluded from claims.
-
-*Vetoes* (`spurious_signal` correlations at 0.5–0.8, sig24/sig35 cuts, secondary flag, gap adjacency, excess factor, patch-epoch veto) are chosen and frozen on development cells only. A filter becomes a veto if it removes ≥ 50 % of development detections in some group and loses ≤ 5 % of known real events, measured against matched non-event sources; otherwise it is an annotation. Colour discriminates only if it separates known RCB declines from microlensing with AUC ≥ 0.9. Validation cells are evaluated once with everything frozen.
-
-**S5 Subset search and decidability.** Thresholds and vetoes go into the ledger; then the validation lists are opened and cross-matched, and the actual validation candidates and the verified controls are scored confirmed, refuted or undecidable under the F2 rules. Threshold unchanged: at most 60 % undecidable, else claims are limited to decidable strata. Novelty is stated only after full-text reading.
-
-**S6 Rehearsal and freeze.**
-- Equivalence: on the subset, D1–D3, D6, D4 fits and every veto are run once from the lossless rows and once from the encoded products V, B, D and X alone. Recovery per injected family and stratum may differ by at most 0.01, and the tight candidate lists must overlap by ≥ 99 %. This fixes the quantisation, the visit definition and the per-transit mask.
-- Margin for transit-level data, shown on validation cells before P is started: sources are ranked by their T1–T4 statistics relative to the tight thresholds. Product C takes those above half the tight value (≤ 2 % of sources), product W those above a quarter (≤ 8 % more). Under every declared variant (noise scales × 0.8–1.25, all window lengths, D1–D3 and D6 in place of T1–T4, tight thresholds lowered to 0.7 of their value) the tight selection must lie inside C for 100 % of real validation candidates and ≥ 99.9 % of recovered injections, and inside C + W for all of them. If not, the margins are widened and re-measured. P is not started until this is shown.
-- The phase-P code runs on the subset on the hosted platform and on 10 files on each laptop; integer-quantised outputs must be byte-identical on all three machines.
-- *Entry to P:* S4 evaluated; equivalence and retention passed; a triage of the 200 top candidates per detector shows no artefact needing a quantity absent from the products; cost ≤ 15 µs CPU per open row, decoding included; measured product sizes fit the archive disk, and the pull of session outputs is shown to keep up.
-- Frozen: loader, index, boundary rule, per-transit flag mask, visit grouping, within-visit weighting, encodings, T1–T4, loose thresholds and margins, schema, environment, auxiliary join. Not frozen: noise tables, D1–D6, tight thresholds, vetoes and vetting, which all work from stored products.
-
-### Phase P: the single pass
-
-Per file: stream, verify MD5, drop held-out rows (counted per file), compute on complete cells, write, delete.
-
-| Product | Content | Sources | Size before measurement (a) |
-|---|---|---|---|
-| V | visit series of every open source, no magnitude or transit cut: per visit the time, mean G, BP and RP flux (quantised in log flux, not residuals), their errors, transits used and masked, and the difference between masked and unmasked G mean; 13 bytes per visit | 2.2 bn, 17–25 visits each | 486–715 GB |
-| B | feature vector: counts, robust location/scatter/shape, best window per trigger T1–T4 in both scalings, colour slopes, missed-visit statistics; 88 bytes | 1.5 bn | 132 GB |
-| C | lossless transit rows (all flags): trigger allowance ≤ 2 % (30 M), plus, reserved on top, a 0.5 % random sample (7.5 M) and control and alert sources (< 0.1 M) | about 38 M | 113–165 GB |
-| W | transit rows of the wider margin (next ≤ 8 %), quantised to 1/16 of the noise, with the flag bits any mask could use; enough for D5 and transit-level vetoes | about 120 M | 60–90 GB |
-| A | lossless transit rows of sources with < 8 clean G transits | 0.7 bn | 15–20 GB |
-| D | patch-epoch table with expected visits per cell | 0.63 M cells | < 1 GB |
-| X | auxiliary join (S0) | 2.2 bn | 45–60 GB |
-
-Total 852–1,183 GB before measurement, i.e. 43–60 output sessions of 20 GB. V replaces both the coarse binned light curve and the former optional product E (quantised transits of G ≤ 19 sources), which is dropped: V covers every source at the time resolution all search detectors use. Lossless transit rows of all sources (1.9–5.6 TB) cannot be stored.
-
-What can be changed after P without reading the archive again:
-
-| Later change | Recoverable from | |
+| Part | Role | Population stars before the neighbour cut (cautious count) |
 |---|---|---|
-| Noise tables, groups, scalings | V, X | yes |
-| New or changed triggers and detectors on visit series; all thresholds; a failed retention or sensitivity target | V | yes: rerun at home from the archive disk |
-| Neighbour and missed-visit statistics, patch-epoch table, vetoes | V (all sources of a cell), D, X | yes |
-| Eligibility (minimum transits, magnitude limit) | V, A | yes |
-| D5 or transit-level vetoes for sources outside C | W (margin shown in S6); beyond W by DataLink, about 10⁴ sources per day | yes inside C + W. Rule: a later change that puts more than 2 × 10⁴ candidates outside C + W is not adopted |
-| Per-transit flag mask | C, W and A only | no: frozen in S2, tested in S6; V carries the masked count and the unmasked difference as a warning |
-| Visit grouping, within-visit weighting, quantisation | — | no: frozen in S, fixed by the S6 equivalence test |
-| Anything inside a visit for all sources (events under a few days, periodograms, per-transit scan angle) | C only | no: outside the scope, see "Left out" |
-| Hold-out cells, cell boundary rule | — | no: fixed in S0 |
+| S1 development cells | design only, already used in T012, T013, T015, T016 | 0.35 M (0.30) |
+| S1 validation cells | one rehearsal of the frozen chain | 0.18 M (0.15) |
+| Extension, open files (5 of 8) | completeness, survivors, purity, expected number from order alone | 2.7 M (2.3) |
+| Extension, test files (3 of 8, D011) | **the final number, read once** | 1.6 M (1.4) |
+| Held-out 20 % of the sky | stays closed | - |
 
-Where products live: the archive disk at home (2.2 TB free) is the primary store of all products. Each session writes at most about 20 GB; its output is pulled to the archive disk and hash-verified against the session ledger right after the session, and a file range counts as done only then. Hosted copies are transient: deleted after verification, or kept only while the quota allows. A session whose output is lost before verification is rerun for its file range alone.
+The open 10 % holds 5.2 million by the catalogue (T014) and 5.0 million by the visits (T016); the parts in the table, scaled from planning values, add up to 4.8. With visibility periods in both counts the second is **4.3 million**, the cautious number, in brackets throughout; the difference is not explained. After the neighbour cut 4.3 (3.7) million of 5.0 (4.3) remain (T018).
 
-Pull rate: 20 GB take 28 min at 12 MB/s, and the line carries 43 GB per hour. Sessions in series deliver 20 GB every 2–2.7 h (2.1–3.4 MB/s on average), two parallel sessions twice that; up to four parallel sessions stay within the line. P is therefore paced by the platform, not by the download: 98–115 h of session time in series, with 20–27 h of pulling inside that time.
+## 3. Statistic
+For a pair (first, last visit), level b (median) and scatter factor s >= 1 come from the visits outside it, at least 8 and 25 % of all.
 
-Follow-up runs at home on the two laptops (CPU only, compiled array code, no GPU assumed), as independent jobs per file range taken from the shared queue; each laptop copies its working set from the archive disk once and returns scores to it.
-- D1–D3, D6 on V for 1.5 bn sources at 0.5 ms: 210 CPU-hours.
-- D4 on V: point-lens fits for the ≤ 30 M sources of the trigger allowance at 10 ms (a), 83 CPU-hours; parallax fits for ≤ 10⁶ survivors at 0.2 s (a), 56 CPU-hours.
-- D5 for ≤ 10⁶ sources at 0.2 s (a): 56 CPU-hours.
-- Together about 400 CPU-hours: 1.5–3 days on the two laptops (a: 12 cores).
-- Working sets: main laptop two thirds of V (324–477 GB), the needed columns of X and D (≤ 60 GB) and the subset (19–55 GB), 403–592 GB against about 800 GB free; second laptop one third of V with the same extras, 241–353 GB. C and W are read from the archive disk per job.
-- Only a bounded subset may go back to a hosted GPU: periodograms for all 30 M trigger sources would need an upload of ≤ 11 GB (quantised transit rows) and 8–25 GPU-hours. This is not part of the plan unless that upload is explicitly budgeted.
+1. A visit is faint at level L if it lies below b by at least 0.07 mag and by L times s times its predicted error.
+2. The depth d is the median of the visits inside that are faint at level 3. Visits too imprecise to show d at level 3 are ignored, apart from their share in b and s.
+3. The pair is a run if both ends are faint, it holds at least four faint visits, and at most one other visit per four faint ones (at least one is allowed).
+4. The two nearest informative visits on each side are normal at the **fixed** level 3, not at L; otherwise permanent steps pass.
+5. The statistic of the star is the largest L at which a run exists. The star is described by the longest valid pair that contains this run.
 
-Archive disk total: products 852–1,183 GB, reduced subset 19–55 GB, detector scores about 30 GB (a), final-test products 231–321 GB (held-out rows are 27 % of the open ones): 1.13–1.59 TB of 2.2 TB.
+- **Starting level L >= 5.** Selected population stars in the development cells fall from 31 at L >= 3 to 11 at L >= 4 and 5 at L >= 5, most of these eclipsing (T015): 88, 31 and 14 per million. The price at 0.3 mag and 300 d over all starts is 63 to 62 % (box) and 58 to 55 % (fast fall) (T016). A higher level does not remove chance selections (T022), so the level stays at 5.
+- **No condition on groups of visits or on gaps.** A minimum of two groups (separated by more than 30 d) would remove none of the 708 runs of T015; a gap limit of 400 d removes none of the selected population stars and none of the planted dims (T019). Both are labels.
+- **Single dims only: at most one faint visit (level 3) outside the run.** Without this rule 31, 11 and 5 population stars of the development cells are selected at L >= 3, 4 and 5; with it 13, 1 and 0 (T019). Those removed become faint repeatedly. For box and fast fall the rule costs less than 0.2 % of the recovered dims of 0.3 mag and 300 d and at most 0.4 % in any tested cell; other shapes are priced in step 6. It was fitted to the stars it is counted on, so **the development cells give no bound on the background after the rule**; before it, 5 of about 352,000 stars were selected (14 per million). The background is first measured in the open extension files. **The result concerns stars with a single dim of smooth shape**; repeated dims and dims with separated parts are outside the question, and the number of stars removed by the rule is published.
 
-**Hold-out (decision).** Held-out rows are dropped in P and never computed on. The final test is a separate, planned pass with frozen, reviewed code over only the files that contain held-out rows, run once after all exploration is finished. In the F3 sample 301 of 400 files contain such rows (77 % of bytes): about 5.45 TB, 13 h of transfer and 127 CPU-hours on the hosted platform; its products (231–321 GB) are pulled to the archive disk like those of P, and the frozen follow-up runs on them at home (about 110 CPU-hours). The file list comes from the index and the per-file counts of P. The test is pre-registered after the last possible change: when the detectors, tight thresholds and vetoes have been fixed on the phase-P products; nothing changes between registration and the test. Sealed, encrypted held-out outputs written during P were not chosen: they put computation on reserved data inside the exploratory pass and make the barrier depend on key custody.
+## 4. Vetoes
+**There is none.** Colour and shared epochs were tested against conditions fixed in advance and failed (T021): colour cost 3-9 % of the recovered dims (3 % allowed), shared epochs removed none of the 13 stars at L >= 3. **None is added later.** Completeness is therefore that of T016 and T020.
+- *Colour label:* c = depth in BP and RP over depth in G, over the whole run; "jump in G alone" if the 95 % upper bound of c is below 0.5. *Shared-epoch label:* quiet reference stars of the same cell deviate at the faint visits (T013). Both had a fault (outliers in BP and RP; a median shifted by the dim) and are repaired and tested on new stars (T023). **A label that fails that test explains no star.** Dust and spots both have c near 1 [E], so colour cannot separate them.
+- *Scan angle:* a label for the survivors, derived from transit times or taken from epoch astrometry (contents to be confirmed).
+- A star without BP or RP visits in the run stays in the count.
 
-### Compute and wall time
+## 5. Labels of the survivors
+Labels split the count; they do not change the limit. All that apply are given.
+- *Explained:* active (scatter factor outside the run above 2, or a rotation period); eclipsing by class or period search; young; cataclysmic, Be or long-period variable; shared epochs; jump in G alone by colour; scan-angle effect.
+- *Undecidable:* no colour in the run, or angle not covered. *Unexplained:* none of the explained labels. **Undecidable stars without an explained label count as unexplained at the end points.**
 
-Transfer columns: archive→hosted; hosted→home (down, 12 MB/s); home→hosted (up).
+## 6. Completeness
+- *Hosts:* random population stars, variable ones included; open extension files for the decision, test files for the final number, same frozen code.
+- *Dims:* depth 0.08-0.6 mag, duration 80-1,500 d, log-uniform, plus fixed cells at 0.3 mag and 200, 300, 600 and 1,200 d. **Box and fast fall are given side by side everywhere**; dust-like and grey colours. For the comparison: a Gaussian of 300 d full width at half maximum, 0.2-0.5 mag at the peak. *Other shapes:* a Gaussian, a dim with two minima and one with 30 % internal scatter are planted in step 6; their loss is reported beside the headline.
+- *Three conventions, always named:* all starts (from one duration before the data to their end; used for the end point of 20 January), centre inside the data (comparison), fully inside (headline). Each is measured, none is converted from another: a fast fall of 1,200 d over the end of the data is still found often enough to raise the value for all starts by 28 % over the geometric one.
+- *Noise:* the dim multiplies the flux; residuals keep their size in units of the predicted error at the new brightness; outliers beyond five widths follow the more cautious rule of T016. A dim of 0.5 mag takes stars to G 19.5, but the hosts end near 18.8: the error curve is taken from all stars down to G 20, where the noise model is confirmed (T008). Level and scatter of the star are computed again with the dim in place, group quantities are not.
+- *Recovered:* selected at any measured depth and duration, overlapping the planted dim, in a star without a run of its own, median G still in range.
+- *Known* (T016, L >= 5, fully inside): 84 % (box) and 83 % (fast fall) averaged over 0.2-0.5 mag and 300-1,200 d.
+- True dims define the range. A fast fall is measured inside it in only 34 % of cases (L >= 3), a box in 81 % (T016); for 0.3 mag and 300 d, at the edge of the range, it is 0.2 and 43 %. Count and completeness therefore both use all selected stars, whatever is measured.
+- *Published events:* the seven in this range that are not young stars (T011) are run and reported; too few for a test.
 
-| Step | Where | Wall time | Archive→hosted | Down | Up |
+## 7. False alarms and purity
+- *Null:* the residuals of each star are put in random order in blocks of visits less than 30 d apart. **It sets no threshold and is no condition.** A higher level does not remove these selections: 0.7 per million series at L >= 5, 0.3 at L >= 7 (T022). They come almost only from the 0.14 % of stars with four or more faint visits. The number expected from order alone is computed on the searched files themselves, after the neighbour cut, for all stars, for comparable stars (section 9) and with missing RUWE allowed: at least 1,000 orders of every star with two or more faint visits, counted against all visits or against those outside the run, and a sample of the others as a check; interval by resampling stars. It is reported beside the survivors and **not subtracted from the limit**. Forecast before the neighbour cut: 0.7 per million (0.2-1.3), or 0.9 stars in the test files and 1.6 in the open files; among comparable stars 0.3-0.5 and 0.4-0.8 [E].
+- *Single survivors:* no star is explained or supported by its own share of random orders. That share is small for every selected star, also for those selected by chance.
+- *What order alone does not cover:* scan-angle effects, blends, spots and binaries can place faint visits next to each other. Only labels and inspection can tell these from dims.
+- *Checks for artefacts:* survivors by calendar time, scan angle, density and file; the same rule for brightenings, not subtracted.
+- *Blind inspection:* all survivors, as many flat controls and as many recovered injections, mixed; judged as smooth change, jump, flat or undecidable. It tests whether the star changed, not why. The 1 % left at most one unexplained population star (T015), so purity can only be measured on the open extension files.
+
+## 8. The number
+- *Headline:* 95 % Poisson upper bound for k survivors, divided by stars times completeness for dims fully inside the data, averaged over the uncertainty of both (bootstrap over files and hosts). Its sentence says: **a single dim of smooth shape, in stars with RUWE < 1.4 in the catalogue, averaged over a log-uniform mix of depths and durations in the headline range**; the limit for the least favourable cell stands in the same sentence. Of the two shapes, and of the two counts with and without missing RUWE, the weaker limit is quoted.
+- *Second:* events per star-year; the same limits for quiet stars and for FGK stars. If nothing is changed after the open files are read, also a limit from open and test files together, 3.7 million stars (cautious 3.2), marked as **not blind**: 1.0 (1.1) per million with no star left, 1.6 (1.8) with one [E].
+- *Rate:* only if the lower 95 % bound of the purity exceeds one half.
+
+Forecast for the test files, 1.37 million stars after the neighbour cut (cautious count 1.18), L >= 5, weaker shape [E]:
+
+| Survivors | 0, best case | 1 | 2 | 4 | 5 |
 |---|---|---|---|---|---|
-| S0 index, join, limit tests | hosted CPU | 1–2 days | ≤ 1.5 TB (a) | < 0.1 GB | < 0.01 GB |
-| S1 subset, storage measurement | hosted CPU | < 3 h | 71 GB | 19–55 GB (0.4–1.3 h), to the archive disk | 0 |
-| S1 controls (DataLink) | main laptop | 6 h | 0 (archive→home 0.05 GB) | 0 | 0 |
-| S2 noise model | main laptop | 1–2 days | 0 | 0 | 0 |
-| S3–S4 detectors, injections | main laptop | 3–5 days | 0 | 0 | 0 |
-| S4 structured null (about 30 CPU-h) | second laptop | 1 day | 0 | 0 | 0 |
-| D5, D4 on the subset | hosted GPU, on the hosted subset copy while it exists; else at home for sources above the loose thresholds | 10–20 GPU-h | 0 | < 0.1 GB | < 0.1 GB |
-| S5 | main laptop | 5–8 days | 0 (surveys→home < 1 GB) | 0 | 0 |
-| S6 | hosted CPU, both laptops | 1 day | 71 GB (archive→home 2.1 GB, shared locally) | hashes | < 0.1 GB |
-| P: ≤ 392 CPU-h, 17 h download | hosted CPU, 43–60 sessions of about 2–2.7 h | 98–115 h of session time in series, half with two parallel sessions if the platform's documentation allows them; no day count is claimed before that | 7.075 TB | 852–1,183 GB, 28 min per session, 20–27 h in total | 0 |
-| D1–D3, D6, D4 on V; D5 on C, W (about 400 CPU-h) | both laptops | 1.5–3 days (a), after 5–7 h (a) of copying working sets from the archive disk | 0 | 0 | 0 |
-| Optional periodograms on a hosted GPU, only if budgeted | hosted GPU | 8–25 GPU-h | 0 | < 1 GB | ≤ 11 GB |
-| Final test (127 CPU-h hosted, 110 CPU-h at home) | hosted CPU, 4 sessions; both laptops | 40 h, then 1 day | 5.45 TB | 231–321 GB (5.3–7.4 h) | 0 |
+| Limit per million stars, average | 3 (3) | 4 (5) | 6 (6) | 8 (9) | 9 (11) |
+| The same, least favourable cell (fast fall, 0.2 mag, 300 d, 64 %) | 3 (4) | 5 (6) | 7 (8) | 10 (12) | 12 (14) |
 
-Total download to home is 1.10–1.56 TB; total upload stays below 1 GB unless the optional GPU run is budgeted. The P budget follows from the entry gate: 15 µs for each of about 94 bn open rows. Phase P uses no GPU: its triggers are linear in the number of visits, and every many-parameter search runs afterwards on stored products. Work units are independent (file ranges; surrogate and injection batches) and are taken from a shared queue; a ledger holds result hashes, and the merge verifies that each unit ran exactly once. The first two hours of P are the sustained-rate test of D005.
+## 9. Comparison with the published limit
+The closest published number is a draft that is not peer reviewed ([repository](https://github.com/wintermute422/gaia-dr4-fgk-dimming-search), commit 9001ec8, read on 23 December 2026). It is read again before each use.
 
-### Risks and checks
+| | Published | Here |
+|---|---|---|
+| Stars | 21,187 **quiet** FGK stars, within 100 pc, G < 14; scatter <= 2 %; variables, binaries, neighbours < 5 arcsec removed | main-sequence stars, 14.5 <= G < 19, variable ones included |
+| Depth | peak 10-40 % in flux (0.11-0.55 mag) | headline range |
+| Duration | full width at half maximum of a Gaussian, **100-300 d** | headline range |
+| Position | centre anywhere inside the star's time span | fully inside; measured separately for the comparison |
+| Limit (95 %, zero events) | 0.019 % (earlier 0.018 %); 0.015-0.016 % at 300 d; 0.018-0.037 % at 500 d; 0.047-0.093 % at 700 d; at least ten times weaker at 1,000 d | section 8 |
 
-| Risk | Check |
-|---|---|
-| Rate, session or storage limits differ | documented limits read in S0; two-hour test in P; resumable per file |
-| A session's output is lost before it is pulled | output pulled and hash-verified after every session; hosted copy deleted only after verification; rerun of that file range alone |
-| Archive disk fails (single local copy) | hashes of all products in the ledger; the reduced subset and compact results also on the laptops; a second disk is the only full protection |
-| Pulls fall behind the sessions | pull rate measured in S0; at most four parallel sessions; the next session waits for the verification of the last |
-| Product sizes exceed storage | measured in S1; the margins of C and W are not cut below what S6 requires, V never |
-| Cells or sources split across files | boundary check; complete-cell processing |
-| Calibration faults mimic events | patch-epoch veto; structured null; no 30-d bin of candidate mid-times above three times its share |
-| Scan-angle and blending artefacts | detection rate against `spurious_signal` and neighbour distance; negative controls |
-| A frozen choice (mask, visit, quantisation) loses events | S6 equivalence test against lossless rows; everything else is redone from V |
-| Overfitted thresholds or vetoes | development/validation by cell; final hold-out test |
-| Subset unrepresentative | per-group rates in P against the subset prediction; groups off by a factor 3 are held back |
-| Machines disagree; archive reissued | byte identity on three machines; manifests, per-file redo |
+- **The numbers can be compared at about 300 d and at peak depths of 0.2-0.5 mag only**, for FGK stars (BP-RP 0.5-1.5, corrected for extinction), quiet by the scatter outside the run, without a neighbour within 5 arcsec, both with the **centre inside the data**, counting all survivors of that subset. **One shape is used, the published Gaussian**; the weakest limit over peaks of 0.2-0.5 mag is quoted and decides. Reference: 0.015 %, the best published cell at 300 d.
+- Their removal by variability class is not copied (section 2), which makes our number the more cautious one. Brightness and distance do not overlap: this is another population, not a repetition with more stars. The published search counts any deep event, ours single dims only; beyond 300 d it loses sensitivity, and there the new content is the duration range, not a factor.
+- *Completeness (T020):* the Gaussian of 300 d, centre inside, is recovered in 73.7 % of the quiet sun-like stars at 0.2 mag, in 71.3 % at 0.3 mag and in 68.5 % at 0.5 mag, confirmed with independent code. **Ten times sharper means at most 15 per million.** The test files hold 0.66-0.75 million comparable stars (T017, T018).
+- *Limits with 0 / 1 / 2 / 3 comparable stars left in the test files [E]:* **6-7 / 9-10 / 12-14 / 15-17 per million at 0.5 mag, the weakest, which decides**; 5-6 / 9-10 / 11-13 / 14-16 at 0.2 mag.
+- The standard is met with at most two stars left; on the cautious star count (0.57-0.65 million) two stars give 14-16, so it is then met with one for certain and with two only on the upper half of that range. How many will be left is not known: the development cells give no bound after the rule on faint visits.
 
-### Left out
+## 10. Steps
+Each step that reads data has its ledger entry before it runs. Times for one ordinary computer [E]. Dates are targets; the latest dates of D012 (20 January, 28 February) stay in force.
 
-Events under 30 d (sampling ceiling 0.08); anything inside a visit for all sources, including periodic classification (DPAC's main product; D5 runs on the subset and product C); binary-lens fits; CCD-level photometry, epoch astrometry and epoch spectra (not in bulk); detectors on sources with < 8 clean transits (rows kept in A); supernova-like new sources (labelled, not pursued); classifiers trained on DPAC labels (they learn the known classes).
+| Step, by | Input | Output | What ends it | Reviewed before | Compute |
+|---|---|---|---|---|---|
+| 1, 2. Comparison subset and neighbour cut: done (T017, T018) | 950 population stars of T016, catalogue around them | 4.3 M stars left; 0.66-0.75 M comparable stars in the test files | fewer than 3 M, or fewer than 0.35 M comparable stars: not met | - | - |
+| **End point 1, 31 Dec** | steps 1, 2; section 9; new publications | one-page forecast | section 11 | - | - |
+| 3. Vetoes and Gaussian: done (T020, T021) | the 950 hosts of T016 | no veto; Gaussian 74-68 % at 300 d | - | reviewed | - |
+| 3b. Labels repaired and null tried out, 23 Dec (T022, T023) | S1 development cells, new hosts | which labels may explain a star; rate of selections from random order | nothing | colour code, null code | 3 h |
+| 4. Lock of the test files: done | list of file roles (D011) | loader that refuses every test file | - | lock code, two rounds | - |
+| 5. Visit series, catalogue values and noise widths of the open extension files, 1 Jan | open extension files | series and population table; report of noise widths by brightness, density and latitude | nothing: the statistic fits the scatter of each star | step 4 passed | 12 h |
+| 6. Settings committed, then completeness and number expected from order alone, 3 Jan | step 5 | completeness, both shapes, three conventions; loss for other shapes; expected number | one of the two shapes below 50 % | rules, grid, seeds | 6 h |
+| 7. Survivors opened, labels, blind inspection, 4 Jan | steps 5, 6 | survivors, unexplained stars, comparable stars left, purity | section 11 | labels, inspection protocol | 2 h |
+| **End point 2, 5 Jan (latest 20 Jan)** | steps 6, 7 | decision | section 11 | - | - |
+| 8. Pre-registration and rehearsal, 12 Jan | S1 validation cells | committed lock: code, thresholds, formula, wording of the result for zero, few and many survivors | chain does not run unchanged: repaired, reviewed again | pre-registration, two rounds | 1 h |
+| 9. Test files, opened once, 15 Jan | test files | **the number** | - | step 8 passed | 12 h |
+| 10. Draft with code and tables, 31 Jan (latest 28 Feb) | all | complete draft | no complete draft | every number against its file | - |
 
----
+The order within steps 6 and 7 is fixed, and nothing is changed after the survivors have been seen. The level, the gap and the single-dim rule were chosen on the development cells; this biases the forecasts, not the final limit.
+
+## 11. End points
+- **31 December:** fewer than 3 million population stars, or the number published by others. With 4.3 (3.7) million stars the first is not met. The project then passes provisionally; the limits for 0 to 3 stars left are those of section 9.
+- **End point 2 (latest 20 January), on the decision sample:**
+  - recovery below 50 % at 0.3 mag and 300 d **for either of the two shapes, over all starts**, where recovered means *selected at any depth and duration*;
+  - more than 5 unexplained stars per million as a plain count, at any measured depth and duration: **12 or more in 2.3 million** (11 in 2.0; fixed from the star count before the survivors are opened). At a true rate of 5.7 per million this ends the project with a chance of 66 %, at 2.8 with 3 %;
+  - from five judged stars on, more than half judged artefacts (jump or flat); undecidable ones are not counted as judged. The condition can decide at 5 to 11 judged stars only; from 12 unexplained stars on the count ends the project anyway.
+  - an expected limit above 15 per million in the comparison of section 9: comparable stars left in the open files, scaled to the test files by the number of comparable stars, rounded to the nearest whole number, with the measured completeness of the Gaussian. As the numbers stand (test files 0.61 times the open ones), up to three stars left in the open files pass, four pass only if the test files hold about 0.62 million comparable stars or more, five do not [E].
+- **Which of these can happen:** recovery only if the completeness on the open files is clearly lower than in T016 (62 and 55 % at 0.3 mag and 300 d over all starts); purity only between 5 and 11 judged stars; the two counts on the open files are the real tests. Chance order alone hardly triggers them: more than three comparable stars in the open files with a probability of about 1 % (7 % at the upper end of the rate), 12 stars of all kinds practically never [E].
+- **Differences from D012:** recorded in D013. The comparison is like for like and stricter than all stars against 0.018 %. The 3 million include development and open files; the final number rests on 1.37 million (1.18) stars of the test files.
+- **28 February:** no complete draft. **At any time:** a calibrated rate for more than a million stars published by others.
+- After step 9 nothing is tuned. An error found later is corrected, both numbers are given, and the result is no longer called independent.
+
+## 12. Dropped, and why
+- *Search of the whole archive, other kinds of variability, brightenings as a target:* D012. *Dims of 100 d:* four visits rarely fall inside.
+- *A filter on the run against all visits:* keeps 4 % of dims of 0.3 mag and 1,200 d (simulated). *A count in the measured range:* depends on the shape. *24 groups with separate limits:* one level for all stars; the results are shown by brightness and density. *Scan-angle veto:* need not shown; added after the search it would be tuning. *Held-out sky:* the number of stars is not what limits the result.
