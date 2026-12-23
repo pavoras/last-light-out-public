@@ -1,0 +1,76 @@
+{
+ "code_sha256": "09d5273d24283cda455b95b1c76492239e66a5cbf935e7ce5b76168a3af6d371",
+ "config_sha256": "74838c359fa13e2c227b04be9bd6427d8adc5da8257625410882d0901768bf48",
+ "decision": {
+  "level": 5.0,
+  "selected_from_stars_with_0-3": 0,
+  "selected_from_stars_with_4_or_more": 7,
+  "share_from_0-3": 0.0
+ },
+ "lineage": "aa612a8117aa4c4f480d9dac94dfacc890fc3a2c02ca3c228dc8de71a7a253b7",
+ "modes": {
+  "blocks": {
+   "blocks_per_star": {
+    "0%": 16.0,
+    "1%": 18.0,
+    "100%": 44.0,
+    "25%": 22.0,
+    "5%": 19.0,
+    "50%": 30.0,
+    "75%": 34.0,
+    "95%": 37.0
+   },
+   "series": 10324580,
+   "series_in_the_real_order": 0,
+   "stars_with_5_blocks_or_fewer": 0,
+   "stars_with_a_series_in_the_real_order": 0,
+   "stars_with_visits_at_the_least_flux": 2856,
+   "visits_at_the_least_flux": 13830
+  },
+  "single": {
+   "blocks_per_star": {
+    "0%": 32.0,
+    "1%": 32.0,
+    "100%": 62.0,
+    "25%": 36.0,
+    "5%": 32.0,
+    "50%": 50.0,
+    "75%": 56.0,
+    "95%": 58.0
+   },
+   "series": 10324580,
+   "series_in_the_real_order": 0,
+   "stars_with_5_blocks_or_fewer": 0,
+   "stars_with_a_series_in_the_real_order": 0,
+   "stars_with_visits_at_the_least_flux": 2869,
+   "visits_at_the_least_flux": 13718
+  }
+ },
+ "selected_in_the_real_order": {
+  "max_faint_out": {
+   "4": 1,
+   "5": 0,
+   "6": 0,
+   "7": 0
+  },
+  "without": {
+   "4": 11,
+   "5": 5,
+   "6": 4,
+   "7": 3
+  }
+ },
+ "series_per_star": 29,
+ "stars": 356020,
+ "stars_by_faint_visits": {
+  "0": 343826,
+  "1": 10818,
+  "2": 596,
+  "3": 297,
+  "4": 182,
+  "5": 115,
+  "6": 64,
+  ">=7": 122
+ },
+ "stars_of_t016_contained": 950
+}
