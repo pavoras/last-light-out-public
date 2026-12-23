@@ -135,4 +135,5 @@ def test_test_files_need_the_lock(ready, capsys):
     pd.read_parquet(p).assign(file=T5.TEST.rsplit("/", 1)[-1].removesuffix(".parquet")).to_parquet(p)
     git("add", "."), git("commit", "-m", "x")
     assert C.main(args(folder, config, out, "test")) == 2 and not (out / "hosts.parquet").exists()
+    print(capsys.readouterr().err)
     assert testlock.role(T5.TEST) == "test"

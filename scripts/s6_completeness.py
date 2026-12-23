@@ -168,6 +168,8 @@ def part(job):
 def counts(out, numbers, lock=None):
     """The parts of these numbers one after the other."""
     parts = [sample.arrays(part_path(out, i), total=True, lock=lock)[0] for i in numbers]
+    if not parts:
+        raise B.ChainError("no part is there")
     return {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
 
 
