@@ -22,6 +22,7 @@ Before the split was made on 2026-12-22, or without regard to it, these tests to
 | First probe of the archive | epoch photometry of 50 random stars was fetched, two of them in test files; only size, time and number of rows were printed, the reply was not decoded | speed of the interface |
 | T001 | observation times and flags of 80 stars, no flux | sampling of long events |
 | T011 | `vari_summary` range, scatter and skewness of 10 published events, variability class or flag and flux percentiles of 11 (`experiments/T011/events.csv`); flux scatter of 4,465 random stars | whether published events are in Gaia's own variability tables |
+| Comparison with the 81 dimming stars of arXiv:2508.03964 (`scripts/s9_compare_ztf.py`), after the split | values of `gaia_source` only; two of the listed stars that belong to the population lie in test files. That these two were found dimming by another survey is therefore known; their Gaia light curves were not read | how often the published stars fall in the range asked about |
 | T000, T014 | numbers of observations and catalogue values | size and coverage of the sample |
 
 No light curve of a star in a test file was looked at; those of two were transferred. T011 influenced which question is asked (D011, D012). The thresholds come from S1 only. A repetition of T001, T002 or T011 as it was is now refused for these stars, except the speed test, which is finished.
