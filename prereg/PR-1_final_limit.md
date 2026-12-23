@@ -43,7 +43,7 @@ No light curve of a star in a test file was looked at. No threshold was set on t
 
 **Chain.** The commands of `docs/STEP5.md` with `--files test --lock experiments/S9/lock.json`, results in `experiments/S9/`:
 1. series, population table, noise widths, neighbour cut: N; `run_search.py search` (prints a hash only) and `expected`;
-2. `s6_completeness.py run --role test`: C. All results so far are committed;
+2. `s6_completeness.py run --role test`: C. The first complete run counts; it is not repeated with another seed or number of hosts. All results so far are committed;
 3. `run_search.py reveal`, once; `s9_limit.py selected`: k;
 4. `s9_limit.py limit --group test`: the result; then labels and table of the selected stars.
 
