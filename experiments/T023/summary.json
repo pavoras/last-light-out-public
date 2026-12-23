@@ -1,0 +1,182 @@
+{
+ "code_sha256": "5f1161ea0a3e90e69fd535062e5eed78ac950aee4d673416b471498c2b1fbdfb",
+ "conditions": {
+  "colour_label_explains_a_star": "no",
+  "colour_on_grey_and_dust": {
+   "cells": 36,
+   "failing": [
+    {
+     "depth_mag": 0.2,
+     "duration_d": 300.0,
+     "high": 0.02510035839749048,
+     "label": "colour_median_dust",
+     "low": 0.017561713837506862,
+     "recovered": 10646,
+     "shape": "fast_fall",
+     "share": 0.021228630471538605
+    },
+    {
+     "depth_mag": 0.2,
+     "duration_d": 300.0,
+     "high": 0.019922678498554756,
+     "label": "colour_median_grey",
+     "low": 0.013349334090765639,
+     "recovered": 10646,
+     "shape": "fast_fall",
+     "share": 0.016438098816456886
+    },
+    {
+     "depth_mag": 0.3,
+     "duration_d": 300.0,
+     "high": 0.018760992846638354,
+     "label": "colour_median_dust",
+     "low": 0.01276654578174825,
+     "recovered": 12126,
+     "shape": "fast_fall",
+     "share": 0.01566881081972621
+    },
+    {
+     "depth_mag": 0.5,
+     "duration_d": 300.0,
+     "high": 0.016442298799230957,
+     "label": "colour_median_dust",
+     "low": 0.010683125459606797,
+     "recovered": 12847,
+     "shape": "fast_fall",
+     "share": 0.013388339690200047
+    },
+    {
+     "depth_mag": 0.5,
+     "duration_d": 300.0,
+     "high": 0.015038405914357452,
+     "label": "colour_median_grey",
+     "low": 0.009528960828803874,
+     "recovered": 12847,
+     "shape": "fast_fall",
+     "share": 0.01222075192651981
+    },
+    {
+     "depth_mag": 0.2,
+     "duration_d": 600.0,
+     "high": 0.014761509375446001,
+     "label": "colour_median_dust",
+     "low": 0.00877805136697217,
+     "recovered": 11379,
+     "shape": "fast_fall",
+     "share": 0.011600316372264698
+    },
+    {
+     "depth_mag": 0.2,
+     "duration_d": 300.0,
+     "high": 0.014009462818611587,
+     "label": "colour_median_dust",
+     "low": 0.008575826431136847,
+     "recovered": 13714,
+     "shape": "box",
+     "share": 0.011156482426717223
+    },
+    {
+     "depth_mag": 0.3,
+     "duration_d": 300.0,
+     "high": 0.013932947923020142,
+     "label": "colour_median_grey",
+     "low": 0.00862260127311183,
+     "recovered": 12126,
+     "shape": "fast_fall",
+     "share": 0.011133102424542306
+    }
+   ],
+   "limit": 0.01,
+   "met": "no",
+   "worst": {
+    "depth_mag": 0.2,
+    "duration_d": 300.0,
+    "high": 0.02510035839749048,
+    "label": "colour_median_dust",
+    "low": 0.017561713837506862,
+    "recovered": 10646,
+    "shape": "fast_fall",
+    "share": 0.021228630471538605
+   }
+  },
+  "colour_on_jumps": {
+   "cells": 18,
+   "failing": [],
+   "limit": 0.9,
+   "met": "yes",
+   "worst": {
+    "depth_mag": 0.2,
+    "duration_d": 300.0,
+    "high": 0.9786412257785271,
+    "label": "colour_median_jump",
+    "low": 0.9672314603570358,
+    "recovered": 10646,
+    "shape": "fast_fall",
+    "share": 0.9730415179410107
+   }
+  },
+  "shared_epochs": {
+   "cells": 18,
+   "failing": [],
+   "limit": 0.03,
+   "met": "yes",
+   "worst": {
+    "depth_mag": 0.2,
+    "duration_d": 300.0,
+    "high": 0.04239133932039944,
+    "label": "shared_level",
+    "low": 0.018486761737246896,
+    "recovered": 10646,
+    "shape": "fast_fall",
+    "share": 0.029588577869622393
+   }
+  },
+  "shared_label_explains_a_star": "yes"
+ },
+ "config_sha256": "41363088e8286a9a5e88cca93cdbdf5b667612397b69a1fd07fa50dbafc35f14",
+ "difference_in_standard_errors": {
+  "level 5, T016 grid": {
+   "above_2": 4,
+   "cells": 108,
+   "largest": 2.340493938780215,
+   "mean": 0.7889019965471817
+  },
+  "level 5, T020 population": {
+   "above_2": 10,
+   "cells": 180,
+   "largest": 2.2844160284912975,
+   "mean": 0.1760326515877874
+  }
+ },
+ "hosts": {
+  "population": 929,
+  "quiet_sunlike": 531
+ },
+ "hosts_by_g": [
+  215,
+  332,
+  247,
+  135
+ ],
+ "hosts_selected_without_dim": {
+  "3.0": 0,
+  "4.0": 0,
+  "5.0": 0
+ },
+ "neighbour_cut": {
+  "drawn": 1105,
+  "held_out_dropped": 185,
+  "left": 929,
+  "removed": 176,
+  "sources_read": 27485
+ },
+ "t016_config_sha256": "c6246d0b8211235307e40f7506cc798332e2d5e5568178b41dd5517a0812825c",
+ "t016_hosts_by_g": [
+  251,
+  321,
+  248,
+  130
+ ],
+ "values_equal_to_t016": 108,
+ "values_equal_to_t021": 432
+}
