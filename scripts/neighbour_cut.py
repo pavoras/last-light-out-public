@@ -150,7 +150,7 @@ def table(ranges, out, result, cfg, not_applied=False, log=print):
         d["cut_neighbour"] = d["any_5arcsec"] = False
     else:
         n = pd.concat(parts, ignore_index=True)
-        if len(n) != len(d) or set(n.source_id) != set(d.source_id):
+        if len(n) != len(d) or not np.array_equal(np.sort(n.source_id), np.sort(d.source_id)):
             raise B.ChainError("stars and neighbours do not fit")
         d = d.merge(n, "left", "source_id", validate="one_to_one")
     left = ~d.cut_neighbour

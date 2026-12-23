@@ -112,7 +112,7 @@ def search(table, ranges, cfg, log=print, workers=1):
     parts = [sample.table(p).to_pandas() for p in (Path(table) / "search" / f"{s}.parquet" for s in ranges) if p.is_file()]
     d = pd.concat(parts, ignore_index=True)
     pop = population(table)
-    if len(d) != len(pop) or set(d.source_id) != set(pop.source_id):
+    if len(d) != len(pop) or not np.array_equal(np.sort(d.source_id), np.sort(pop.source_id)):
         raise B.ChainError("search and population do not fit")
     d = d.merge(pop[["source_id", "ruwe_given", "cut_neighbour", "any_5arcsec"]], "left", "source_id", validate="one_to_one")
     d["selected"] = (d.L >= c["level"]) & (d.n_faint_out <= c["max_faint_out"]) & ~d.cut_neighbour
