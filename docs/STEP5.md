@@ -21,7 +21,9 @@ The 1,818 open files of the extension (`docs/TEST_FILES.md`) go through the same
 
 Every step works file by file and goes on where it was stopped. Steps 1, 3, 7 and 8 run in one process unless `--workers` says otherwise. Step 1 needs all open files in reduced form; files that were fetched unreduced have to be reduced first. With `--partial` it computes those that are there, and the same command adds the others later. In step 2 a file with as many stars as fit in one reply (50,000) or more is asked for in parts. Step 2 needs only `CHAIN/m1`; the steps after it need the series of all files.
 
-`TABLE`, `TABLE/neighbours` and `TABLE/search` each belong to one state of code and settings, written to `run.lock`: after a change of either, a step refuses to continue there or to join the parts. The code of steps 2 to 4 has to be final before step 2 starts, or the catalogue values are fetched again. The limits of the look-ups can be raised without this.
+`TABLE`, `TABLE/neighbours` and `TABLE/search` each belong to one state of code and settings, written to `run.lock`: after a change of either, a step refuses to continue there or to join the parts. Steps 4a to 9 refuse a population table of other settings than those of the configuration, steps 7 to 9 also neighbours of other settings. The limits of the look-ups can be raised without this.
+
+`TABLE/catalogue` has a lock of its own, so that the long fetch of step 2 outlives other work on the code. It holds what decides which values are asked for and stored: columns, limit of the parallax ratio, parts and salt of the split, the five functions of `population_table.py` that ask, check and store, and the modules `archive`, `holdout`, `s1draw` and `vproduct`. After a change elsewhere, for example in step 3, `TABLE/run.lock` and `TABLE/stars` are deleted and steps 3 and 4 are run again; the catalogue values stay.
 
 ## What is computed
 
@@ -34,7 +36,7 @@ Every step works file by file and goes on where it was stopped. Steps 1, 3, 7 an
 
 ## The closed list
 
-Step 7 prints the end of its work and the sha256 of `search.parquet`, nothing else. Step 9 takes no other settings than `experiments/S6/settings.json` and is refused unless this file is committed, unchanged on disk, and has these keys:
+Step 7 prints the end of its work and the sha256 of `search.parquet`, nothing else. Step 9 takes no other settings than `experiments/S6/settings.json` and is refused unless this file has these keys:
 
 | Key | Value |
 |---|---|
@@ -42,10 +44,13 @@ Step 7 prints the end of its work and the sha256 of `search.parquet`, nothing el
 | `search_sha256` | printed by step 7 |
 | `s5_config_sha256` | sha256 of `experiments/S5/config.json` |
 | `deciding_case` | as in that configuration: `dust_0.7` |
-| `completeness_settings_sha256`, `completeness_results_sha256` | sha256 of the settings and of the results of the completeness |
+| `completeness_settings`, `completeness_results` | paths, from the root of the repository, of two files in `experiments/S6/`: settings and results of the completeness |
+| `completeness_settings_sha256`, `completeness_results_sha256` | sha256 of these two files |
 | `expected_sha256` | sha256 of `experiments/S5/expected.json`, the result of step 8 |
 
-All but the two of the completeness are compared with the files in use, for the two JSON files with line ends as in the repository (LF: `git show HEAD:FILE | sha256sum`). Those of the completeness must be there and be a sha256, but are not compared with a file. Search and expected number must have been computed with the settings of that configuration and from the present population table. The number of selected stars in the deciding set is printed first, the other cases of dust apart from it and marked as not deciding.
+All five files have to be committed and unchanged on disk. Hashes of files in the repository are those of the committed bytes (`git show HEAD:FILE | sha256sum`). Population table, neighbours, search and expected number must have been made with the settings of that configuration, and search and expected number with the code in use, committed, and from the present population table.
+
+Every opening is written to `TABLE/revealed.jsonl` with time, commit and all hashes. The list can be opened again with the same files; with others it is refused. The number of selected stars in the deciding set is printed first, the other cases of dust apart from it and marked as not deciding.
 
 The file is not encrypted: this guards against a look by mistake, not against intent. Step 8 reports expected numbers from random orders only. No step prints a number of selected stars of the extension.
 

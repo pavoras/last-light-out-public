@@ -16,10 +16,13 @@ expected  the residuals of every star with two or more faint visits, by either c
           stars, with an interval from resampling the stars, for all stars, for comparable stars and with missing RUWE
           allowed. Of the search only the counts of faint visits and the scatter outside the run are read
 reveal    number and identity of the selected stars, those of the deciding comparable set first. Refused unless
-          experiments/S6/settings.json is committed, unchanged, and has the keys of ``KEYS``: format, search_sha256
-          (printed by ``search``), s5_config_sha256 and expected_sha256 (experiments/S5/config.json and expected.json,
-          line ends as LF), deciding_case (that of the configuration), completeness_settings_sha256 and
-          completeness_results_sha256. Search and expected number must come from the settings and the population in use
+          experiments/S6/settings.json has the keys of ``KEYS``: format, search_sha256 (printed by ``search``),
+          s5_config_sha256 and expected_sha256 (experiments/S5/config.json and expected.json), deciding_case (that of
+          the configuration), completeness_settings and completeness_results (two files in experiments/S6/, paths from
+          the root of the repository) and their completeness_settings_sha256 and completeness_results_sha256. All five
+          files must be committed and unchanged; hashes are those of the committed bytes. Table, neighbours, search
+          and expected number must have been made with that configuration, the last two with the code in use. Every
+          opening is written to DIR/revealed.jsonl; one with other files or code than the first is refused
 check-s1  S1 only: the stars selected without the neighbour cut are those of T015 and T019, and their number that of T022
 
 Both long steps go on where they were stopped, file by file. A folder belongs to one state of code and settings.
@@ -29,9 +32,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -39,6 +42,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
+import neighbour_cut as N  # noqa: E402
 import population_table as Y  # noqa: E402
 import s2_batch as B  # noqa: E402
 import s2_j1 as J  # noqa: E402
@@ -52,8 +56,9 @@ CONFIG = ROOT / "experiments" / "S5" / "config.json"
 EXPECTED = ROOT / "experiments" / "S5" / "expected.json"
 SETTINGS = ROOT / "experiments" / "S6" / "settings.json"
 SETTINGS_FORMAT = "llo-step6/1"
-KEYS = ("format", "search_sha256", "s5_config_sha256", "deciding_case", "completeness_settings_sha256",
-        "completeness_results_sha256", "expected_sha256")
+COMPLETENESS = ("completeness_settings", "completeness_results")
+KEYS = ("format", "search_sha256", "s5_config_sha256", "deciding_case", *COMPLETENESS,
+        *(f"{k}_sha256" for k in COMPLETENESS), "expected_sha256")
 ENTRY = B.entry_of("run_search.py", "neighbour_cut.py", *(Path(p).name for p in Y.ENTRY))
 OWN = ("search", "orders", "comparable")
 NEEDED = ["source_id", "faint_all", "faint_others", "scatter_out"]
@@ -66,11 +71,20 @@ def start(table, files, cfg, allow_dirty=False):
     git = B.git_state(ENTRY)
     B.check_dirty(git, False, allow_dirty, "search")
     ranges = Y.file_list(files)
+    same_settings(table, cfg, ranges)
     pop = Path(table) / "population.parquet"
     folder = Path(table) / "search"
     P.lock(folder, {"format": "llo-search/1", "code_sha256": git["code_sha256"], "population_sha256": X.sha(pop),
                     "settings": {k: cfg[k] for k in OWN}, **R15.settings()}, create=True)
     return git, ranges
+
+
+def same_settings(table, cfg, ranges=()):
+    """Refuse a population table, or neighbours, of other settings than those of the configuration."""
+    Y.made_with(table, cfg, ranges)
+    lock = json.loads((Path(table) / "neighbours" / P.LOCK).read_text(encoding="utf-8"))
+    if any(lock.get(k) != v for k, v in N.settings(cfg).items()):
+        raise B.ChainError("the neighbours were made with other settings")
 
 
 def series_of(table, stem):
@@ -177,7 +191,8 @@ def expected_file(job):
 def expected(table, ranges, cfg, result, log=print, workers=1):
     import pandas as pd
     (Path(table) / "expected").mkdir(exist_ok=True)
-    P.lock(Path(table) / "expected", json.loads((Path(table) / "search" / P.LOCK).read_text(encoding="utf-8")), create=True)
+    lock = json.loads((Path(table) / "search" / P.LOCK).read_text(encoding="utf-8"))
+    P.lock(Path(table) / "expected", lock, create=True)
     c, t0, new = cfg["orders"], time.perf_counter(), 0
     for i, done in enumerate(Y.each(expected_file, [(str(table), s, cfg) for s in ranges], workers)):
         new += done
@@ -198,7 +213,8 @@ def expected(table, ranges, cfg, result, log=print, workers=1):
     for k, m in sets.items():
         rng = np.random.default_rng(int(Z.seeds(c["seed"], "bootstrap:" + k, [0])[0]))
         rows[k] = S.expected(d.hits.to_numpy()[m], d.orders.to_numpy()[m], many[m], c["bootstrap"], rng, c["confidence"])
-    doc = {"format": "llo-expected/1", "deciding": f"comparable, {cfg['comparable']['deciding']}", "settings": {k: cfg[k] for k in OWN}, "files": len(ranges),
+    doc = {"format": "llo-expected/1", "deciding": f"comparable, {cfg['comparable']['deciding']}", "code_sha256": lock["code_sha256"],
+           "settings": {k: cfg[k] for k in OWN}, "files": len(ranges),
            "population_sha256": X.sha(Path(table) / "population.parquet"), "sets": rows}
     J.write_json_atomic(Path(result), B.clean_json(doc))
     log(json.dumps(rows, indent=1))
@@ -206,35 +222,53 @@ def expected(table, ranges, cfg, result, log=print, workers=1):
 
 
 # ------------------------------------------------------------------ after the settings of step 6
-def committed_settings(path):
-    """The settings of step 6: a file of this repository, committed and unchanged, with all keys."""
-    path = Path(path).resolve()
-    if not path.is_relative_to(testlock.ROOT.resolve()) or not path.is_file():
-        raise testlock.LockError("no settings of step 6")
+def committed(path, name):
+    """(bytes with LF, sha256) of a file of this repository, committed and unchanged."""
+    path, root = Path(path).resolve(), testlock.ROOT.resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise testlock.LockError(f"no {name}")
     data = testlock._lf(path.read_bytes())
-    if testlock._blobs([f"HEAD:{path.relative_to(testlock.ROOT.resolve()).as_posix()}"])[0] != data:
-        raise testlock.LockError("the settings of step 6 are not committed as they are")
+    try:
+        same = testlock._blobs([f"HEAD:{path.relative_to(root).as_posix()}"])[0] == data
+    except testlock.LockError:
+        same = False
+    if not same:
+        raise testlock.LockError(f"{name}: not committed as it is on disk")
+    return data, hashlib.sha256(data).hexdigest()
+
+
+def step6():
+    """(settings of step 6, their sha256), with all keys."""
+    data, sha = committed(SETTINGS, "settings of step 6")
     doc = json.loads(data)
     if not isinstance(doc, dict):
         raise testlock.LockError("no settings of step 6")
     for k in KEYS:
         if k not in doc:
             raise testlock.LockError(f"the settings of step 6 have no {k}")
-        if k.endswith("sha256") and not (isinstance(doc[k], str) and re.fullmatch("[0-9a-f]{64}", doc[k])):
-            raise testlock.LockError(f"{k} in the settings of step 6 is no sha256")
-    return doc
+    folder, seen = SETTINGS.parent.resolve(), {SETTINGS.resolve()}
+    for k in COMPLETENESS:
+        p = (testlock.ROOT / doc[k]).resolve() if isinstance(doc[k], str) else testlock.ROOT.resolve()
+        if not p.is_relative_to(folder) or not p.is_file() or p in seen:
+            raise testlock.LockError(f"{k} in the settings of step 6 names no file of its own in experiments/S6")
+        seen.add(p)
+    return doc, sha
 
 
 def checked(table):
-    """The configuration of step 5, after a comparison of everything the settings of step 6 name with what is there."""
-    want, table = committed_settings(SETTINGS), Path(table)
-    raw = {k: testlock._lf(Path(p).read_bytes()) for k, p in (("s5_config_sha256", CONFIG), ("expected_sha256", EXPECTED))}
-    cfg, numbers = (json.loads(b) for b in raw.values())
-    have = {"format": SETTINGS_FORMAT, "search_sha256": X.sha(table / "search.parquet"),
-            **{k: hashlib.sha256(b).hexdigest() for k, b in raw.items()}, "deciding_case": cfg["comparable"]["deciding"]}
-    for k, v in have.items():
+    """(configuration of step 5, hashes), after a comparison of all that the settings of step 6 name with what is there."""
+    git = B.git_state(ENTRY)
+    B.check_dirty(git, False, False, "reveal")
+    (want, sha), table = step6(), Path(table)
+    (c, config_sha), (e, expected_sha) = committed(CONFIG, "configuration of step 5"), committed(EXPECTED, "expected number")
+    cfg, numbers = json.loads(c), json.loads(e)
+    have = {"format": SETTINGS_FORMAT, "deciding_case": cfg["comparable"]["deciding"]}
+    shas = {"search_sha256": X.sha(table / "search.parquet"), "s5_config_sha256": config_sha, "expected_sha256": expected_sha,
+            **{f"{k}_sha256": committed(testlock.ROOT / want[k], k)[1] for k in COMPLETENESS}}
+    for k, v in {**have, **shas}.items():
         if want[k] != v:
             raise testlock.LockError(f"{k} in the settings of step 6 is not that of the file or configuration in use")
+    same_settings(table, cfg)
     own, pop = {k: cfg[k] for k in OWN}, X.sha(table / "population.parquet")
     lock = json.loads((table / "search" / P.LOCK).read_text(encoding="utf-8"))
     for name, d in (("search", lock), ("expected number", numbers)):
@@ -242,11 +276,23 @@ def checked(table):
             raise testlock.LockError(f"{name}: computed with other settings")
         if d["population_sha256"] != pop:
             raise testlock.LockError(f"{name}: population with another sha256")
-    return cfg
+        if d.get("code_sha256") != git["code_sha256"]:
+            raise testlock.LockError(f"{name}: computed with other code")
+    return cfg, git.get("head"), {"settings": sha, **{k.removesuffix("_sha256"): v for k, v in shas.items()}, "population": pop,
+                                  "code": git["code_sha256"]}
+
+
+def opening(path, commit, shas):
+    """Write down an opening of the list; refused if it was opened before with other files or code."""
+    if path.is_file() and any(json.loads(x)["sha256"] != shas for x in path.read_text(encoding="utf-8").splitlines()):
+        raise testlock.LockError("the list was opened before with other files or code")
+    with open(path, "a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "commit": commit, "sha256": shas}) + "\n")
 
 
 def reveal(table, log=print):
-    cfg, path = checked(table), Path(table) / "search.parquet"
+    (cfg, commit, shas), path = checked(table), Path(table) / "search.parquet"
+    opening(Path(table) / "revealed.jsonl", commit, shas)
     d = sample.table(path, total=True).to_pandas()
     d = d.merge(population(table, ["source_id", "file", *PLACE]), "left", "source_id", validate="one_to_one")
     first = cfg["comparable"]["deciding"]

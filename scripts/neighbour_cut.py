@@ -47,14 +47,17 @@ RADIUS = 0.0015             # degrees
 RANGES = 400                # ranges of ids in one query
 
 
-def start(out, cfg, fetching):
-    """State of the code. Parts of other code or settings are not continued and not joined."""
+def settings(cfg):
+    return {"format": FORMAT, "min_snr": cfg["population"]["min_snr"], "neighbours": cfg["neighbours"]}
+
+
+def start(out, ranges, cfg, fetching):
+    """State of the code. A population table of other settings, and parts of other code or settings, are refused."""
     Q.outside_repo(out)
     git = B.git_state(ENTRY)
     B.check_dirty(git, False, False, "neighbours")
-    P.lock(Path(out) / "neighbours", {
-        "format": FORMAT, "code_sha256": git["code_sha256"], "min_snr": cfg["population"]["min_snr"],
-        "neighbours": cfg["neighbours"]}, create=fetching)
+    Y.made_with(out, cfg, ranges)
+    P.lock(Path(out) / "neighbours", {**settings(cfg), "code_sha256": git["code_sha256"]}, create=fetching)
     return git
 
 
@@ -213,7 +216,7 @@ def main(argv=None):
         cfg, ranges = Y.load_config(a.config), Y.file_list(a.files)
         if a.not_applied and (a.cmd == "fetch" or Y.extension(ranges)):
             raise B.ChainError("the cut is left out for S1 only, in the table")
-        git = start(a.out, cfg, a.cmd == "fetch" or a.not_applied)
+        git = start(a.out, ranges, cfg, a.cmd == "fetch" or a.not_applied)
         if a.cmd == "fetch":
             fetch(ranges, a.out, cfg, log, a.group)
         else:

@@ -15,8 +15,9 @@ are refused (``testlock``). ``--chain``: root of the run with the V files (folde
 of the extension is written by ``extension_series.py`` and needs a configuration with ``m1_sha256`` and
 ``cut_cells_sha256``. ``parts`` in the configuration: parts of the sky split that belong to the population, for S1
 the development cells only, whatever is asked for; the extension uses both. Every step goes on where it was
-stopped; ``--out`` belongs to one state of code and settings. It holds single stars and lies outside the repository. The series are read through ``sample``
-only, the archive through ``archive`` only.
+stopped; ``--out`` belongs to one state of code and settings, its folder catalogue to one of ``catalogue_lock``.
+``--out`` holds single stars and lies outside the repository. The series are read through ``sample`` only, the
+archive through ``archive`` only.
 
 Not done here: the neighbour cut (``neighbour_cut.py``), on the stars of stars.parquet (positions are in it).
 A synchronous reply can be cut off without an error; every reply is therefore compared with a count of its range.
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import inspect
 import json
 import multiprocessing
 import sys
@@ -122,12 +124,27 @@ def start(chain, files, out, cfg, allow_dirty, series=True):
     B.check_dirty(git, False, allow_dirty, STEP)
     ranges = file_list(files)
     j2, salt = visit_files(chain, ranges, git, cfg, series)
-    P.lock(out, {**settings(cfg), "code_sha256": git["code_sha256"]}, create=True)
+    P.lock(Path(out) / "catalogue", catalogue_lock(salt, cfg), create=not series)
+    if series:
+        P.lock(out, {**settings(cfg), "code_sha256": git["code_sha256"]}, create=True)
     return git, ranges, j2, salt
 
 
-def made_with(out, cfg):
-    """Refuse a folder of other settings; its code may be older. Returns the sha256 of that code, if it is stated."""
+def catalogue_lock(salt, cfg):
+    """What decides which values are asked for and stored: columns, limit of the parallax ratio, parts and salt of the
+    split, and as code the functions of the step and the modules for the archive, the held-out cells and the split.
+    Other changes of the code leave the fetched values valid."""
+    code = J.code_sha256(ROOT, [f"src/lastlightout/{m}.py" for m in ("archive", "holdout", "s1draw", "vproduct")])
+    own = "".join(inspect.getsource(f) for f in (where, ask, fetch_range, drop_closed, catalogue))
+    return {"format": "llo-catalogue/1", "columns": COLUMNS, "min_snr": cfg["population"]["min_snr"],
+            "parts": cfg.get("parts", ["dev"]), "salt": salt, "code_sha256": hashlib.sha256((code + own).encode()).hexdigest()}
+
+
+def made_with(out, cfg, ranges=()):
+    """Refuse a folder of other settings; its code may be older. Returns the sha256 of that code, if it is stated.
+    The table of S1 files always is that of the development cells and has no settings of the extension."""
+    if ranges and not extension(ranges):
+        cfg = {"population": cfg["population"]}
     lock = json.loads((Path(out) / P.LOCK).read_text(encoding="utf-8"))
     code = lock.pop("code_sha256", None)
     if lock != settings(cfg):

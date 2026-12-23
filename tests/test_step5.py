@@ -194,7 +194,26 @@ def test_sources_beyond_the_edge_need_their_last_row(monkeypatch):
     assert len(N.sources(px[:0], 77, None, CFG)) == 0
 
 
-GIT = {"dirty": False, "code_sha256": "c"}
+GIT = {"dirty": False, "code_sha256": "c", "head": "h"}
+
+
+def lock_table(folder, neighbours=False):
+    """run.lock of the population table (and of the neighbours) as the steps before write them."""
+    Y.P.lock(folder, {**Y.settings(CFG), "code_sha256": "older"}, create=True)
+    if neighbours:
+        Y.P.lock(folder / "neighbours", {**N.settings(CFG), "code_sha256": "older"}, create=True)
+
+
+def changed(**k):
+    """The configuration with other values, {part: {key: value}} or {key: value}."""
+    cfg = json.loads(json.dumps(CFG))
+    for a, b in k.items():
+        cfg[a] = {**cfg[a], **b} if isinstance(b, dict) else b
+    return cfg
+
+
+OTHER = [changed(population={"max_ruwe": 1.3}), changed(population={"min_visits": 30}), changed(parts=["dev"]),
+         changed(m1_sha256="0" * 64)]
 
 
 @pytest.fixture
@@ -234,6 +253,7 @@ def two(tmp_path, monkeypatch):
     first = [int(np.asarray(c, np.int64)) << 43 for c in cells[:2]]
     ranges = {s: (a, a + (1 << 43) - 1) for s, a in zip(stems, first)}
     monkeypatch.setattr(N.Y, "file_list", lambda f: ranges)
+    lock_table(tmp_path)
     return tmp_path, stems
 
 
@@ -300,17 +320,71 @@ def test_the_cut_is_left_out_for_s1_only(two, capsys):
     assert not (folder / "population.parquet").exists()
 
 
-def test_table_of_other_code_is_not_continued(tmp_path, monkeypatch):
-    monkeypatch.setattr(Y.B, "git_state", lambda e: dict(GIT))
+def test_neighbours_of_a_table_of_other_settings(two, capsys):
+    folder, _ = two
+    run = ["--out", str(folder), "--files", "open"]
+    c = folder / "c.json"
+    for cfg in OTHER:
+        c.write_text(json.dumps(cfg))
+        for cmd in (["fetch", *run], ["table", *run, "--result", str(folder / "r.json")]):
+            assert N.main([*cmd, "--config", str(c)]) == 2 and "other settings" in capsys.readouterr().err
+    assert not (folder / "neighbours").exists()
+
+
+def test_tables_of_other_code_are_not_continued(tmp_path, monkeypatch):
+    out = tmp_path / "o"
+    state = dict(GIT)
+    monkeypatch.setattr(Y.B, "git_state", lambda e: state)
     monkeypatch.setattr(Y, "visit_files", lambda *a: ({}, "s"))
-    Y.start(tmp_path, "open", tmp_path / "o", CFG, False)
-    Y.start(tmp_path, "open", tmp_path / "o", CFG, False)
-    assert Y.made_with(tmp_path / "o", CFG)
-    monkeypatch.setattr(Y.B, "git_state", lambda e: {"dirty": False, "code_sha256": "other"})
+    start = lambda cfg=CFG, series=True: Y.start(tmp_path, "open", out, cfg, False, series)
     with pytest.raises(B.ChainError):
-        Y.start(tmp_path, "open", tmp_path / "o", CFG, False)
+        start()                                      # no catalogue values yet
+    start(series=False)
+    assert not (out / "run.lock").exists()
+    start()
+    start()
+    assert Y.made_with(out, CFG) == "c"
+    # other code anywhere: the stars are refused, the catalogue values go on
+    state["code_sha256"] = "other"
+    start(series=False)
     with pytest.raises(B.ChainError):
-        Y.made_with(tmp_path / "o", {**CFG, "parts": ["dev"]})
+        start()
+    for cfg in OTHER:
+        with pytest.raises(B.ChainError):
+            Y.made_with(out, cfg)
+    # the table of S1 has no parts and no hashes of the extension
+    s1 = [Path(next(p for p, r in testlock.roles().values() if r == "s1")).stem]
+    Y.P.lock(tmp_path / "s1", Y.settings(Y.load_config()), create=True)
+    assert Y.made_with(tmp_path / "s1", CFG, s1) is None
+    with pytest.raises(B.ChainError):
+        Y.made_with(tmp_path / "s1", OTHER[0], s1)
+
+
+def test_code_of_the_catalogue_values(tmp_path, monkeypatch):
+    """Other settings of the look-up, or other code of what is asked, checked and stored, are refused."""
+    monkeypatch.setattr(Y.B, "git_state", lambda e: dict(GIT))
+    salt = ["s"]
+    monkeypatch.setattr(Y, "visit_files", lambda *a: ({}, salt[0]))
+    start = lambda cfg=CFG: Y.start(tmp_path, "open", tmp_path / "o", cfg, False, False)
+    start()
+    start(changed(limits={"requests": 1}, population={"max_ruwe": 1.3}))
+    for cfg in (changed(population={"min_snr": 9.}), changed(parts=["dev"])):
+        with pytest.raises(B.ChainError):
+            start(cfg)
+    salt[0] = "t"
+    with pytest.raises(B.ChainError):
+        start()
+    salt[0] = "s"
+    for k in ("where", "ask", "fetch_range", "drop_closed", "catalogue"):
+        with monkeypatch.context() as m:
+            m.setattr(Y, k, lambda *a: None)
+            with pytest.raises(B.ChainError):
+                start()
+    seen = []
+    monkeypatch.setattr(Y.J, "code_sha256", lambda root, files: seen.extend(files) or "x")
+    with pytest.raises(B.ChainError):
+        start()
+    assert {Path(f).stem for f in seen} == {"archive", "holdout", "s1draw", "vproduct"} and all((ROOT / f).is_file() for f in seen)
 
 
 def test_catalogue_divides_a_range_at_the_row_limit(monkeypatch):
@@ -432,8 +506,9 @@ def Z_described(off, v):
 def table(tmp_path, monkeypatch):
     monkeypatch.setattr(R.X, "model", lambda: (Q.TABLE, RULE))
     monkeypatch.setattr(R.Q, "load_config", lambda *a: TCFG)
-    monkeypatch.setattr(R.B, "git_state", lambda e: {"dirty": False, "code_sha256": "c"})
+    monkeypatch.setattr(R.B, "git_state", lambda e: dict(GIT))
     sid = make_table(tmp_path / "t")
+    lock_table(tmp_path / "t", True)
     monkeypatch.setattr(R.Y, "file_list", lambda f: {STEM: (int(sid[0]), int(sid[-1]))})
     return tmp_path / "t", sid
 
@@ -475,7 +550,13 @@ def test_survivors_stay_hidden(table, capsys, monkeypatch, tmp_path):
     doc = json.loads(R.EXPECTED.read_text())
     assert doc["sets"]["all"]["stars"] == len(sid) - 1 and "selected" not in capsys.readouterr().out
     assert doc["deciding"] == "comparable, dust_0.7" and doc["deciding"] in doc["sets"]
+    assert doc["code_sha256"] == "c"
     show = ["reveal", "--table", str(folder)]
+
+    def write(name, doc):
+        p = R.SETTINGS.parent / name
+        p.write_text(json.dumps(doc))
+        return p
 
     def refused(word):
         assert R.main(show) == 2
@@ -486,8 +567,12 @@ def test_survivors_stay_hidden(table, capsys, monkeypatch, tmp_path):
         R.SETTINGS.write_text(json.dumps(doc))
         git("add", "experiments/S6/settings.json")
         git("commit", "-m", "a")
+    done = {k: write(f"completeness_{k}.json", {k: 1}) for k in ("settings", "results")}
+    git("add", "experiments")
+    git("commit", "-m", "all")
     good = {"format": R.SETTINGS_FORMAT, "search_sha256": sha, "s5_config_sha256": R.X.sha(R.CONFIG), "deciding_case": "dust_0.7",
-            "completeness_settings_sha256": "a" * 64, "completeness_results_sha256": "b" * 64, "expected_sha256": R.X.sha(R.EXPECTED)}
+            **{f"completeness_{k}": f"experiments/S6/{p.name}" for k, p in done.items()},
+            **{f"completeness_{k}_sha256": R.X.sha(p) for k, p in done.items()}, "expected_sha256": R.X.sha(R.EXPECTED)}
     # no settings, not committed, committed and changed
     refused("no settings")
     R.SETTINGS.write_text(json.dumps(good))
@@ -501,17 +586,44 @@ def test_survivors_stay_hidden(table, capsys, monkeypatch, tmp_path):
     for k in good:
         commit({a: b for a, b in good.items() if a != k})
         refused(k)
-        commit({**good, k: "0" * 63 if k.startswith("completeness") else "dust_1.0" if k == "deciding_case" else "0" * 64})
+        commit({**good, k: "dust_1.0" if k == "deciding_case" else "0" * 64})
         refused(k)
     commit([])
     refused("no settings")
+    # completeness: not there, elsewhere, one file for both
+    write("new.json", {})
+    for bad in ("experiments/S6/none.json", "experiments/S5/config.json", "experiments/S6/../S5/config.json", str(R.CONFIG),
+                "experiments/S6/completeness_results.json", "experiments/S6/settings.json", 5):
+        commit({**good, "completeness_settings": bad})
+        refused("names no file of its own")
+    commit({**good, "completeness_settings": "experiments/S6/new.json", "completeness_settings_sha256": R.X.sha(R.SETTINGS.parent / "new.json")})
+    refused("not committed")
     # the files changed after the settings were committed
     commit(good)
-    for p in (R.CONFIG, R.EXPECTED, folder / "population.parquet", folder / "search.parquet"):
+    for p in (R.CONFIG, R.EXPECTED, *done.values(), folder / "population.parquet", folder / "search.parquet"):
         keep = p.read_bytes()
         p.write_bytes(keep + b" ")
-        refused("sha256")
+        refused("sha256" if p.suffix == ".parquet" else "not committed")
         p.write_bytes(keep)
+    # never committed, though named with the right hash
+    for p in (R.CONFIG, R.EXPECTED, *done.values()):
+        git("rm", "-q", "--cached", p.relative_to(testlock.ROOT).as_posix())
+        git("commit", "-m", "without")
+        refused("not committed")
+        git("add", p.relative_to(testlock.ROOT).as_posix())
+        git("commit", "-m", "with")
+    # other or uncommitted code than that of the search
+    for state, word in (({**GIT, "code_sha256": "other"}, "code"), ({**GIT, "dirty": True}, "")):
+        with monkeypatch.context() as m:
+            m.setattr(R.B, "git_state", lambda e: state)
+            refused(word)
+    # neighbours or population table of other settings than those of the configuration
+    for lock in (folder / "run.lock", folder / "neighbours" / "run.lock"):
+        keep = lock.read_text()
+        lock.write_text(keep.replace("1.4", "1.3").replace("2.5", "2.6"))
+        refused("other settings")
+        lock.write_text(keep)
+    assert not (folder / "revealed.jsonl").exists()
     # a file elsewhere in the repository
     with pytest.raises(SystemExit):
         R.main([*show, "--settings", str(R.SETTINGS)])
@@ -524,6 +636,16 @@ def test_survivors_stay_hidden(table, capsys, monkeypatch, tmp_path):
     # the deciding set comes first, the others are marked
     first, side = out.index('"deciding: selected, comparable, dust_0.7": 1'), out.index("not deciding")
     assert first < out.index('"selected": 1') < side < min(out.index(f"comparable, {k}") for k in ("observed", "dust_0.4", "dust_1.0"))
+    # opened again with the same files: allowed and written down; with others: refused
+    assert R.main(show) == 0 and capsys.readouterr().out == out
+    rows = [json.loads(x) for x in (folder / "revealed.jsonl").read_text().splitlines()]
+    assert len(rows) == 2 and rows[0]["sha256"] == rows[1]["sha256"] and all(x["time"] and x["commit"] == "h" for x in rows)
+    assert rows[0]["sha256"]["search"] == sha and set(rows[0]) == {"time", "commit", "sha256"}
+    done["results"].write_text('{"results": 2}')
+    git("commit", "-qam", "other results")
+    commit({**good, "completeness_results_sha256": R.X.sha(done["results"])})
+    refused("opened before")
+    assert len((folder / "revealed.jsonl").read_text().splitlines()) == 2
 
 
 def test_results_of_other_settings_are_not_shown(table, capsys, monkeypatch, tmp_path):
@@ -532,18 +654,41 @@ def test_results_of_other_settings_are_not_shown(table, capsys, monkeypatch, tmp
     cfg, git = small(tmp_path, monkeypatch)
     assert R.main(["search", "--table", str(folder), "--files", "open"]) == 0
     assert R.main(["expected", "--table", str(folder), "--files", "open", "--result", str(R.EXPECTED)]) == 0
-    cfg["comparable"]["bp_rp"] = [.5, 1.6]
+    done = {k: R.SETTINGS.parent / f"{k}.json" for k in ("settings", "results")}
+    done = {k: p.with_name("completeness_" + p.name) for k, p in done.items()}
+    for p in done.values():
+        p.write_text("{}")
+
+    def refused(word):
+        R.SETTINGS.write_text(json.dumps({
+            "format": R.SETTINGS_FORMAT, "search_sha256": R.X.sha(folder / "search.parquet"), "s5_config_sha256": R.X.sha(R.CONFIG),
+            "deciding_case": "dust_0.7", "expected_sha256": R.X.sha(R.EXPECTED),
+            **{f"completeness_{k}": f"experiments/S6/{p.name}" for k, p in done.items()},
+            **{f"completeness_{k}_sha256": R.X.sha(p) for k, p in done.items()}}))
+        git("add", "experiments")
+        git("commit", "-m", "a")
+        capsys.readouterr()
+        assert R.main(["reveal", "--table", str(folder)]) == 2
+        o = capsys.readouterr()
+        assert not o.out and word in o.err, o.err
+    for k in ({"comparable": {**cfg["comparable"], "bp_rp": [.5, 1.6]}}, {"population": {**cfg["population"], "max_ruwe": 1.3}},
+              {"neighbours": {**cfg["neighbours"], "delta_mag": 2.}}, {"m1_sha256": "0" * 64}):
+        R.CONFIG.write_text(json.dumps({**cfg, **k}))
+        refused("other settings")
     R.CONFIG.write_text(json.dumps(cfg))
-    R.SETTINGS.write_text(json.dumps({
-        "format": R.SETTINGS_FORMAT, "search_sha256": R.X.sha(folder / "search.parquet"), "s5_config_sha256": R.X.sha(R.CONFIG),
-        "deciding_case": "dust_0.7", "completeness_settings_sha256": "a" * 64, "completeness_results_sha256": "b" * 64,
-        "expected_sha256": R.X.sha(R.EXPECTED)}))
-    git("add", "experiments")
-    git("commit", "-m", "a")
-    capsys.readouterr()
-    assert R.main(["reveal", "--table", str(folder)]) == 2
-    o = capsys.readouterr()
-    assert not o.out and "other settings" in o.err
+    R.EXPECTED.write_bytes(R.EXPECTED.read_bytes().replace(b'"code_sha256": "c"', b'"code_sha256": "d"'))
+    refused("other code")
+
+
+def test_search_of_a_table_of_other_settings(table, capsys, tmp_path):
+    folder, _ = table
+    c = tmp_path / "c.json"
+    for cfg in (*OTHER, changed(neighbours={"delta_mag": 2.})):
+        c.write_text(json.dumps(cfg))
+        for cmd in (["search"], ["expected", "--result", str(tmp_path / "r.json")]):
+            assert R.main([*cmd, "--table", str(folder), "--files", "open", "--config", str(c)]) == 2
+            assert "other settings" in capsys.readouterr().err
+    assert not (folder / "search").exists()
 
 
 def test_noise_widths(table, monkeypatch, tmp_path, capsys):
