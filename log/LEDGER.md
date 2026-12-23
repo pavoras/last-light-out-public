@@ -218,3 +218,13 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Limits at 300 d for 0, 1, 2 and 3 comparable stars left: 6.2, 9.7, 12.9 and 15.9 per million at 0.2 mag with 0.66 million stars, 5.4, 8.6, 11.4 and 14.0 with 0.75 million. No veto is applied yet; vetoes raise these numbers.
 - Outcome, long dims: the completeness of the Gaussian falls to 54-58 % at 500 d, 15-18 % at 700 d and below 1 % at 1,000 d (0.2-0.3 mag, quiet stars), while box and fast fall stay above 40 % up to 1,000 d. A Gaussian of long full width has wings that cover most of the time span.
 - Reading: the comparison with the published limit is made at 300 d only. A limit for dims of 700 d and longer holds for shapes with a quiet level before or after the dim, not for a Gaussian, and must be stated with its shape.
+
+## T021: cost and use of two vetoes, colour and shared epochs (2026-12-23)
+- Reason: the plan starts without a veto and allows two of the labels to become one, on conditions fixed here. The vetoes are frozen before any open file of the 10 % extension is searched.
+- Colour: c = mean depth in BP and RP over the whole run divided by the depth in G; the rule applies if the 95 % upper bound of c is below 0.5. A run without BP and RP visits is not vetoed. Tested on jumps in G alone (c = 0), and on grey and dust-like dims, all planted in the 950 population stars of T016 with box and fast fall.
+- Shared epochs: a faint visit is removed if quiet reference stars of the same cell deviate as well (definition of T013); the run statistic is then applied again. Tested on the same planted dims (cost) and on the 13 population stars of the development cells left at L >= 3 with at most one faint visit outside the run (use).
+- Condition for a veto: colour removes at least half of the planted jumps that are recovered at L >= 5, shared epochs at least half of the 13 stars; each costs at most 3 % of the recovered dims at 0.3 mag and 300 d, for either shape and either colour of dim. Otherwise the quantity stays a label.
+- Also reported: cost at 0.2 and 0.5 mag and at 600 and 1,200 d; share of runs without BP and RP visits; loss of recovery for two further shapes, a dim with two minima and one with 30 % internal scatter.
+- Data: S1 development cells only, as in T016 and T019. No file of the 10 % extension is read. No single star is looked at.
+- Expected: shared epochs remove few of the 13 stars (18 of 722 in T013) and stay a label; colour depends on how many runs have BP and RP visits.
+- Outcome: open.
