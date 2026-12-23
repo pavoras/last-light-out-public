@@ -68,7 +68,7 @@ The 1,116 test files take the same programs and the same code as the open files,
 
 - `experiments/S5/config.json`, the only configuration that is taken;
 - `experiments/S6/settings.json` and the two completeness files that it names;
-- for the test files also the other inputs that the pre-registration names: `neighbours.json` and `expected.json` of `experiments/S5/`, the bootstrap values and the table by brightness beside the completeness results, `labels.json` and `inspection.json` of `experiments/S7/`, `config.json` and `ending.json` of `experiments/S9/`;
+- for the test files also the other inputs that the pre-registration names: `neighbours.json` and `expected.json` of `experiments/S5/` (and `noise_s1.json` there, which the programs do not demand: checked by hand when the lock is made), the bootstrap values and the table by brightness beside the completeness results, `labels.json` and `inspection.json` of `experiments/S7/`, `config.json` and `ending.json` of `experiments/S9/`;
 - for the test files every path under `inputs.open` of `experiments/S9/config.json`, `experiments/S7/selected_open.json` included also when no star was selected; `inspection_open.json` of `experiments/S7/` if a star, missing RUWE allowed, was selected in the open files. `completeness_results` in the settings of step 6 must be the path that this configuration names;
 - the pre-registration, a file of `prereg/` with `final_limit` in its name;
 - `experiments/T013/config.json`, `experiments/T015/config.json`, `experiments/S2P2/confirmation.json`, `experiments/S3/config.json` and the tables of `experiments/S2` that it names, which the chain reads.
