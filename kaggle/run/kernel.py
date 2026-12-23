@@ -153,8 +153,10 @@ def save_openings(repo, code=None, ended=True):
         sha = hashlib.file_digest(f, "sha256").hexdigest()
     doc = {"stage": CONFIG["stage"], "commit": CONFIG["commit"], "lock_sha256": CONFIG["lock_sha256"], "code": code,
            "openings": {"lines": new.count(b"\n"), "lines_before": old.count(b"\n"), "only_new_lines": grown, "sha256": sha}}
-    with open(os.path.join(OUTPUT, "session.json"), "w", encoding="utf-8") as f:
+    end = os.path.join(OUTPUT, "session.json")
+    with open(end + ".tmp", "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1)
+    os.replace(end + ".tmp", end)
     say(f"return code {code}; {doc['openings']['lines']} new lines in the record of openings saved")
 
 
