@@ -1,0 +1,69 @@
+{
+ "code_sha256": "e81417930a76c81ff5e315574bc1cd246b6ed0b1fc7cb72bba153e93f37488d8",
+ "conditions": {
+  "colour_label_explains_a_star": "yes",
+  "colour_on_grey_and_dust": {
+   "cells": 36,
+   "failing": [],
+   "limit": 0.01,
+   "met": "yes",
+   "worst": {
+    "depth_mag": 0.2,
+    "duration_d": 300.0,
+    "high": 0.00940412696633368,
+    "label": "colour_typical_dust",
+    "low": 0.005620812299489087,
+    "recovered": 10734,
+    "shape": "fast_fall",
+    "share": 0.007452953232718464
+   }
+  },
+  "colour_on_jumps": {
+   "cells": 18,
+   "failing": [],
+   "limit": 0.9,
+   "met": "yes",
+   "worst": {
+    "depth_mag": 0.2,
+    "duration_d": 300.0,
+    "high": 0.9807200694935801,
+    "label": "colour_typical_jump",
+    "low": 0.9691001895643911,
+    "recovered": 10734,
+    "shape": "fast_fall",
+    "share": 0.9751257685858021
+   }
+  },
+  "shared_epochs_judged_in_t023": {
+   "cells": 18,
+   "failing": [],
+   "limit": 0.03,
+   "met": "yes",
+   "worst": {
+    "depth_mag": 0.2,
+    "duration_d": 300.0,
+    "high": 0.0390941654373722,
+    "label": "shared_level",
+    "low": 0.01668736932270189,
+    "recovered": 10734,
+    "shape": "fast_fall",
+    "share": 0.027203279299422397
+   }
+  }
+ },
+ "config_sha256": "0b3e7c0d2f039c2148b2c5c5439dacd8fe9c1ae75ac8d68c3849031713d78d9e",
+ "hosts": 934,
+ "hosts_by_g": [
+  218,
+  344,
+  254,
+  118
+ ],
+ "neighbour_cut": {
+  "drawn": 1105,
+  "held_out_dropped": 18,
+  "left": 934,
+  "removed": 171,
+  "sources_read": 25492
+ }
+}
