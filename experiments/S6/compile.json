@@ -1,0 +1,140 @@
+{
+ "experiment": "S6 compile",
+ "description": "Compiles the completeness program in one process before several start; its numbers are not used",
+ "seed": "LLO-S6-compile",
+ "n_hosts": 24,
+ "shapes": [
+  "box",
+  "fast_fall",
+  "gaussian",
+  "gaussian_total"
+ ],
+ "headline_dims": 8,
+ "depths_mag": [
+  0.2,
+  0.3,
+  0.5
+ ],
+ "durations_d": [
+  200.0,
+  300.0,
+  600.0,
+  1200.0
+ ],
+ "starts": 24,
+ "wide": {
+  "shapes": [
+   "box",
+   "fast_fall"
+  ],
+  "dims": 64,
+  "depth_edges_mag": [
+   0.08,
+   0.12,
+   0.2,
+   0.3,
+   0.4,
+   0.5,
+   0.6
+  ],
+  "duration_edges_d": [
+   80.0,
+   150.0,
+   300.0,
+   600.0,
+   1200.0,
+   1500.0
+  ]
+ },
+ "flux": {
+  "shapes": [
+   "box",
+   "fast_fall"
+  ],
+  "starts": 8,
+  "depths": [
+   0.1,
+   0.15,
+   0.17,
+   0.2,
+   0.25,
+   0.3,
+   0.37,
+   0.5
+  ],
+  "durations_d": [
+   80.0,
+   100.0,
+   200.0,
+   300.0,
+   400.0,
+   600.0,
+   900.0,
+   1200.0
+  ]
+ },
+ "data_window_d": [
+  1666.0,
+  3671.0
+ ],
+ "right_bin": {
+  "depth_mag": [
+   0.2,
+   0.5
+  ],
+  "duration_d": [
+   300.0,
+   1200.0
+  ]
+ },
+ "outlier_widths": 5.0,
+ "min_hosts": 1,
+ "hosts_per_part": 50,
+ "bootstrap": 20,
+ "confidence": 0.95,
+ "half_width": 0.015,
+ "end_point": {
+  "depth_mag": 0.3,
+  "duration_d": 300.0,
+  "convention": "all_starts",
+  "shapes": [
+   "box",
+   "fast_fall"
+  ],
+  "least": 0.5
+ },
+ "error_curve": {
+  "g_max": 20.0,
+  "step": 0.5,
+  "every": 6,
+  "share": 0.05,
+  "g": [
+   14.773956298828125,
+   15.2626953125,
+   15.769737243652344,
+   16.285057067871094,
+   16.777359008789062,
+   17.270843505859375,
+   17.771270751953125,
+   18.260238647460938,
+   18.769287109375,
+   19.258438110351562,
+   19.762939453125
+  ],
+  "mag": [
+   0.0013560403326766473,
+   0.0017085950133376446,
+   0.0021526948230495093,
+   0.002873502843671996,
+   0.0038163193590832942,
+   0.004832378376512896,
+   0.006450106719336057,
+   0.008609859512619705,
+   0.01149401137468798,
+   0.016253250459519718,
+   0.022668283328817294
+  ],
+  "files": 58,
+  "stars": 34506
+ }
+}
