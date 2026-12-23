@@ -2,6 +2,11 @@
  "files": {
   "EpochPhotometry_3321_001_021": {
    "reduced_sha256": "5ffc86abbac726c2ba8037486f38ef77409b5a1cb0d8303850b5d1ed372a140a",
+   "source": {
+    "bytes": 151267817,
+    "md5": "97fd7148d62f5ad1790da04af8d42da3",
+    "relpath": "data/region=3321/sector_001/EpochPhotometry_3321_001_021.parquet"
+   },
    "values": {
     "EpochPhotometry_3321_001_021.dev.d.parquet": "de0d2405ee64873bd7c08f4c03b8484dac87e4895a6895547361aaeed5fedd00",
     "EpochPhotometry_3321_001_021.dev.s2acc.npz": "c90bbee7c57913de503ace2f6d66a554589ba26c73c2f14ece42c38c743d59f6",
@@ -15,6 +20,11 @@
   },
   "EpochPhotometry_801121_001_019": {
    "reduced_sha256": "5c48c366e1ea875997e289203ad5545b44c5349958b69ccd0c18a6e3a733d3b2",
+   "source": {
+    "bytes": 150395827,
+    "md5": "f3ef91d245bb4865d13766806e175180",
+    "relpath": "data/region=801121/sector_001/EpochPhotometry_801121_001_019.parquet"
+   },
    "values": {
     "EpochPhotometry_801121_001_019.dev.d.parquet": "a9d83ab51f878f4aa609e5075a9067366dc517430c78be2196a62d8534de63aa",
     "EpochPhotometry_801121_001_019.dev.s2acc.npz": "d8a56b94a8728707a446a83ae5ea08e3b913e4d040b3e6ab962b1269db0309b7",
