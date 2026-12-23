@@ -52,7 +52,7 @@ def warm():
     (table, rule), n, rng = X.model(), 40, np.random.default_rng(1)
     off, med = np.arange(4, dtype=np.int64) * n, np.full(3, 17.0)
     vis = [np.sort(rng.uniform(1700, 3600, (3, n)), 1).ravel(), rng.normal(17, .004, 3 * n), np.full(3 * n, .004), np.full(3 * n, 2)]
-    for v in vis:
+    for v in (*vis, med):
         v.flags.writeable = False
     tcfg = Q.load_config()
     a, (o, t, x, p) = W.described(off, *vis, table, tcfg, rule, 4)
