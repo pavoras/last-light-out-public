@@ -219,19 +219,20 @@ def test_conditions():
 
 
 def test_a_file_without_stars_is_counted(tmp_path, monkeypatch):
+    a = next(iter(Y.file_list(Y.FILES)))
     (tmp_path / "catalogue").mkdir()
-    rows([4, 5]).to_parquet(tmp_path / "catalogue" / "a.parquet")
+    rows([4, 5]).to_parquet(tmp_path / "catalogue" / f"{a}.parquet")
     monkeypatch.setattr(Y.P, "check_dev", lambda *a: None)
     monkeypatch.setattr(Y.X, "model", lambda: None)
     for n, bad in ((0, False), (Y.MANY + 1, True)):
         monkeypatch.setattr(Y.B, "read_v_verified", lambda *a: ({"source_id": np.arange(100, 100 + n)}, {}))
-        go = lambda: Y.stars(tmp_path, {"a": (0, 9)}, {"a": {"files": {}}}, "s", tmp_path, CFG, lambda s: None)
+        go = lambda: Y.stars(tmp_path, {a: (0, 9)}, {a: {"files": {}}}, "s", tmp_path, CFG, lambda s: None)
         if bad:
             with pytest.raises(B.ChainError):
                 go()
         else:
             go()
-            assert Y.sample.doc(tmp_path / "stars" / "a.json") == {Y.EMPTY: 1}
+            assert Y.sample.doc(tmp_path / "stars" / f"{a}.json") == {Y.EMPTY: 1}
 
 
 def test_join(monkeypatch):
