@@ -674,6 +674,15 @@ ALLOW = {
         src/lastlightout/testlock.py:_code_on_disk read_bytes
         src/lastlightout/testlock.py:Lock.read read_bytes
         """,
+    "settings and lists of step 7, inputs of the lock; the forms of the judges hold random names": """
+        scripts/s7_labels.py:text read_text
+        scripts/s7_labels.py:published read_csv
+        scripts/s7_inspect.py:judgements open DictReader
+        """,
+    "replies of the archive and of ZTF on the listed stars, whose ids passed the lock before the request": """
+        scripts/s7_labels.py:scan_angles read_csv
+        scripts/s7_labels.py:ztf read_csv
+        """,
 }
 
 
