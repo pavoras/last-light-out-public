@@ -1,6 +1,6 @@
 {
  "format": "llo-testlock/2",
- "commit": "16c1f505269412e46abf0f9780a8d1fa535809ef",
+ "commit": "a8d924a6b6b67fda91213ac97cd039efafeca702",
  "code_sha256": "273b604851f960aaebaf4d8cb69010537bc59d1c6e1fd6fa1f4d096ff70c9416",
  "inputs": {
   "experiments/S5/config.json": "3583d116f23f413276fb5f425488b143634f9b62b290ee3b7051b32e058b5e1a",
@@ -11,6 +11,8 @@
   "experiments/T013/config.json": "d19932cef11747a0f6d9cb502df320f12a69f0b94f1a44c9120d3cd12d287975",
   "experiments/T015/config.json": "e4ba8841693a8fbde98b1d8ebff3b96d1cb4a4b10b443dec7441e44b09384a89",
   "experiments/S2P2/confirmation.json": "3fe3fd52cb6b2aeb60081e5159164632dc2bf8cc82cd725b40a72c1623c8ef98",
-  "experiments/S3/config.json": "a012ec23e994955df840e93e6ae39e02e906c89f2e09b2836fa5e2992a3732e7"
+  "experiments/S3/config.json": "a012ec23e994955df840e93e6ae39e02e906c89f2e09b2836fa5e2992a3732e7",
+  "experiments/S2/cn_table.json": "9c02615b73f3c07a007f56861decdd1546ad6d84d55f32f1eeb90894eb3e3112",
+  "experiments/S2/medvar_table.json": "4a512fb3db2997e28cfd4db335f89faf085a793a8baa217e0963ff1124498ca5"
  }
 }
