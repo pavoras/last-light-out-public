@@ -41,11 +41,14 @@ def inputs(role="open", k=(0, 0), n=(1_300_000, 1_390_000), c=0.75, sd=0.01, see
     return {**{p[a]: json.dumps(d).encode() for a, d in docs.items()}, p["bootstrap"]: text}
 
 
-def reader(files, judged=(0, 0), undecidable=0):
-    n = sum(judged)
-    p = {"judged": n, "undecidable": undecidable, "smooth": judged[0], "artefacts": judged[1]}
-    if n + undecidable:
-        files = {**files, CFG["inputs"]["purity"]: json.dumps({"role": "open", "share_of_smooth_changes": {"survivor": p}}).encode()}
+def reader(files, judged=(0, 0), undecidable=0, without=(0, 0, 0)):
+    """``judged``, ``undecidable``: stars with RUWE; ``without``: (smooth, artefacts, undecidable) of further stars without RUWE."""
+    def count(a, b, u):
+        return {"judged": a + b, "undecidable": u, "smooth": a, "artefacts": b}
+    some = (*judged, undecidable)
+    p = {"survivor": count(*(x + y for x, y in zip(some, without))), "survivor_with_ruwe": count(*some)}
+    if sum(some) + sum(without):
+        files = {**files, CFG["inputs"]["purity"]: json.dumps({"role": "open", "share_of_smooth_changes": p}).encode()}
 
     def read(path, name):
         data = files[Path(path).relative_to(ROOT).as_posix()]
@@ -127,7 +130,7 @@ def test_rate_needs_the_lower_bound_of_the_purity():
 
 # ------------------------------------------------------------------ result
 def test_weaker_limit_is_quoted():
-    r = L.result(CFG, "open", reader(inputs(k=(0, 2)), undecidable=2))
+    r = L.result(CFG, "open", reader(inputs(k=(0, 2)), without=(0, 0, 2)))
     w = r["weakest"]["share of stars"]
     assert (w["headline"]["set"], w["headline"]["shape"]) == ("missing_ruwe_allowed", "fast_fall")
     assert w["headline"]["limit_per_million"] == max(x["limit_per_million"] for x in r["limits"] if x["cell"] == "headline"
@@ -188,7 +191,7 @@ def test_no_rate_when_random_order_explains_the_number():
     ((0, 0), (), ["No such star was found"], ["no larger"])])
 def test_both_counts_are_judged(k, sets, words, no_words):
     f = changed(inputs(k=k), "open", "expected", sets={s: ORDER for s in sets})
-    text = text_of(L.result(CFG, "open", reader(f, (k[1], 0))))
+    text = text_of(L.result(CFG, "open", reader(f, (k[0], 0), without=(k[1] - k[0], 0, 0))))
     assert all(w in text for w in words) and not any(w in text for w in no_words)
 
 
@@ -257,6 +260,13 @@ def test_completeness_with_a_zero_or_a_missing_draw_is_refused():
 def test_every_selected_star_must_be_inspected(judged, undecidable):
     with pytest.raises((ValueError, KeyError)):
         L.result(CFG, "open", reader(inputs(k=(1, 2)), judged, undecidable))
+
+
+def test_purity_is_that_of_the_stars_with_ruwe():
+    r = L.result(CFG, "open", reader(inputs(k=(8, 11)), (8, 0), without=(0, 3, 0)))
+    assert (r["purity_open_files"]["real"], r["purity_open_files"]["judged"]) == (8, 8)
+    with pytest.raises(ValueError):                                     # one of the three is with RUWE in the other file
+        L.result(CFG, "open", reader(inputs(k=(8, 11)), (8, 1), without=(0, 2, 0)))
 
 
 def test_random_order_at_its_upper_end():

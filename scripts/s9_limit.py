@@ -63,10 +63,12 @@ def load(cfg, role, read, files=None):
 
 
 def inspected(doc, selected):
-    """(smooth changes, artefacts) among the selected stars of the open files, all of which must have been inspected."""
-    p = doc["share_of_smooth_changes"]["survivor"]
-    if doc["role"] != "open" or p["judged"] + p["undecidable"] != selected or p["smooth"] + p["artefacts"] != p["judged"]:
-        raise ValueError("not the inspection of all selected stars of the open files")
+    """(smooth changes, artefacts) among the selected stars of the open files with RUWE, for which the rate is given.
+    All selected stars, those without RUWE included, must have been inspected."""
+    for group, n in (("survivor", selected["missing_ruwe_allowed"]), ("survivor_with_ruwe", selected["ruwe_given"])):
+        p = doc["share_of_smooth_changes"][group]
+        if doc["role"] != "open" or p["judged"] + p["undecidable"] != n or p["smooth"] + p["artefacts"] != p["judged"]:
+            raise ValueError("not the inspection of all selected stars of the open files")
     return p["smooth"], p["artefacts"]
 
 
@@ -101,7 +103,7 @@ def result(cfg, role, read, config_sha=None):
     if first["selected"]["missing_ruwe_allowed"]:
         path = cfg["inputs"]["purity"]
         data, before[path] = read(ROOT / path, path)
-        judged = inspected(json.loads(data), first["selected"]["missing_ruwe_allowed"])
+        judged = inspected(json.loads(data), first["selected"])
     if lock:
         fixed = {CONFIG.relative_to(ROOT).as_posix(): config_sha, **before, **{k: v for k, v in held.items() if k != cfg["lock"]}}
         if wrong := [k for k, v in fixed.items() if lock["inputs"].get(k) != v]:

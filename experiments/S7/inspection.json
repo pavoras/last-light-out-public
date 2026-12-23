@@ -1,0 +1,20 @@
+{
+ "experiment": "S7",
+ "description": "Blind inspection of the survivors among flat controls and recovered planted dims (plan, sections 7 and 11), fixed before the list is opened",
+ "_notes": [
+  "Flat controls and hosts of planted dims: population stars without a run and with max_faint faint visits at most by either count of the search (as many as the selected stars may have outside their run, D016), not removed by the neighbour cut, from the files of the survivors, each star used once. Matched to a survivor in turn: G within dmag, number of visits within visits_rel, by the first step of match that leaves two stars or more; the step is in the key. Among those that fit, the first by sha256(seed:source_id). Up to spare_hosts further hosts stand by for one on which no planted dim is recovered.",
+  "At least min_group stars in each of the two groups, as many as survivors if there are more.",
+  "Planted dims: depth and duration log-uniform in the bin of the plan, centre uniform in the data window, shapes box and fast_fall and colours grey and dust (T021) in turn. Drawn again, up to tries times, until the search would select the star: level and faint visits outside the run as in experiments/S5/config.json (another level only in a rehearsal), and the run overlaps the dim.",
+  "The stars with a RUWE decide the end point (D015); counts are given for them and for all.",
+  "min_judged: from this number of judged survivors on, more than half artefacts (jump or flat) end the project."
+ ],
+ "seed": "LLO-S7-inspection-2026-12-23",
+ "min_group": 10,
+ "max_faint": 1,
+ "match": [{"dmag": 0.25, "visits_rel": 0.15}, {"dmag": 0.5, "visits_rel": 0.3}, {"dmag": 1.0, "visits_rel": 0.6}, {"dmag": 5.0, "visits_rel": 10.0}],
+ "spare_hosts": 2,
+ "planted": {"depth_mag": [0.2, 0.5], "duration_d": [300.0, 1200.0], "tries": 400},
+ "axes": {"time_d": [1650, 3800], "above_mag": 0.2, "below_mag": 0.6, "margin_mag": 0.05, "limits_mag": [-0.6, 1.5]},
+ "min_judged": 5,
+ "confidence": 0.95
+}
