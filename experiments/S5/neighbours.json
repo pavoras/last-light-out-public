@@ -1,0 +1,26 @@
+{
+ "any within 5 arcsec": 1037834,
+ "applied": true,
+ "bytes": 1425702163,
+ "code_sha256": "d44e07d2379d465b44000a74a88af374fad3bf774cdab7f569023119726ba908",
+ "cut": 587247,
+ "files": 1818,
+ "format": "llo-neighbours/1",
+ "held-out neighbours dropped": 1660,
+ "neighbours": {
+  "delta_mag": 1.0,
+  "far_arcsec": 5.0,
+  "g_missing": 21.0,
+  "near_arcsec": 2.5
+ },
+ "population": {
+  "RUWE given": 2525211,
+  "RUWE given, before the cut": 2987418,
+  "RUWE given, none within 5 arcsec": 2084746,
+  "missing RUWE allowed": 2578327,
+  "missing RUWE allowed, before the cut": 3165574
+ },
+ "population_sha256": "89db9e57a394571fe63cb5940054934f48b3a9544064503c134c94667a0efcd7",
+ "requests": 1211,
+ "stars": 3165574
+}

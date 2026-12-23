@@ -1,0 +1,11 @@
+{
+ "format": "llo-step6/1",
+ "search_sha256": "09bab1b6c19a8a7808db0591a4ddc9d789254cbcc760ebef09b81a2e1c115b72",
+ "s5_config_sha256": "3583d116f23f413276fb5f425488b143634f9b62b290ee3b7051b32e058b5e1a",
+ "deciding_case": "dust_0.7",
+ "completeness_settings": "experiments/S6/completeness.json",
+ "completeness_settings_sha256": "6f5ee5ac638b90fe31732d9ba0427bb9d87032db208b740479b2f888b0ab1966",
+ "completeness_results": "experiments/S6/completeness_open.json",
+ "completeness_results_sha256": "cf7547753d3f2854016b5d5e671c2afc1785e196615abd0e8257948f64051588",
+ "expected_sha256": "2a5ee8d42c84a4cec8cd8e5b6c4b40f6e045cfb20afe82884b9ce9167f29babe"
+}
