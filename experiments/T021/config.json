@@ -1,0 +1,23 @@
+{
+  "experiment": "T021",
+  "description": "Cost and use of two vetoes, colour and shared epochs, on the planted dims of T016 (design only)",
+  "_notes": [
+    "Hosts, starts, treatment of G and run statistic are those of T016, the rule on faint visits is that of T019, the definition of a shared visit that of T013.",
+    "band_over_g: depth in BP and RP over the depth in G. dust: A_BP/A_V 1.002, A_RP/A_V 0.589, A_G/A_V 0.789 (Wang & Chen 2019, ApJ 877, 116; entered from memory, not checked against the paper). The repository has only E(BP-RP) = 0.42 A_V and 0.84 A_V for G (T017), which do not fix the two bands separately. jump: change in G alone.",
+    "min_other_visits: least number of visits of a band outside the run (as in T013); with fewer the band is not used.",
+    "max_c: the colour rule applies if the one-sided upper bound of c with this confidence is below it.",
+    "condition: judged at this level, depth and duration over all starts, as in T019, at the point estimate; the least favourable of the shapes and colours of dim counts.",
+    "scatter: relative scatter of the depth from visit to visit (normal, not below zero)."
+  ],
+  "seed": "LLO-T021-2026-12-23",
+  "depths_mag": [0.2, 0.3, 0.5],
+  "durations_d": [300.0, 600.0, 1200.0],
+  "max_faint_out": 1,
+  "band_over_g": {"grey": [1.0, 1.0], "dust": [1.26996, 0.74651], "jump": [0.0, 0.0]},
+  "min_other_visits": 3,
+  "max_c": 0.5,
+  "confidence": 0.95,
+  "condition": {"level": 5.0, "depth_mag": 0.3, "duration_d": 300.0, "min_removed": 0.5, "max_cost": 0.03},
+  "scatter": 0.3,
+  "development": {"min_level": 3.0, "stars": 13}
+}

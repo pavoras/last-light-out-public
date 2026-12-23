@@ -47,6 +47,7 @@ COUNTED = (RS.TOO_FEW, RS.NO_RUN, RS.RUN)
 CONVENTIONS = ("all_starts", "fully_inside")
 SHAPES = ("box", "fast_fall")
 GAUSSIAN = 2                                # shape number beside those of SHAPES, used by T020 only
+TWO_MINIMA = 3                              # used by T021 only
 KINDS = ("selected", "right_bin", "lost_median_outside")    # of the recovered dims, last axis of ``hits``
 COUNTS = ("_any", "_in_bin")                # what k counts in the limits, order of KINDS
 FALL = 0.1                                  # share of the duration in which fast_fall gets faint
@@ -156,6 +157,12 @@ def _profile(shape, u, depth):
         return depth
     if shape == GAUSSIAN:                   # in flux; the duration is the full width at half maximum
         return -2.5 * np.log10(1.0 - (1.0 - 10.0 ** (-0.4 * depth)) * 0.5 ** (4.0 * (u - 0.5) ** 2))
+    if shape == TWO_MINIMA:                 # two fast falls, half of the depth between them
+        if u < 0.5:
+            v = 2.0 * u
+            return depth * (v / FALL if v < FALL else 1.0 - 0.5 * (v - FALL) / (1.0 - FALL))
+        v = 2.0 * u - 1.0
+        return depth * (0.5 + 0.5 * v / FALL if v < FALL else (1.0 - v) / (1.0 - FALL))
     return depth * (u / FALL if u < FALL else (1.0 - u) / (1.0 - FALL))
 
 
@@ -165,9 +172,10 @@ def error_ratio(curve, g, depth):
 
 
 @njit(cache=True, error_model="numpy")
-def plant(off, t, g, eg, ntr, med, table, edges, host, start, dur, depth, shape, cx, cy, outlier):
+def plant(off, t, g, eg, ntr, med, table, edges, host, start, dur, depth, shape, cx, cy, outlier, factor=None):
     """Series of the hosts ``host`` with one dim each: (offsets, t, g, eg, ntr). A Gaussian acts on
-    the whole series; ``start`` and ``dur`` are the first half-depth time and the full width."""
+    the whole series; ``start`` and ``dur`` are the first half-depth time and the full width. ``factor``:
+    multiplies the depth of every visit of the new series."""
     o = np.zeros(host.size + 1, np.int64)
     for i, s in enumerate(host):
         o[i + 1] = o[i] + off[s + 1] - off[s]
@@ -188,6 +196,8 @@ def plant(off, t, g, eg, ntr, med, table, edges, host, start, dur, depth, shape,
             if shape != GAUSSIAN and not start[i] <= t[v] <= start[i] + dur[i]:
                 continue
             m = _profile(shape, (t[v] - start[i]) / dur[i], depth[i])
+            if factor is not None:
+                m *= factor[j]
             f = 10.0 ** (-0.4 * m)
             q = 10.0 ** (_log_error(cx, cy, med[s] + m) - y0)
             F = 10.0 ** (-0.4 * (g[v] - med[s]))
