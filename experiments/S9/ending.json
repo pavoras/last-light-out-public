@@ -1,0 +1,9 @@
+{
+ "config_sha256": "a5e2cd18ad52b44cef42c7670231504179e226ad9671837415e2134f415d45fd",
+ "ends_at": 13,
+ "inputs_sha256": {
+  "experiments/S5/neighbours.json": "234723515e54aea4a9e74e2118ba2a39fbd470ca4ada6676a5589facfe3b50a5"
+ },
+ "per_million": 5,
+ "stars": 2525211
+}

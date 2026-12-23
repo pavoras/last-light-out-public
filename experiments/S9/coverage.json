@@ -1,7 +1,88 @@
 {
- "config_sha256": "434c1ace6aff0faafe502d7125db39391daf7547bbf7c381c463c529a06b4409",
- "least_coverage": 0.9500268668180083,
+ "config_sha256": "a5e2cd18ad52b44cef42c7670231504179e226ad9671837415e2134f415d45fd",
+ "least_coverage": 0.9500045269560858,
  "rows": [
+  {
+   "at_per_million": 4.994334680120959,
+   "completeness": 0.6,
+   "error": 0.0,
+   "least_coverage": 0.9500436321680445,
+   "least_coverage_without_averaging": 0.9500436321680445,
+   "mean_coverage": 0.994542894776065,
+   "stars": 1000000
+  },
+  {
+   "at_per_million": 5.127761981250357,
+   "completeness": 0.6,
+   "error": 0.0075,
+   "least_coverage": 0.954717104125075,
+   "least_coverage_without_averaging": 0.954717104125075,
+   "mean_coverage": 0.9945895895838549,
+   "stars": 1000000
+  },
+  {
+   "at_per_million": 5.3581090910253755,
+   "completeness": 0.6,
+   "error": 0.03,
+   "least_coverage": 0.9636748011900884,
+   "least_coverage_without_averaging": 0.9633133564258107,
+   "mean_coverage": 0.9945985856388648,
+   "stars": 1000000
+  },
+  {
+   "at_per_million": 6.331834969893593,
+   "completeness": 0.75,
+   "error": 0.0,
+   "least_coverage": 0.9502069161685394,
+   "least_coverage_without_averaging": 0.9502069161685394,
+   "mean_coverage": 0.9926868590846487,
+   "stars": 1000000
+  },
+  {
+   "at_per_million": 4.080305226092886,
+   "completeness": 0.75,
+   "error": 0.0075,
+   "least_coverage": 0.953967037945749,
+   "least_coverage_without_averaging": 0.953967037945749,
+   "mean_coverage": 0.9927112509263779,
+   "stars": 1000000
+  },
+  {
+   "at_per_million": 4.263598935759421,
+   "completeness": 0.75,
+   "error": 0.03,
+   "least_coverage": 0.9616771764234657,
+   "least_coverage_without_averaging": 0.9613094734253966,
+   "mean_coverage": 0.9927212517229077,
+   "stars": 1000000
+  },
+  {
+   "at_per_million": 3.333555279014202,
+   "completeness": 0.9,
+   "error": 0.0,
+   "least_coverage": 0.9502230996880795,
+   "least_coverage_without_averaging": 0.9502230996880795,
+   "mean_coverage": 0.9911268950054373,
+   "stars": 1000000
+  },
+  {
+   "at_per_million": 3.392666251505923,
+   "completeness": 0.9,
+   "error": 0.0075,
+   "least_coverage": 0.9534863955508038,
+   "least_coverage_without_averaging": 0.9534863955508038,
+   "mean_coverage": 0.9910899082049427,
+   "stars": 1000000
+  },
+  {
+   "at_per_million": 3.5140512696106643,
+   "completeness": 0.9,
+   "error": 0.03,
+   "least_coverage": 0.960225391494857,
+   "least_coverage_without_averaging": 0.9599291976017335,
+   "mean_coverage": 0.9910831081470621,
+   "stars": 1000000
+  },
   {
    "at_per_million": 8.76493943194861,
    "completeness": 0.6,
@@ -84,87 +165,6 @@
    "stars": 1200000
   },
   {
-   "at_per_million": 8.098382231425292,
-   "completeness": 0.6,
-   "error": 0.0,
-   "least_coverage": 0.9507603746536977,
-   "least_coverage_without_averaging": 0.9507603746536977,
-   "mean_coverage": 0.9924659046643992,
-   "stars": 1300000
-  },
-  {
-   "at_per_million": 3.93936023532813,
-   "completeness": 0.6,
-   "error": 0.0075,
-   "least_coverage": 0.954769029641067,
-   "least_coverage_without_averaging": 0.9547458817544965,
-   "mean_coverage": 0.9924100500203924,
-   "stars": 1300000
-  },
-  {
-   "at_per_million": 4.1526576515936044,
-   "completeness": 0.6,
-   "error": 0.03,
-   "least_coverage": 0.9636223443892414,
-   "least_coverage_without_averaging": 0.9632823192351165,
-   "mean_coverage": 0.9923813797030983,
-   "stars": 1300000
-  },
-  {
-   "at_per_million": 7.957282808781897,
-   "completeness": 0.75,
-   "error": 0.0,
-   "least_coverage": 0.9501567637541066,
-   "least_coverage_without_averaging": 0.9501567637541066,
-   "mean_coverage": 0.9901984318996382,
-   "stars": 1300000
-  },
-  {
-   "at_per_million": 3.134660347817555,
-   "completeness": 0.75,
-   "error": 0.0075,
-   "least_coverage": 0.9540207954051017,
-   "least_coverage_without_averaging": 0.9540207954051017,
-   "mean_coverage": 0.9902329151160666,
-   "stars": 1300000
-  },
-  {
-   "at_per_million": 3.275474206550922,
-   "completeness": 0.75,
-   "error": 0.03,
-   "least_coverage": 0.961642301331973,
-   "least_coverage_without_averaging": 0.9613346192570958,
-   "mean_coverage": 0.9903104846565927,
-   "stars": 1300000
-  },
-  {
-   "at_per_million": 2.560975949436441,
-   "completeness": 0.9,
-   "error": 0.0,
-   "least_coverage": 0.9500306426261411,
-   "least_coverage_without_averaging": 0.9500306426261411,
-   "mean_coverage": 0.9885436533999191,
-   "stars": 1300000
-  },
-  {
-   "at_per_million": 2.606387459439618,
-   "completeness": 0.9,
-   "error": 0.0075,
-   "least_coverage": 0.9534692025481192,
-   "least_coverage_without_averaging": 0.9534692025481192,
-   "mean_coverage": 0.9885571574091773,
-   "stars": 1300000
-  },
-  {
-   "at_per_million": 2.6996404839042603,
-   "completeness": 0.9,
-   "error": 0.03,
-   "least_coverage": 0.9602756906715652,
-   "least_coverage_without_averaging": 0.9599995323714209,
-   "mean_coverage": 0.9885685644923744,
-   "stars": 1300000
-  },
-  {
    "at_per_million": 5.648224936470279,
    "completeness": 0.6,
    "error": 0.0,
@@ -244,6 +244,168 @@
    "least_coverage_without_averaging": 0.9600999949386169,
    "mean_coverage": 0.9878237917129628,
    "stars": 1400000
+  },
+  {
+   "at_per_million": 6.558379476626493,
+   "completeness": 0.6,
+   "error": 0.0,
+   "least_coverage": 0.9500094693265173,
+   "least_coverage_without_averaging": 0.9500094693265173,
+   "mean_coverage": 0.9902722739187607,
+   "stars": 1600000
+  },
+  {
+   "at_per_million": 3.2184050900014145,
+   "completeness": 0.6,
+   "error": 0.0075,
+   "least_coverage": 0.95491552299921,
+   "least_coverage_without_averaging": 0.9548927645554943,
+   "mean_coverage": 0.9903946473017794,
+   "stars": 1600000
+  },
+  {
+   "at_per_million": 3.362980893885795,
+   "completeness": 0.6,
+   "error": 0.03,
+   "least_coverage": 0.9637492833788599,
+   "least_coverage_without_averaging": 0.9631946276054216,
+   "mean_coverage": 0.9904775124797758,
+   "stars": 1600000
+  },
+  {
+   "at_per_million": 8.76493943194861,
+   "completeness": 0.75,
+   "error": 0.0,
+   "least_coverage": 0.9501426516835864,
+   "least_coverage_without_averaging": 0.9501426516835864,
+   "mean_coverage": 0.9883161656287324,
+   "stars": 1600000
+  },
+  {
+   "at_per_million": 2.560975949436441,
+   "completeness": 0.75,
+   "error": 0.0075,
+   "least_coverage": 0.954142422893892,
+   "least_coverage_without_averaging": 0.954049874806897,
+   "mean_coverage": 0.9882792001667328,
+   "stars": 1600000
+  },
+  {
+   "at_per_million": 2.676019005317941,
+   "completeness": 0.75,
+   "error": 0.03,
+   "least_coverage": 0.9617485002085009,
+   "least_coverage_without_averaging": 0.9614046787773763,
+   "mean_coverage": 0.9883287112756481,
+   "stars": 1600000
+  },
+  {
+   "at_per_million": 4.377504097414062,
+   "completeness": 0.9,
+   "error": 0.0,
+   "least_coverage": 0.9502850577137795,
+   "least_coverage_without_averaging": 0.9502850577137795,
+   "mean_coverage": 0.9864202762091867,
+   "stars": 1600000
+  },
+  {
+   "at_per_million": 2.1293840026990085,
+   "completeness": 0.9,
+   "error": 0.0075,
+   "least_coverage": 0.9536637683458575,
+   "least_coverage_without_averaging": 0.9536637683458575,
+   "mean_coverage": 0.9864495807409313,
+   "stars": 1600000
+  },
+  {
+   "at_per_million": 2.205570487474761,
+   "completeness": 0.9,
+   "error": 0.03,
+   "least_coverage": 0.9603153879112354,
+   "least_coverage_without_averaging": 0.9600985783295273,
+   "mean_coverage": 0.9864793319301044,
+   "stars": 1600000
+  },
+  {
+   "at_per_million": 9.73979427746983,
+   "completeness": 0.6,
+   "error": 0.0,
+   "least_coverage": 0.950173062833422,
+   "least_coverage_without_averaging": 0.950173062833422,
+   "mean_coverage": 0.9893333371782705,
+   "stars": 1800000
+  },
+  {
+   "at_per_million": 2.84581303621325,
+   "completeness": 0.6,
+   "error": 0.0075,
+   "least_coverage": 0.9547809893153585,
+   "least_coverage_without_averaging": 0.9546884696004027,
+   "mean_coverage": 0.98929519636685,
+   "stars": 1800000
+  },
+  {
+   "at_per_million": 2.9999001294308956,
+   "completeness": 0.6,
+   "error": 0.03,
+   "least_coverage": 0.9636325070359263,
+   "least_coverage_without_averaging": 0.9632516402987567,
+   "mean_coverage": 0.9893696908787425,
+   "stars": 1800000
+  },
+  {
+   "at_per_million": 3.5140512696106643,
+   "completeness": 0.75,
+   "error": 0.0,
+   "least_coverage": 0.9500045269560858,
+   "least_coverage_without_averaging": 0.9500045269560858,
+   "mean_coverage": 0.9869267887422489,
+   "stars": 1800000
+  },
+  {
+   "at_per_million": 2.264493915006711,
+   "completeness": 0.75,
+   "error": 0.0075,
+   "least_coverage": 0.9540327626788854,
+   "least_coverage_without_averaging": 0.9540327626788854,
+   "mean_coverage": 0.9870677298295945,
+   "stars": 1800000
+  },
+  {
+   "at_per_million": 2.366218532945728,
+   "completeness": 0.75,
+   "error": 0.03,
+   "least_coverage": 0.9616732274062216,
+   "least_coverage_without_averaging": 0.9613657934014587,
+   "mean_coverage": 0.9871486959351049,
+   "stars": 1800000
+  },
+  {
+   "at_per_million": 1.8500615092206123,
+   "completeness": 0.9,
+   "error": 0.0,
+   "least_coverage": 0.9500684464357841,
+   "least_coverage_without_averaging": 0.9500684464357841,
+   "mean_coverage": 0.9851655148503159,
+   "stars": 1800000
+  },
+  {
+   "at_per_million": 1.8828670054030159,
+   "completeness": 0.9,
+   "error": 0.0075,
+   "least_coverage": 0.9534813545080058,
+   "least_coverage_without_averaging": 0.9534576808970684,
+   "mean_coverage": 0.9851712093143038,
+   "stars": 1800000
+  },
+  {
+   "at_per_million": 1.9502334448334242,
+   "completeness": 0.9,
+   "error": 0.03,
+   "least_coverage": 0.9602649160888973,
+   "least_coverage_without_averaging": 0.9599889780061812,
+   "mean_coverage": 0.9852589919902088,
+   "stars": 1800000
   }
  ],
  "share_per_million": [
