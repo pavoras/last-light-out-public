@@ -12,6 +12,11 @@ times sqrt(pi / 2) for the median; plus the error of the level of each band, its
 errors in the band are multiplied by the scatter outside the run, 1 at least, and the bound uses
 Student's t, both as in ``t021``.
 
+``typical``: the weight uses the typical error of the band outside the run, scaled with the transits of
+the visit, as ``t021`` does, not the error of the visit itself. Visits that are too bright have smaller errors of
+their own and so too much weight. This is the formula tested in the review of T021. It was added after the first
+run of T023 on the new stars, which used the errors of the visits; both are reported.
+
 Shared epochs. As in ``t021``, but the shift of the reference stars is compared with the depth of the
 visit below the level outside the run. The median of the whole series is moved by a long dim.
 """
@@ -28,7 +33,7 @@ _NB = dict(cache=True, error_model="numpy")
 
 
 @njit(**_NB)
-def _colour(off, t, x, p, level, s, first, last, bands, least, cn):
+def _colour(off, t, x, p, level, s, first, last, bands, least, cn, typical=False):
     """(c, its error, degrees of freedom, band visits in the run) per series; NaN without a band."""
     N = off.size - 1
     out = np.full((N, 4), np.nan)
@@ -41,8 +46,8 @@ def _colour(off, t, x, p, level, s, first, last, bands, least, cn):
         k, visits, pull = 0, 0, np.zeros(b - a)         # pull: change of c per change of G at a visit, times c
         own, base2 = np.zeros(2), np.zeros(2)
         free = np.ones(2)
-        for j, (M, E, _) in enumerate(bands):
-            m, e = M[a:b], E[a:b]
+        for j, (M, E, K) in enumerate(bands):
+            m, e, n = M[a:b], E[a:b], K[a:b]
             ok = np.isfinite(m)
             inside = ok & (T >= first[i]) & (T <= last[i])
             outside = ok & ((T < first[i]) | (T > last[i]))
@@ -52,12 +57,14 @@ def _colour(off, t, x, p, level, s, first, last, bands, least, cn):
                 continue
             base = np.median(m[outside])
             f = max(1.0, 1.4826 * np.median(np.abs(m[outside] - base) / e[outside]) / _cn_of(cn, o))
+            u = np.median(n[outside] * e[outside] ** 2)
             shift = 0.0
             for v in np.flatnonzero(inside):
                 if g[v] == 0:
                     continue
-                r[k], w[k] = (m[v] - base) / g[v], np.abs(g[v]) / (f * e[v])
-                own[j] += w[k] ** 2
+                err = np.sqrt(u / n[v]) if typical else e[v]
+                r[k], w[k] = (m[v] - base) / g[v], np.abs(g[v]) / (f * err)
+                own[j] += (w[k] * e[v] / err) ** 2
                 shift += w[k] ** 2 / g[v]
                 pull[v] += w[k] ** 2 / g[v]
                 k += 1
@@ -81,10 +88,10 @@ def _colour(off, t, x, p, level, s, first, last, bands, least, cn):
     return out
 
 
-def colour(series, run, bands, least, cn, conf=0.95):
+def colour(series, run, bands, least, cn, conf=0.95, typical=False):
     """(c, upper bound, band visits in the run); arguments as for ``t021.colour``."""
     bands = tuple(tuple(np.ascontiguousarray(a, float) for a in b) for b in bands)
-    r = _colour(*series, *(run[k] for k in ("level", "s", "t_first", "t_last")), bands, least, cn)
+    r = _colour(*series, *(run[k] for k in ("level", "s", "t_first", "t_last")), bands, least, cn, typical)
     return r[:, 0], r[:, 0] + stats.t.ppf(conf, r[:, 2]) * r[:, 1], np.nan_to_num(r[:, 3]).astype(int)
 
 

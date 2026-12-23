@@ -26,6 +26,17 @@ def test_bright_outliers_do_not_make_a_grey_dim_a_jump():
     assert (old < .5).mean() > .02 and (new < .5).mean() < .003
 
 
+def test_formula_of_the_review():
+    """Outliers with small errors of their own: the typical error gives them no extra weight."""
+    s, run, bands = simulated(1., 4000, 60, 8, 1., .8)
+    hit = [np.random.default_rng(i).random(b.shape[1]) < .07 for i, b in enumerate(bands)]
+    bad = [np.array([m - .6 * h, e * np.where(h, .5, 1), n]) for (m, e, n), h in zip(bands, hit)]
+    a, b = ((V.colour(s, run, bad, 3, RULE.cn, typical=q)[1] < .5).mean() for q in (False, True))
+    assert b < .005 and b <= a
+    s, run, bands = simulated(0., 2000, 60, 8, 1., .8)
+    assert (V.colour(s, run, bright(bands, .05), 3, RULE.cn, typical=True)[1] < .5).mean() > .95
+
+
 def test_a_jump_in_g_alone_is_seen():
     for share in (0., .05):
         s, run, bands = simulated(0., 2000, 60, 8, 1., .8)
@@ -122,9 +133,11 @@ def test_conditions():
         return {"label": label, "shape": "box", "depth_mag": .3, "duration_d": 300., "convention": "all_starts", "level": 5., "recovered": 9,
                 "share": share, "low": 0., "high": 1., **k}
     good = [row("colour_median_grey", .01), row("colour_median_dust", .002), row("colour_median_jump", .9), row("shared_level", .03),
+            row("colour_typical_grey", .001), row("colour_typical_jump", .95),
             row("shared_level", .5, shape="gaussian"), row("shared_level", .5, level=3.), row("colour_mean_grey", .5)]
     k = N.conditions(good, CFG)
     assert k["colour_label_explains_a_star"] == "yes" == k["shared_label_explains_a_star"]
     k = N.conditions([*good, row("colour_median_dust", .011, shape="fast_fall"), row("shared_level", .031)], CFG)
     assert k["colour_label_explains_a_star"] == "no" == k["shared_label_explains_a_star"] and k["colour_on_jumps"]["met"] == "yes"
+    assert k["colour_label_with_review_formula"] == "yes"
     assert len(k["colour_on_grey_and_dust"]["failing"]) == 1

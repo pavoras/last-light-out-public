@@ -18,6 +18,7 @@ import hashlib
 import json
 import sys
 import time
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -42,7 +43,7 @@ CONFIG = ROOT / "experiments" / "T023" / "config.json"
 COUNTS22 = ROOT / "experiments" / "T022" / "population.json"
 DEFAULT_OUT, TABLE = X.DEFAULT_OUT.parent / "T023", X.DEFAULT_OUT.parent / "T022"
 ENTRY = B.entry_of("t023_labels.py", *(Path(p).name for p in (*Y.ENTRY, *G.ENTRY)), "t018_neighbours.py", "t014_count.py")
-LABELS = [*(f"{k}_{d}" for k in ("colour_mean", "colour_median") for d in ("grey", "dust", "jump")), "shared_median", "shared_level",
+LABELS = [*(f"{k}_{d}" for k in ("colour_mean", "colour_median", "colour_typical") for d in ("grey", "dust", "jump")), "shared_median", "shared_level",
           "no_band_visit", "no_bound"]
 
 
@@ -262,8 +263,8 @@ def plant(H, bands, refs, cfg, c16, tcfg, log=print):
         for k, f in cfg["band_over_g"].items():
             v = [Y.band_visits(bands[x], off, h, o, b["start"], b["duration"], np.full(h.size, depth * q), numbers[name],
                                c16["outlier_widths"]) for x, q in zip(Y.BANDS, f)]
-            for how, lib in (("mean", Z), ("median", V)):
-                _, bound, visits = lib.colour(b["series"], r, v, cfg["min_other_visits"], rule.cn, cfg["confidence"])
+            for how, f in (("mean", Z.colour), ("median", V.colour), ("typical", partial(V.colour, typical=True))):
+                _, bound, visits = f(b["series"], r, v, cfg["min_other_visits"], rule.cn, cfg["confidence"])
                 got[f"colour_{how}_{k}"] = bound < cfg["max_c"]
         got["no_band_visit"], got["no_bound"] = visits == 0, np.isnan(bound)
         ref, share = [a[j] for a in refs[:3]], tcfg["shared"]["shift_share"]
@@ -348,9 +349,13 @@ def conditions(rows, cfg):
         return {"limit": limit, "cells": len(q), "met": "no" if bad or not q else "yes", "worst": short(q[0]), "failing": [short(r) for r in bad]}
     out["colour_on_grey_and_dust"] = judge(("colour_median_grey", "colour_median_dust"), k["max_true"], True)
     out["colour_on_jumps"] = judge(("colour_median_jump",), k["min_jump"], False)
+    out["review_formula_on_grey_and_dust"] = judge(("colour_typical_grey", "colour_typical_dust"), k["max_true"], True)
+    out["review_formula_on_jumps"] = judge(("colour_typical_jump",), k["min_jump"], False)
     out["shared_epochs"] = judge(("shared_level",), k["max_shared"], True)
     met = {q: v["met"] == "yes" for q, v in out.items()}
     out["colour_label_explains_a_star"] = "yes" if met["colour_on_grey_and_dust"] and met["colour_on_jumps"] else "no"
+    # not the first run: this formula was added after it
+    out["colour_label_with_review_formula"] = "yes" if met["review_formula_on_grey_and_dust"] and met["review_formula_on_jumps"] else "no"
     out["shared_label_explains_a_star"] = "yes" if met["shared_epochs"] else "no"
     return out
 
@@ -391,7 +396,7 @@ def run(out, result, *, allow_dirty=False, log=print):
     note = "low, high: 95 % from the bootstrap over hosts"
     X.write_csv([{"stars": s, **r} for s, q in (("new", rows), ("T016", rows_old)) for r in q], result / "labels.csv", (
         "share of the recovered dims (at most one faint visit outside the run) that get the label; " + note,
-        "colour_mean: T021, colour_median: repaired; _grey, _dust, _jump: kind of dim. shared_median: T021, shared_level: repaired",
+        "colour_mean: T021, colour_median: repaired, first run; colour_typical: formula of the review, added after the first run; _grey, _dust, _jump: kind of dim. shared_median: T021, shared_level: repaired",
         "Gaussian: other seed than T020, duration = full width"))
     X.write_csv(comp, result / "completeness_t016.csv", ("share of planted dims recovered, new stars and those of T016; " + note,))
     X.write_csv([{"rule": "max_faint_out", **r} for r in comp20], result / "completeness_t020.csv", ("share recovered with the rule; " + note,))
