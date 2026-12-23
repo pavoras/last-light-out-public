@@ -84,10 +84,10 @@ Labels split the count; they do not change the limit. All that apply are given.
 - *Blind inspection:* all survivors, as many flat controls and as many recovered injections, mixed; judged as smooth change, jump, flat or undecidable. It tests whether the star changed, not why. The 1 % left at most one unexplained population star (T015), so purity can only be measured on the open extension files.
 
 ## 8. The number
-- *Headline:* 95 % Poisson upper bound for k survivors, divided by stars times completeness for dims fully inside the data, averaged over the uncertainty of both (bootstrap over files and hosts). Its sentence says: **a single dim of smooth shape, in stars with RUWE < 1.4 in the catalogue, averaged over a log-uniform mix of depths and durations in the headline range**; the limit for the least favourable cell stands in the same sentence. Of the two shapes, and of the two counts with and without missing RUWE, the weaker limit is quoted.
-- *Second:* the same limit per star-year of time covered. If nothing is changed after the open files are read, also a limit from open and test files together, 3.7 million stars (cautious 3.2), marked as **not blind**: 1.0 (1.1) per million with no star left, 1.6 (1.8) with one [E].
+- *Headline:* the largest share R of stars at which k or fewer are selected with a probability of 5 % or more, where the number selected has the mean R N C. N is the number of population stars after the neighbour cut, all of them scored; it is a count and has no uncertainty. C is the completeness for dims fully inside the data, **measured on the same files as k** (test files for the final number). The probability is averaged over the bootstrap values of C; this never gives a lower limit than the mean of C alone (`src/lastlightout/s9.py`). k are all selected stars, also those whose dim was measured outside the range. The sentence says: **a single dim of smooth shape that begins and ends within the 5.5 years of data, in stars with RUWE < 1.4 in the catalogue, averaged over a log-uniform mix of depths and durations in the headline range**; the limit for the least favourable cell stands in the same sentence. Of the two shapes, and of the two counts with and without missing RUWE, each with its own N, k and C, the weaker limit is quoted.
+- *Second:* the same limit per star-year. It is not the headline divided by 5.5 years: it takes the completeness over all starts, and as time the 2,005 days of data plus the duration of the dim. If nothing is changed after the open files are read, also a limit from open and test files together (numbers and N C added), 3.7 million stars (cautious 3.2), marked as **not blind**: 1.0 (1.1) per million with no star left, 1.6 (1.8) with one [E].
 - *Table of the survivors* of open and test files with labels and, where they exist, light curves of other surveys.
-- *Rate:* only if the lower 95 % bound of the purity exceeds one half.
+- *Rate:* only if the lower end of the two-sided 95 % interval of the purity exceeds one half. That takes at least six judged stars: with five of five it is 0.48.
 
 Forecast for the test files, 1.37 million stars after the neighbour cut (cautious count 1.18), L >= 5, weaker shape [E]:
 
@@ -97,18 +97,18 @@ Forecast for the test files, 1.37 million stars after the neighbour cut (cautiou
 | The same, least favourable cell (fast fall, 0.2 mag, 300 d, 64 %) | 3 (4) | 5 (6) | 7 (8) | 10 (12) | 12 (14) |
 
 ## 9. Comparison with published work
-The reference is the search of ZTF light curves for dimming main-sequence stars (Tzanidakis et al. 2025, [arXiv:2508.03964](https://arxiv.org/abs/2508.03964)).
+The reference is the search of ZTF light curves for dimming main-sequence stars (Tzanidakis et al. 2025, ApJ 991, 118, [arXiv:2508.03964](https://arxiv.org/abs/2508.03964)).
 
 | | ZTF search | Here |
 |---|---|---|
-| Stars | 63 million FGK dwarfs, northern sky | main-sequence stars, 14.5 <= G < 19, whole sky, 10 % sample |
-| Result | 81 candidates, 3-2,000 d, mostly 10-50 % deep; no rate or limit is given | limit on the share of stars, with completeness |
-| Completeness | measured for the automatic score; not for the later cuts and the visual selection | measured for the whole selection |
+| Stars | 63 million FGK dwarfs, declination above -30 degrees (their Sect. 2) | main-sequence stars, 14.5 <= G < 19, whole sky, 10 % sample |
+| Result | 81 candidates, 3-2,000 d, mostly 10-50 % deep (their Sect. 4.1, Fig. 6); no rate or limit is given | limit on the share of stars, with completeness |
+| Completeness | measured for the automatic score; not for the later cuts and the visual selection (their Sect. 3.5, 3.6) | measured for the whole selection |
 | Range covered (their Fig. 5, read by eye [E]) | efficiency near 1 above 40 % depth and 50 d; 0.5-0.7 at 24-30 %; 0.1-0.2 at 17 % and 100-300 d; the figure ends near 400 d | 17-37 % (0.2-0.5 mag), 300-1,200 d |
 
 - **What is new is the range:** shallow and long dims, where that search is insensitive or shows no efficiency.
 - *Same axes:* our recovery is shown against depth in flux and duration, beside the ranges of their figure.
-- *Same objects:* the recovery of dims with the depth and duration of their candidates in our range is given, and the number of such dims expected in our sample if they were found completely (a lower bound) [E]. About nine candidates are 17-37 % deep and last 300 d or longer (their Fig. 6, counted by eye), or 0.14 per million before any correction. The limit will therefore probably lie above the true share: it excludes a large hidden population and does not measure the population.
+- *Same objects:* the recovery of dims with the depth and duration of their candidates in our range is given, and the number of such dims expected in our sample if they were found completely (a lower bound) [E]. Nine of the 81 candidates are 0.2-0.5 mag deep and last 300-1,200 d (read from the vector graphic of their Fig. 6; the published list has neither depth nor duration): **0.14 per million (0.07-0.27)** before any correction. Eight candidates lie in our open and test files, five of them in the population by their catalogue values (`experiments/S9/ztf.json`). The limit will therefore probably lie above the true share: it excludes a large hidden population and does not measure the population.
 - An unreviewed [draft](https://github.com/wintermute422/gaia-dr4-fgk-dimming-search) gives a limit of 0.019 % for 21,187 quiet nearby stars at 100-300 d. It is cited; no factor between the two numbers is claimed, since populations and selection differ. The plan before D014 required a factor of ten.
 
 ## 10. Steps
