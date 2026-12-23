@@ -3,7 +3,7 @@
     py kaggle/run/pull.py OWNER/KERNEL --out DIR [--no-download] [--unpack DIR]
 
 Exit code 0: every tar of the report is there and correct, and the run was complete; 3: correct, but the report
-lists missing files. ``--unpack``: also unpack the tars there (series: the folder ``j2`` of a chain).
+lists missing files; 4: a process crashed in the run (named in the report). ``--unpack``: also unpack the tars there (series: the folder ``j2`` of a chain).
 """
 from __future__ import annotations
 
@@ -30,6 +30,9 @@ def check(out, unpack=None) -> int:
     print(f"{len(doc['tars'])} tars, {sum(i['bytes'] for i in doc['tars'].values()) / 1e9:.2f} GB, all as in the report; "
           f"complete={doc['complete']}, missing {len(doc.get('missing', []))}, failed {len(doc.get('failed', {}))}, "
           f"stopped: {doc.get('stopped')}")
+    if doc.get("crashed"):
+        print(f"CRASHED PROCESS in the run: {', '.join(doc['crashed'])}", file=sys.stderr)
+        return 4
     return 0 if doc["complete"] else 3
 
 

@@ -9,7 +9,9 @@ run ends. Then batches of files are downloaded (two at a time) and reduced by ``
 ``scripts/extension_series.py`` computes those that are ready on all cores; raw and reduced files are deleted.
 Every round is packed into one tar (series and stamps) in the output folder, and ``report.json`` is rewritten
 with its sha256, the stamps and what is missing. Files in the reports of attached earlier runs of the same code
-are not computed again. After ``stop_h`` hours nothing new is started. The return code is 0 when the files that
+are not computed again. A crashed process ends the run, even if a repetition worked: the round in which it happened
+is thrown away, the file is named in the log and in ``crashed`` of the report, and ``pull.py`` refuses with code 4;
+the return code stays 0 so that the finished rounds are saved. After ``stop_h`` hours nothing new is started. The return code is 0 when the files that
 are done are complete and listed, even if others are missing: see ``complete`` in the report.
 """
 from __future__ import annotations
@@ -18,6 +20,7 @@ import argparse
 import csv
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -39,6 +42,24 @@ REFERENCE = HERE / "reference.json"
 ROLES = ("open",)
 KILL_H = 11.6              # a step still running then is ended, so that the output is saved
 MAX_FAILURES = 5           # downloads in a row that failed, batches or single files: the archive is not available
+
+
+class Crash(RuntimeError):
+    """A process ended by a signal or a fault, with the names of the files it may have worked on."""
+
+    def __init__(self, names):
+        super().__init__(", ".join(names))
+        self.names = list(names)
+
+
+def lost_units(manifest, text) -> list[str]:
+    """Files whose worker process was lost in a run of ``s2_batch.run_units``, from its manifest and log."""
+    if not manifest["totals"]["workers_lost"]:
+        return []
+    names = [u["name"] for u in manifest["units"]]
+    hit = {int(n) - 1 for n in re.findall(r"^  unit (\d+): worker process lost", text, re.M)}
+    hit |= {i for i, u in enumerate(manifest["units"]) if "worker process lost" in str(u.get("error"))}
+    return sorted(Path(names[i]).stem for i in hit) or names
 
 
 def stem_of(item) -> str:
@@ -97,6 +118,9 @@ class Run:
         spec, log = self.scratch / f"{name}.json", self.scratch / f"{name}.log"
         C.write_json(spec, {"files": files, **{k: self.cfg[k] for k in ("md5_listing_sha256", "memory_bytes", "threads")}})
         code = self.child([__file__, "fetch", spec, out], log)
+        if code not in (0, 1, -1):
+            C.say(log.read_text(encoding="utf-8", errors="replace")[-3000:])
+            raise Crash([stem_of(f) for f in files])
         if code:
             why = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-1:]
             shutil.rmtree(out, ignore_errors=True)
@@ -106,7 +130,7 @@ class Run:
                                                      for r in recs}})
         return out, ""
 
-    def series(self, jobs, chain) -> str:
+    def series(self, jobs, chain, workers=None) -> str:
         """Visit series of the reduced files in the folders ``jobs``; the last line of the program."""
         results = self.scratch / "results"
         shutil.rmtree(results, ignore_errors=True)
@@ -114,17 +138,27 @@ class Run:
         for job in jobs:
             job.replace(results / job.name)
         log = self.scratch / "series.log"
+        log.unlink(missing_ok=True)
         code = self.child([C.ROOT / "scripts" / "extension_series.py", "--results", results, "--m1", self.m1, "--out", chain,
-                           "--cut-cells", self.cuts, "--partial", "--workers", self.cfg["workers"], "--threads", 1,
+                           "--cut-cells", self.cuts, "--partial", "--workers", workers or self.cfg["workers"], "--threads", 1,
                            "--min-free-gb", self.cfg["min_free_gb"]], log)
+        names = sorted(p.stem for p in results.rglob("*.parquet"))
         shutil.rmtree(results)
-        text = log.read_text(encoding="utf-8", errors="replace").strip().splitlines() or [""]
+        text, man = log.read_text(encoding="utf-8", errors="replace"), chain / "j2" / "manifest.json"
+        if code == 0 or code == 1:
+            names = lost_units(C.read_json(man), text) if man.is_file() and "totals" in C.read_json(man) else []
+        if names and code not in (2, -1):
+            C.say(text[-5000:])
+            raise Crash(names)
+        text = text.strip().splitlines() or [""]
         return f"code {code}: {text[-1][:200]}"
 
 
 # ------------------------------------------------------------------ self-check
 def self_check(run, items) -> dict:
-    """The reference files through all steps: every value as at home."""
+    """The reference files through all steps: every value as at home.
+
+    One process at a time: it also compiles all functions, before several processes read the compiled code."""
     ref = C.read_json(REFERENCE)
     files = [i for i in items if stem_of(i) in ref["files"]]
     if len(files) != len(ref["files"]):
@@ -135,7 +169,7 @@ def self_check(run, items) -> dict:
         raise SystemExit(f"self-check: download or reduction failed, {why}")
     chain = run.scratch / "check"
     reduced = {n: i["sha256"] for n, i in C.read_json(job / "result.json")["files"].items()}
-    last = run.series([job], chain)
+    last = run.series([job], chain, workers=1)
     bad = []
     for stem, want in ref["files"].items():
         if not (chain / "j2" / B.stamp_name(stem, "J2")).is_file():
@@ -175,6 +209,8 @@ def fetcher(run, todo, ready, state) -> None:
             state["stopped"] = "archive not available"
         elif batches:
             state["stopped"] = "time"
+    except Crash as exc:
+        state["crashed"] += exc.names
     except Exception as exc:                 # noqa: BLE001 - reported by the main thread
         state["error"] = f"{type(exc).__name__}: {exc}"
     finally:
@@ -204,7 +240,7 @@ def main(cfg) -> int:
               "complete": False, "self_check": self_check(run, items)}
     C.say(f"shard {cfg['shard'][0]} of {cfg['shard'][1]}: {len(mine)} files, {len(todo)} to do, "
           f"{sum(i['bytes'] for i in todo) / 1e9:.1f} GB")
-    state = {"fetch_s": 0.0, "failed": report["failed"], "stopped": None, "error": None}
+    state = {"fetch_s": 0.0, "failed": report["failed"], "stopped": None, "error": None, "crashed": []}
     ready = queue.Queue(maxsize=2)
     threading.Thread(target=fetcher, args=(run, todo, ready, state), daemon=True).start()
     chain, by_stem, t0, series_s, fetched, last = run.scratch / "chain", {stem_of(i): i for i in todo}, time.time(), 0.0, 0, False
@@ -212,7 +248,7 @@ def main(cfg) -> int:
     def save():
         report["missing"] = sorted(set(by_stem) - set(report["files"]))
         report["complete"] = not report["missing"]
-        report.update(stopped=state["stopped"], seconds={"fetch": round(state["fetch_s"]), "series": round(series_s),
+        report.update(stopped=state["stopped"], crashed=sorted(state["crashed"]), seconds={"fetch": round(state["fetch_s"]), "series": round(series_s),
                                                          "wall": round(time.time() - t0)}, bytes_fetched=fetched)
         C.write_json(run.out / C.REPORT, report)
 
@@ -227,7 +263,12 @@ def main(cfg) -> int:
             break
         t1, stems = time.time(), [stem_of(f) for _, fs in jobs for f in fs]
         recs = {Path(r["output"]).stem: r for j, _ in jobs for r in C.read_json(j / "fetch_reduce.json")["files"]}
-        end = run.series([j for j, _ in jobs], chain)
+        try:
+            end = run.series([j for j, _ in jobs], chain)
+        except Crash as exc:
+            state["crashed"] += exc.names
+        if state["crashed"]:
+            break
         series_s += time.time() - t1
         pack = {}
         units = {}
@@ -259,6 +300,9 @@ def main(cfg) -> int:
         done, wall = len(report["files"]), time.time() - t0
         C.say(f"{done}/{len(todo)} files, {len(report['failed'])} failed, {fetched / 1e9:.1f} GB, "
               f"left {(len(todo) - done) * wall / max(done, 1) / 3600:.1f} h, hour {run.hours():.1f}")
+    if state["crashed"]:
+        state["stopped"] = "crashed process"
+        C.say(f"CRASHED PROCESS, run stopped: {', '.join(sorted(state['crashed']))}")
     save()
     C.say(f"end: complete={report['complete']} done={len(report['files'])} missing={len(report['missing'])} "
           f"failed={len(report['failed'])} stopped={state['stopped']}")

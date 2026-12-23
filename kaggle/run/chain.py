@@ -3,7 +3,9 @@
 Started by kernel.py. The attached outputs of stage ``series`` must hold every file of the list; they are unpacked
 into the folder {chain} (m1, j2). At most one output of an earlier run of this stage may be attached: its folders
 {table} and {results} are taken over, and the commands go on where they stopped. Each command is a list of a
-script and its arguments, in which {chain}, {table}, {results} and {run} (the inputs in run.bin) are replaced. The
+script and its arguments, in which {chain}, {table}, {results} and {run} (the inputs in run.bin) are replaced. A
+command with ``--workers`` above 1 must come after one of the same program and step without it that writes into
+{warm}, a folder that is thrown away: there one process compiles the functions, for a single file. The
 first command that fails ends the run. {table} and {results} are packed in any case and listed with their
 sha256 in report.json; ``complete`` there says whether all commands ended with return code 0.
 """
@@ -42,6 +44,19 @@ def fill(command, places) -> list[str]:
             word = word.replace("{" + name + "}", str(path))
         out.append(word)
     return out
+
+
+def check_commands(commands) -> None:
+    """Every command is allowed, and compiled by one process before several use it."""
+    warm = set()
+    for c in commands:
+        fill(c, {})
+        step = (c[0], c[1] if len(c) > 1 and not c[1].startswith("-") else "")
+        several = any(w.startswith("--workers=") for w in c) or "--workers" in c and c[c.index("--workers") + 1] != "1"
+        if several and step not in warm:
+            raise ValueError(f"{' '.join(step)}: no command with one process and {{warm}} before it")
+        if not several and any("{warm}" in w for w in c):
+            warm.add(step)
 
 
 def take_series(cfg, chain) -> None:
@@ -88,12 +103,13 @@ def run_command(args, seconds) -> int:
 def main(cfg) -> int:
     os.chdir(cfg["scratch"])
     scratch, out = Path(cfg["scratch"]), Path(cfg["output"])
-    places = {"chain": scratch / "chain", "table": scratch / "table", "results": scratch / "results", "run": cfg["run"]}
+    places = {"chain": scratch / "chain", "table": scratch / "table", "results": scratch / "results", "warm": scratch / "warm", "run": cfg["run"]}
+    check_commands(cfg["commands"])
     commands = [fill(c, places) for c in cfg["commands"]]
     before = C.reports(cfg["input"], "chain")
     if len(before) > 1:
         raise SystemExit("more than one earlier output of this stage")
-    for k in ("chain", *KEPT):
+    for k in ("chain", "warm", *KEPT):
         places[k].mkdir()
     for folder, doc in before:
         for name, info in doc["tars"].items():
@@ -101,7 +117,7 @@ def main(cfg) -> int:
         C.say(f"folders of the earlier run at commit {doc['commit'][:12]}")
     take_series(cfg, places["chain"])
     report = {"format": FORMAT, "commit": cfg["commit"], "bin": cfg["bin"], "bin_sha256": cfg["bin_sha256"], "tars": {},
-              "machine": C.machine(), "commands": [], "failed": {}, "stopped": None, "complete": False}
+              "machine": C.machine(), "commands": [], "failed": {}, "crashed": [], "stopped": None, "complete": False}
     for given, args in zip(cfg["commands"], commands):
         left = cfg["started"] + cfg["stop_h"] * 3600 - time.time()
         if left < 60:
@@ -115,6 +131,8 @@ def main(cfg) -> int:
         if code:
             report["stopped"] = "time" if code == -1 else "failed"
             report["failed"][" ".join(given)] = code
+            if code not in (-1, 1, 2):
+                report["crashed"].append(" ".join(given))
             break
     report["complete"] = len(report["commands"]) == len(commands) and not report["failed"]
     for k in KEPT:

@@ -170,3 +170,49 @@ def test_chain_refuses_missing_series(tmp_path):
     cfg = {"run": tmp_path, "role": "open", "only": [], "input": tmp_path / "in", "bin": {"m1": "a", "cut_cells.csv": "b"}}
     with pytest.raises(SystemExit, match="2 files without series"):
         H.take_series(cfg, tmp_path / "chain")
+
+
+def test_lost_worker_is_named_even_after_a_good_repetition():
+    man = {"totals": {"workers_lost": 1}, "units": [{"name": "a"}, {"name": "b.parquet", "status": "done"}]}
+    assert S.lost_units(man, "x\n  unit 2: worker process lost; retry 1/2\n") == ["b"]
+    assert S.lost_units(man, "") == ["a", "b.parquet"]           # unknown which: all of them
+    assert S.lost_units({**man, "totals": {"workers_lost": 0}}, "") == []
+
+
+def test_crash_of_a_download_process_ends_the_run(tmp_path):
+    run = fake_run(tmp_path)
+
+    def fetch(files, name):
+        raise S.Crash([S.stem_of(f) for f in files])
+    run.fetch = fetch
+    import queue
+    ready, state = queue.Queue(), {"fetch_s": 0.0, "failed": {}, "stopped": None, "error": None, "crashed": []}
+    S.fetcher(run, items(ROLES["open"][:9]), ready, state)
+    assert ready.get() is None and len(state["crashed"]) == 4
+
+
+def test_real_crash_of_a_child_is_seen(tmp_path, monkeypatch):
+    run = S.Run({"scratch": tmp_path, "output": tmp_path, "run": tmp_path, "started": __import__("time").time(),
+                 "md5_listing_sha256": "", "memory_bytes": 1, "threads": 1, "workers": 1, "min_free_gb": 1})
+    bad = tmp_path / "bad.py"
+    bad.write_text("import faulthandler; faulthandler._sigsegv()")
+    monkeypatch.setattr(S, "__file__", str(bad))
+    with pytest.raises(S.Crash, match=S.stem_of(items(ROLES["open"][:1])[0])):
+        run.fetch(items(ROLES["open"][:1]), "b1")
+
+
+def test_several_processes_only_after_one_has_compiled():
+    import chain as H
+    one = ["scripts/population_table.py", "stars", "--out", "{warm}"]
+    many = ["scripts/population_table.py", "stars", "--out", "{table}", "--workers", "4"]
+    H.check_commands([one, many])
+    for bad in ([many], [many, one], [[one[0], "table", "--out", "{warm}"], many]):
+        with pytest.raises(ValueError):
+            H.check_commands(bad)
+
+
+def test_no_compiled_code_in_the_snapshot(tmp_path):
+    (tmp_path / "in").mkdir()
+    (tmp_path / "in" / "f.nbi").write_bytes(b"")
+    with pytest.raises(ValueError, match="compiled"):
+        build.make_bin(tmp_path / "run.bin", "HEAD", {"in": tmp_path / "in"})

@@ -86,6 +86,8 @@ def make_bin(path, commit, inputs) -> tuple[str, dict, str]:
     """run.bin with the bundle and ``inputs`` {name: file or folder}; (commit, {name: sha256}, sha256 of run.bin)."""
     if set(inputs) & {"repo.bundle"} or any("/" in n or "\\" in n for n in inputs):
         raise ValueError("name of an input")
+    if any(p.suffix in (".nbi", ".nbc") for i in inputs.values() for p in [Path(i), *Path(i).rglob("*")]):
+        raise ValueError("compiled code among the inputs")
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
         full = bundle(commit, Path(tmp) / "repo.bundle")
         hashes = {n: tree_sha256(p) if Path(p).is_dir() else C.sha256(p) for n, p in inputs.items()}
@@ -167,8 +169,7 @@ def main(argv=None) -> int:
     if a.cmd == "chain":
         import chain as H
         commands = json.loads(a.commands.read_text(encoding="utf-8"))
-        for command in commands:
-            H.fill(command, {})
+        H.check_commands(commands)
         add = dict(x.split("=", 1) for x in a.add)
         if set(add) & set(inputs) or not a.after:
             raise SystemExit("--add takes new names, --after the kernels with the series")

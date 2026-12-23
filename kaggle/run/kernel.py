@@ -102,7 +102,13 @@ def main():
     with open(os.path.join(SCRATCH, "config.json"), "w", encoding="utf-8") as f:
         json.dump({**CONFIG, "started": started, "input": INPUT, "output": OUTPUT, "scratch": SCRATCH, "run": run}, f)
     say(f"stage {CONFIG['stage']} at commit {CONFIG['commit'][:12]}")
-    env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+    # compiled code is made anew in every session: s2_batch keeps it below the folder for temporary files, the
+    # other programs in NUMBA_CACHE_DIR; both are new and empty
+    new = {k: os.path.join(SCRATCH, k) for k in ("numba", "temp")}
+    for folder in new.values():
+        os.mkdir(folder)
+    env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONFAULTHANDLER": "1", "NUMBA_CACHE_DIR": new["numba"],
+           **dict.fromkeys(("TMPDIR", "TEMP", "TMP"), new["temp"])}
     env.pop("PYTHONPATH", None)
     r = subprocess.run([py, os.path.join(repo, "kaggle", "run", CONFIG["stage"] + ".py"),
                         os.path.join(SCRATCH, "config.json")], cwd=SCRATCH, env=env)
