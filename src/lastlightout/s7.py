@@ -74,13 +74,14 @@ def period(t, d, e, sid, cfg):
     t0 = t - t[0]
     best, f = _box(t0, r, w, group, *args)
     rng = np.random.default_rng(int.from_bytes(hashlib.sha256(f"{cfg['seed']}:{sid}".encode()).digest()[:8], "big"))
-    blocks, n = np.split(np.arange(t.size), np.flatnonzero(np.diff(group)) + 1), 1
-    for _ in range(cfg["orders"]):
+    blocks, n, done = np.split(np.arange(t.size), np.flatnonzero(np.diff(group)) + 1), 1, 1
+    while done <= cfg["orders"] and n <= cfg["max_share"] * (cfg["orders"] + 1):      # else the label is excluded
+        done += 1
         q = np.concatenate([blocks[i] for i in rng.permutation(len(blocks))])
         n += _box(t0, r[q], w[q], group, *args)[0] >= best
-    share = n / (cfg["orders"] + 1)
+    share = n / done
     return {"period_d": 1 / f if np.isfinite(f) else None, "score": best, "share": share,
-            "found": bool(np.isfinite(f) and share <= cfg["max_share"])}
+            "found": bool(np.isfinite(f) and n <= cfg["max_share"] * (cfg["orders"] + 1))}
 
 
 # ------------------------------------------------------------------ scan angle

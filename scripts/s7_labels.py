@@ -313,7 +313,7 @@ def labels_of(v, sid, rows, angles, cfg, c25):
     d = x - one["level"]
     per = s7.period(t[~inside], d[~inside], one["s"] * p[~inside], sid, cfg["period"])
     ang = s7.scan_angle(d, one["s"] * p, inside, s7.match_angles(t, *angles, cfg["angle"]["match_d"]), one["depth"], cfg["angle"])
-    names = sorted(set(rows["vari_classifier_result"].cls)) if len(rows["vari_classifier_result"]) else []
+    names = sorted(set(rows["vari_classifier_result"].cls.dropna())) if len(rows["vari_classifier_result"]) else []
     rot = rows["vari_rotation_modulation"]
 
     def of_class(c):

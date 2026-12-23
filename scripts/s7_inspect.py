@@ -139,7 +139,7 @@ def figure(v, name, axes, path):
         top = min([-axes["above_mag"], *(d[shown] - axes["margin_mag"])])
         a.set_ylim(bottom, top)
         for beyond, edge, mark in ((d < low, top, "^"), (d > high, bottom, "v")):
-            a.plot(v["t"][ok][beyond], np.full(beyond.sum(), edge), mark, ms=7, color="black", clip_on=False)
+            a.plot(v["t"][ok][beyond], np.full(beyond.sum(), edge), mark, ms=7, color="black", clip_on=False, in_layout=False)
         a.set_ylabel(f"{title}: change (mag), fainter is down")
     ax[0].set_title(name)
     ax[2].set_xlabel("time (days)")

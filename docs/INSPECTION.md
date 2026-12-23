@@ -4,7 +4,7 @@ You get a folder of figures, one star per figure, and a form (`judge_1.csv` or `
 
 ## What a figure shows
 
-Three panels over the same time axis: G on top, BP and RP beneath. A point is one visit, with its error. Values are magnitudes relative to the median of the star in that band; fainter is down. BP and RP have larger errors than G and sometimes miss visits. The time axis is the same in all figures. The magnitude axes have the same limits unless points lie beyond them; a triangle on the edge is a point far outside.
+Three panels over the same time axis: G on top, BP and RP beneath. A point is one visit, with its error. Values are magnitudes relative to the median of the star in that band; fainter is down. If a star is faint for more than half of its visits, the line at zero lies at the faint level and the normal level above it. BP and RP have larger errors than G and sometimes miss visits. The time axis is the same in all figures. The magnitude axes have the same limits unless points lie beyond them; a triangle on the edge is a point far outside.
 
 ## The question
 
