@@ -255,3 +255,13 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Neither becomes a veto, whatever the result (T021).
 - Also: completeness for box, fast fall and Gaussian on the new stars against T016 and T020, as a check of the step from one draw of stars to another and of the neighbour cut.
 - Outcome: open.
+
+## T024: visit series, population and noise of the open extension files; search with a closed list (2026-12-23)
+- Question: how many population stars do the 1,818 open extension files hold after the neighbour cut, are their noise widths those of S1, and how many of them are selected by the fixed statistic (L >= 5, at most one faint visit outside the run)?
+- Data: open extension files only (plan, step 5). No test file, no held-out cell. Neighbours from the main catalogue: id, position and G; sources in held-out cells are dropped.
+- **Split:** all uncut open cells of these files count. The division into development and validation cells (T010) is used in S1 only; what is reserved for the test are whole files (D011) and the held-out sky.
+- **Comparable stars:** as in T017, colour corrected with 0.7 mag of extinction per kpc. This case decides end point 2; no correction, 0.4 and 1.0 mag per kpc are given beside it and decide nothing.
+- Order: the search writes its list and prints a hash only. The settings and results of the completeness and the number expected from random order are fixed and committed before the number of selected stars is read.
+- Reported: stars at each cut, noise widths by brightness, density and ecliptic latitude against S1, stars searched, expected number, then the survivors.
+- Already done when this was written: one file, the largest at hand, was turned into visit series as a test of the program; the search was not run on it.
+- Outcome: open.
