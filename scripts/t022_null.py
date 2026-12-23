@@ -144,7 +144,7 @@ def run(table, t016, t015, result, *, allow_dirty=False, log=print):
     cfg, c16, c15, tcfg = load_config(), X.load_config(), R15.load_config(), Q.load_config()
     if cfg["population"] != c16["population"]:
         raise B.ChainError("population settings differ from T016")
-    P.lock(table, Y.settings(cfg))
+    Y.made_with(table, cfg)
     files, d, off, ser = load_stars(table)
     if files != 348:
         raise B.ChainError("incomplete table")

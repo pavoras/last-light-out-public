@@ -15,7 +15,7 @@ are refused (``testlock``). ``--chain``: root of the run with the V files (folde
 of the extension is written by ``extension_series.py`` and needs a configuration with ``m1_sha256`` and
 ``cut_cells_sha256``. ``parts`` in the configuration: parts of the sky split that belong to the population, for S1
 the development cells only, whatever is asked for; the extension uses both. Every step goes on where it was
-stopped. ``--out`` holds single stars and lies outside the repository. The series are read through ``sample``
+stopped; ``--out`` belongs to one state of code and settings. It holds single stars and lies outside the repository. The series are read through ``sample``
 only, the archive through ``archive`` only.
 
 Not done here: the neighbour cut (``neighbour_cut.py``), on the stars of stars.parquet (positions are in it).
@@ -87,8 +87,9 @@ def extension(files):
 
 
 def visit_files(chain, files, git, cfg, series=True):
-    """(stamps by stem, salt of the split) of the V files; for the extension without stamps if not ``series``. Those of the extension were made with the frozen
-    settings of S1: its M1, the same for all files, and the list of cut cells of the extension."""
+    """(stamps by stem, salt of the split) of the V files; for the extension without stamps if not ``series``.
+    Those of the extension were made with the frozen settings of S1: its M1, the same for all files, and the list of
+    cut cells of the extension."""
     if extension(files):
         m1, frozen = B.m1_lineage(Path(chain) / "m1")
         want = {"m1_sha256": cfg["m1_sha256"], "config_sha256": m1["frozen_config_sha256"],
@@ -121,8 +122,17 @@ def start(chain, files, out, cfg, allow_dirty, series=True):
     B.check_dirty(git, False, allow_dirty, STEP)
     ranges = file_list(files)
     j2, salt = visit_files(chain, ranges, git, cfg, series)
-    P.lock(out, settings(cfg), create=True)
+    P.lock(out, {**settings(cfg), "code_sha256": git["code_sha256"]}, create=True)
     return git, ranges, j2, salt
+
+
+def made_with(out, cfg):
+    """Refuse a folder of other settings; its code may be older. Returns the sha256 of that code, if it is stated."""
+    lock = json.loads((Path(out) / P.LOCK).read_text(encoding="utf-8"))
+    code = lock.pop("code_sha256", None)
+    if lock != settings(cfg):
+        raise B.ChainError("the population table was made with other settings")
+    return code
 
 
 # ------------------------------------------------------------------ catalogue
@@ -153,9 +163,19 @@ def ask(query, manifest, cfg, names):
 
 
 def fetch_range(first, last, manifest, cfg, tries=3):
-    """All rows of one range; asked again if the number of rows is not that of the count."""
+    """All rows of one range; asked again if the number of rows is not that of the count, divided if there are too
+    many for one reply."""
+    import pandas as pd
     w = where(first, last, cfg)
     n = int(ask("SELECT COUNT(*) AS n " + w, manifest, cfg, ["n"]).n.iloc[0])
+    if n >= archive.TAP_ROW_CAP:
+        if first == last:
+            raise B.ChainError("one id with a reply at the row limit")
+        mid = (first + last) // 2
+        d = pd.concat([fetch_range(a, b, manifest, cfg, tries) for a, b in ((first, mid), (mid + 1, last))], ignore_index=True)
+        if len(d) != n:
+            raise B.ChainError(f"{len(d)} rows received in parts, {n} counted")
+        return d
     for _ in range(tries):
         d = ask(f"SELECT source_id, {COLUMNS} {w}", manifest, cfg, NAMES)
         if len(d) == n:

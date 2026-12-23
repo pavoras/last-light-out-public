@@ -14,6 +14,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts"), str(ROOT / "tests")]
 
 import extension_series as E  # noqa: E402
 import neighbour_cut as N  # noqa: E402
+import noise_widths as NW  # noqa: E402
 import population_table as Y  # noqa: E402
 import run_search as R  # noqa: E402
 import s2_batch as B  # noqa: E402
@@ -193,6 +194,182 @@ def test_sources_beyond_the_edge_need_their_last_row(monkeypatch):
     assert len(N.sources(px[:0], 77, None, CFG)) == 0
 
 
+GIT = {"dirty": False, "code_sha256": "c"}
+
+
+@pytest.fixture
+def two(tmp_path, monkeypatch):
+    """Folder with the stars of two open files and an archive that answers from a list of sources."""
+    monkeypatch.setattr(N.B, "git_state", lambda e: dict(GIT))
+    stems, cells = [Path(p).stem for p in OPEN[:2]], []
+    for c in range(3000, 3100):
+        if not holdout.is_held_out(np.array([c << 43]))[0]:
+            cells.append(c)
+    (tmp_path / "stars").mkdir()
+    sky, tabs = [], []
+    for k, s in enumerate(stems):
+        px = np.asarray(hpx.ang2pix_nest_numpy(4096, *centre(cells[k])), np.int64)
+        ra, dec = centre(cells[k])
+        sid = np.array([(int(px[0]) << S.FINE) + 1, (int(px[0]) << S.FINE) + 9])
+        d = pd.DataFrame({"source_id": sid, "ra": ra[0], "dec": dec[0] + np.array([0, .003]), "g_cat": 15., "ruwe_given": True})
+        d.to_parquet(tmp_path / "stars" / f"{s}.parquet")
+        (tmp_path / "stars" / f"{s}.json").write_text("{}")
+        tabs.append(d.assign(file=s))
+        sky.append(d.rename(columns={"g_cat": "g"})[["source_id", "ra", "dec", "g"]])
+        # one source 2 arcsec from the first star, one 4 arcsec from the second and faint
+        sky.append(pd.DataFrame({"source_id": sid + 1, "ra": ra[0], "dec": dec[0] + np.array([-2 / 3600, .003 + 4 / 3600]), "g": [20., 20.]}))
+    pd.concat(tabs, ignore_index=True).to_parquet(tmp_path / "stars.parquet")
+    sky = pd.concat(sky, ignore_index=True)
+
+    def ask(q, *a):
+        if "JOIN" not in q:
+            pytest.fail("no star at the edge of a pixel here")
+        p = sky.merge(sky, "cross", suffixes=("_a", ""))
+        p = p[(p.source_id_a % 8 == 1) & (abs(p.dec_a - p.dec) < N.RADIUS)]
+        ids = [[int(x) for x in r.split("BETWEEN ")[1].split(" AND ")] for r in q.split("WHERE (")[1].split(")")[0].split(" OR ")]
+        p = p[np.any([(p.source_id_a >= a) & (p.source_id_a <= b) for a, b in ids], axis=0)]
+        return pd.DataFrame({"star": p.source_id_a, "apart": abs(p.source_id - p.source_id_a), "source_id": p.source_id,
+                             "dist": abs(p.dec - p.dec_a), "g": p.g}).sort_values(["star", "apart"], ascending=[True, False])
+    monkeypatch.setattr(N.Y, "ask", ask)
+    first = [int(np.asarray(c, np.int64)) << 43 for c in cells[:2]]
+    ranges = {s: (a, a + (1 << 43) - 1) for s, a in zip(stems, first)}
+    monkeypatch.setattr(N.Y, "file_list", lambda f: ranges)
+    return tmp_path, stems
+
+
+def centre(cell):
+    """A position whose level-8 cell is ``cell``, away from the edges of its level-9 pixel."""
+    rng = np.random.default_rng(3)
+    while True:
+        ra, dec = rng.uniform(0, 360, 200000), np.degrees(np.arcsin(rng.uniform(-1, 1, 200000)))
+        px = np.asarray(hpx.ang2pix_nest_numpy(4096, ra, dec), np.int64)
+        for i in np.flatnonzero(px >> 8 == cell):
+            sid = np.array([px[i] << S.FINE] * 2)
+            if not len(S.beyond(sid, ra[[i, i]], dec[i] + np.array([0, .003]))[0]):
+                return ra[[i]], dec[[i]]
+
+
+def test_neighbours_fetched_and_joined(two, capsys):
+    folder, stems = two
+    run = ["--out", str(folder), "--files", "open"]
+    assert N.main(["fetch", *run]) == 0, capsys.readouterr().err
+    assert all((folder / "neighbours" / f"{s}.parquet").is_file() for s in stems)
+    r = folder / "r.json"
+    assert N.main(["table", *run, "--result", str(r)]) == 0, capsys.readouterr().err
+    d, doc = pd.read_parquet(folder / "population.parquet"), json.loads(r.read_text())
+    assert d.cut_neighbour.tolist() == [True, False] * 2 and d.any_5arcsec.all()
+    assert doc["applied"] and doc["code_sha256"] == "c" and doc["cut"] == 2 and doc["population"]["RUWE given"] == 2
+    assert doc["population_sha256"] == N.X.sha(folder / "population.parquet")
+    # a table with another star than those asked for
+    s = pd.read_parquet(folder / "stars.parquet")
+    s.assign(source_id=np.r_[5, s.source_id[1:]]).to_parquet(folder / "stars.parquet")
+    assert N.main(["table", *run, "--result", str(r)]) == 2 and "do not fit" in capsys.readouterr().err
+
+
+def test_neighbours_of_other_settings_or_code_are_not_mixed(two, capsys, monkeypatch):
+    folder, stems = two
+    run = ["--out", str(folder), "--files", "open"]
+    assert N.main(["fetch", *run]) == 0
+    (folder / "neighbours" / f"{stems[1]}.parquet").unlink()
+    cfg = json.loads(json.dumps(CFG))
+    cfg["neighbours"]["delta_mag"] = 9.
+    c = folder / "c.json"
+    c.write_text(json.dumps(cfg))
+    table = ["table", *run, "--result", str(folder / "r.json")]
+    for cmd in (["fetch", *run], table):
+        assert N.main([*cmd, "--config", str(c)]) == 2
+    monkeypatch.setattr(N.B, "git_state", lambda e: {"dirty": False, "code_sha256": "other"})
+    for cmd in (["fetch", *run], table):
+        assert N.main(cmd) == 2
+    monkeypatch.setattr(N.B, "git_state", lambda e: {"dirty": True, "code_sha256": "c"})
+    assert N.main(["fetch", *run]) == 2
+    assert not (folder / "neighbours" / f"{stems[1]}.parquet").is_file() and not (folder / "population.parquet").is_file()
+    # the limits of the look-up can be raised
+    monkeypatch.setattr(N.B, "git_state", lambda e: dict(GIT))
+    cfg = json.loads(json.dumps(CFG))
+    cfg["limits"]["requests"] += 1
+    c.write_text(json.dumps(cfg))
+    assert N.main(["fetch", *run, "--config", str(c)]) == 0
+    assert "scripts/neighbour_cut.py" in R.ENTRY
+
+
+def test_the_cut_is_left_out_for_s1_only(two, capsys):
+    folder, _ = two
+    run = ["table", "--out", str(folder), "--files", "open", "--result", str(folder / "r.json"), "--not-applied"]
+    assert N.main(run) == 2 and "S1 only" in capsys.readouterr().err
+    assert not (folder / "population.parquet").exists()
+
+
+def test_table_of_other_code_is_not_continued(tmp_path, monkeypatch):
+    monkeypatch.setattr(Y.B, "git_state", lambda e: dict(GIT))
+    monkeypatch.setattr(Y, "visit_files", lambda *a: ({}, "s"))
+    Y.start(tmp_path, "open", tmp_path / "o", CFG, False)
+    Y.start(tmp_path, "open", tmp_path / "o", CFG, False)
+    assert Y.made_with(tmp_path / "o", CFG)
+    monkeypatch.setattr(Y.B, "git_state", lambda e: {"dirty": False, "code_sha256": "other"})
+    with pytest.raises(B.ChainError):
+        Y.start(tmp_path, "open", tmp_path / "o", CFG, False)
+    with pytest.raises(B.ChainError):
+        Y.made_with(tmp_path / "o", {**CFG, "parts": ["dev"]})
+
+
+def test_catalogue_divides_a_range_at_the_row_limit(monkeypatch):
+    ids = np.arange(100, 200)
+    monkeypatch.setattr(Y.archive, "TAP_ROW_CAP", 30)
+    asked = []
+
+    def ask(q, *a):
+        lo, hi = (int(x) for x in q.split("BETWEEN ")[1].split(" AND ")[:2])
+        i = ids[(ids >= lo) & (ids <= hi)]
+        if "COUNT" in q:
+            return pd.DataFrame({"n": [i.size]})
+        assert i.size < 30
+        asked.append((lo, hi))
+        return pd.DataFrame({"source_id": i, **{k: 20. for k in Y.NUMBERS}})
+    monkeypatch.setattr(Y, "ask", ask)
+    d = Y.fetch_range(0, 1000, None, CFG)
+    assert np.array_equal(d.source_id, ids) and asked[0][0] == 0 and asked[-1][1] == 1000
+    assert all(b[0] == a[1] + 1 for a, b in zip(asked, asked[1:]))
+    monkeypatch.setattr(Y, "ask", lambda *a: pd.DataFrame({"n": [30]}))
+    with pytest.raises(B.ChainError, match="row limit"):
+        Y.fetch_range(5, 5, None, CFG)
+
+
+def test_stars_of_both_parts(tmp_path, monkeypatch):
+    """Visits of a star in a development cell and of one in a validation cell reach the same table."""
+    cells = np.arange(3000, 3060)
+    ok, val = ~holdout.is_held_out(cells << 43), VP.cell_partition(cells, "salt").astype(bool)
+    ids = {"dev": (cells[ok & ~val] << 43) + 5, "val": (cells[ok & val] << 43) + 5}
+    (tmp_path / "stars").mkdir()
+    (tmp_path / "catalogue").mkdir()
+    every = np.sort(np.concatenate(list(ids.values())))
+    pd.DataFrame({"source_id": every}).to_parquet(tmp_path / "catalogue" / f"{STEM}.parquet")
+    read = []
+
+    def series(chain, stem, part, files):
+        read.append(part)
+        return {"source_id": ids[part]}, part
+
+    def join(d, h, v, *a):
+        k = np.arange(h["source_id"].size) % 2 == 0
+        n = np.arange(1, k.sum() + 1)
+        x = np.repeat(h["source_id"][k], n).astype(float)
+        return pd.DataFrame({"source_id": h["source_id"][k]}), n, {s: x for s in Y.X.SERIES}, {"seen": k.size, "kept": int(k.sum())}
+    monkeypatch.setattr(Y.B, "read_v_verified", series)
+    monkeypatch.setattr(Y, "join", join)
+    monkeypatch.setattr(Y.X, "model", lambda: None)
+    job = lambda cfg: (tmp_path, tmp_path, STEM, None, "salt", cfg)
+    assert Y.stars_of(job(CFG)) and not Y.stars_of(job(CFG)) and read == ["dev", "val"]
+    d, c = pd.read_parquet(tmp_path / "stars" / f"{STEM}.parquet"), json.loads((tmp_path / "stars" / f"{STEM}.json").read_text())
+    assert d.source_id.tolist() == [*ids["dev"][::2], *ids["val"][::2]]
+    assert c == {"seen": every.size, "kept": len(d)}
+    for k in Y.X.SERIES:
+        assert all((v == i).all() for i, v in zip(d.source_id, d[f"v_{k}"]))
+    assert d.v_t.map(len).tolist() == [*range(1, len(ids["dev"][::2]) + 1), *range(1, len(ids["val"][::2]) + 1)]
+    (tmp_path / "stars" / f"{STEM}.parquet").unlink()
+    assert Y.stars_of(job({**CFG, "parts": ["dev"]})) and read[2:] == ["dev"]
+
+
 # ------------------------------------------------------------------ comparable, expected
 def test_comparable():
     from t017_subset import av
@@ -261,8 +438,30 @@ def table(tmp_path, monkeypatch):
     return tmp_path / "t", sid
 
 
+def small(tmp_path, monkeypatch):
+    """A repository with the configuration of step 5, few random orders."""
+    repo = tmp_path / "repo"
+    (repo / "experiments" / "S5").mkdir(parents=True)
+    (repo / "experiments" / "S6").mkdir()
+    cfg = json.loads(json.dumps(CFG))
+    cfg["orders"].update(each=50, each_other=4, bootstrap=50)
+    testlock.ranges(), testlock.roles()     # read before the folder is another one
+    monkeypatch.setattr(testlock, "ROOT", repo)
+    monkeypatch.setattr(R, "CONFIG", repo / "experiments" / "S5" / "config.json")
+    monkeypatch.setattr(R, "EXPECTED", repo / "experiments" / "S5" / "expected.json")
+    monkeypatch.setattr(R, "SETTINGS", repo / "experiments" / "S6" / "settings.json")
+    R.CONFIG.write_text(json.dumps(cfg))
+
+    def git(*a):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "core.autocrlf=false", *a],
+                       cwd=repo, check=True, capture_output=True)
+    git("init")
+    return cfg, git
+
+
 def test_survivors_stay_hidden(table, capsys, monkeypatch, tmp_path):
     folder, sid = table
+    cfg, git = small(tmp_path, monkeypatch)
     assert R.main(["search", "--table", str(folder), "--files", "open"]) == 0
     text = capsys.readouterr()
     lines = text.out.strip().splitlines()
@@ -272,40 +471,105 @@ def test_survivors_stay_hidden(table, capsys, monkeypatch, tmp_path):
     assert len(d) == len(sid) and d.source_id[d.selected].tolist() == [sid[3]]
     assert d.L[d.source_id == sid[4]].iloc[0] >= 5
     # the expected number is computed without naming a star or the number of selected ones
-    cfg = json.loads(json.dumps(CFG))
-    cfg["orders"].update(each=50, each_other=4, bootstrap=50)
-    p = tmp_path / "c.json"
-    p.write_text(json.dumps(cfg))
-    monkeypatch.setattr(R, "start", lambda *a: (None, R.Y.file_list("")))
-    assert R.main(["expected", "--table", str(folder), "--files", "open", "--config", str(p), "--result", str(tmp_path / "r.json")]) == 0
-    doc = json.loads((tmp_path / "r.json").read_text())
+    assert R.main(["expected", "--table", str(folder), "--files", "open", "--result", str(R.EXPECTED)]) == 0
+    doc = json.loads(R.EXPECTED.read_text())
     assert doc["sets"]["all"]["stars"] == len(sid) - 1 and "selected" not in capsys.readouterr().out
-    # no settings; not committed; committed for another search; committed and changed
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.org", *a], cwd=repo, check=True, capture_output=True)
-    git("init")
-    monkeypatch.setattr(testlock, "ROOT", repo)
-    s = repo / "settings.json"
-    show = ["reveal", "--table", str(folder), "--settings", str(s)]
+    assert doc["deciding"] == "comparable, dust_0.7" and doc["deciding"] in doc["sets"]
+    show = ["reveal", "--table", str(folder)]
 
-    def refused():
+    def refused(word):
         assert R.main(show) == 2
         o = capsys.readouterr()
-        return not o.out and str(sid[3]) not in o.err
-    assert refused()
-    s.write_text(json.dumps({"format": R.SETTINGS_FORMAT, "search_sha256": "0" * 64}))
-    assert refused()
-    git("add", "settings.json")
-    assert refused()
-    git("commit", "-m", "a")
-    assert refused()
-    s.write_text(json.dumps({"format": R.SETTINGS_FORMAT, "search_sha256": sha}))
-    assert refused()
-    git("commit", "-am", "b")
+        assert not o.out and str(sid[3]) not in o.err and word in o.err, (word, o.err)
+
+    def commit(doc):
+        R.SETTINGS.write_text(json.dumps(doc))
+        git("add", "experiments/S6/settings.json")
+        git("commit", "-m", "a")
+    good = {"format": R.SETTINGS_FORMAT, "search_sha256": sha, "s5_config_sha256": R.X.sha(R.CONFIG), "deciding_case": "dust_0.7",
+            "completeness_settings_sha256": "a" * 64, "completeness_results_sha256": "b" * 64, "expected_sha256": R.X.sha(R.EXPECTED)}
+    # no settings, not committed, committed and changed
+    refused("no settings")
+    R.SETTINGS.write_text(json.dumps(good))
+    refused("not committed")
+    git("add", "experiments/S6/settings.json")
+    refused("not committed")
+    commit({**good, "note": 1})
+    R.SETTINGS.write_text(json.dumps(good))
+    refused("not committed")
+    # every key is needed, with the value of the file it stands for
+    for k in good:
+        commit({a: b for a, b in good.items() if a != k})
+        refused(k)
+        commit({**good, k: "0" * 63 if k.startswith("completeness") else "dust_1.0" if k == "deciding_case" else "0" * 64})
+        refused(k)
+    commit([])
+    refused("no settings")
+    # the files changed after the settings were committed
+    commit(good)
+    for p in (R.CONFIG, R.EXPECTED, folder / "population.parquet", folder / "search.parquet"):
+        keep = p.read_bytes()
+        p.write_bytes(keep + b" ")
+        refused("sha256")
+        p.write_bytes(keep)
+    # a file elsewhere in the repository
+    with pytest.raises(SystemExit):
+        R.main([*show, "--settings", str(R.SETTINGS)])
+    with pytest.raises(SystemExit):
+        R.main([*show, "--config", str(tmp_path / "c.json")])
+    capsys.readouterr()
     assert R.main(show) == 0
     out = capsys.readouterr().out
     assert str(sid[3]) in out and str(sid[4]) not in out and '"selected": 1' in out
+    # the deciding set comes first, the others are marked
+    first, side = out.index('"deciding: selected, comparable, dust_0.7": 1'), out.index("not deciding")
+    assert first < out.index('"selected": 1') < side < min(out.index(f"comparable, {k}") for k in ("observed", "dust_0.4", "dust_1.0"))
+
+
+def test_results_of_other_settings_are_not_shown(table, capsys, monkeypatch, tmp_path):
+    """Search or expected number computed with settings other than those of the configuration that is named."""
+    folder, _ = table
+    cfg, git = small(tmp_path, monkeypatch)
+    assert R.main(["search", "--table", str(folder), "--files", "open"]) == 0
+    assert R.main(["expected", "--table", str(folder), "--files", "open", "--result", str(R.EXPECTED)]) == 0
+    cfg["comparable"]["bp_rp"] = [.5, 1.6]
+    R.CONFIG.write_text(json.dumps(cfg))
+    R.SETTINGS.write_text(json.dumps({
+        "format": R.SETTINGS_FORMAT, "search_sha256": R.X.sha(folder / "search.parquet"), "s5_config_sha256": R.X.sha(R.CONFIG),
+        "deciding_case": "dust_0.7", "completeness_settings_sha256": "a" * 64, "completeness_results_sha256": "b" * 64,
+        "expected_sha256": R.X.sha(R.EXPECTED)}))
+    git("add", "experiments")
+    git("commit", "-m", "a")
+    capsys.readouterr()
+    assert R.main(["reveal", "--table", str(folder)]) == 2
+    o = capsys.readouterr()
+    assert not o.out and "other settings" in o.err
+
+
+def test_noise_widths(table, monkeypatch, tmp_path, capsys):
+    """Counts and quantiles by class; twice the scatter is twice the width, against the first result."""
+    folder, sid = table
+    monkeypatch.setattr(NW.Y, "made_with", lambda *a: "c")
+    path = folder / "stars" / f"{STEM}.parquet"
+    path.with_suffix(".json").write_text("{}")
+    d = pd.read_parquet(path).assign(density=np.arange(len(sid)) % 3, beta=0)
+    d.loc[:4, "beta"] = 4
+    d.to_parquet(path)
+    run = ["--table", str(folder), "--files", "open", "--result"]
+    one, two = tmp_path / "1.json", tmp_path / "2.json"
+    assert NW.main([*run, str(one)]) == 0, capsys.readouterr().err
+    a = json.loads(one.read_text())
+    assert a["stars"] == len(sid) == sum(r["stars"] for r in a["by all three"].values()) and a["by latitude"]["latitude=65-90"] == {"stars": 5}
+    w = a["by latitude"]["latitude=0-10"]["width"]
+    assert 1.2 < w[2] < 1.8 and w == sorted(w)          # the series have 1.5 times the predicted error
+    assert "source_id" not in one.read_text()
+    d["v_g"] = [np.median(v) + 2 * (v - np.median(v)) for v in d.v_g]
+    d["g"] = [np.median(v) for v in d.v_g]
+    d.to_parquet(path)
+    assert NW.main([*run, str(two), "--against", str(one)]) == 0, capsys.readouterr().err
+    r = json.loads(two.read_text())["median over that of S1"]
+    assert r["by latitude"]["latitude=0-10"]["scatter_mag"] == pytest.approx(2, rel=1e-6)
+    assert r["by latitude"]["latitude=0-10"]["width"] == pytest.approx(2, rel=.1) and "latitude=65-90" not in r["by latitude"]
 
 
 def test_resumed_and_locked(table, capsys):

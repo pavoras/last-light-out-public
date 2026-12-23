@@ -14,6 +14,8 @@ fetch  for ``--group`` files at a time (a query takes about as long for four fil
        Sources in held-out cells are dropped on receipt and counted, as in T018.
 table  population.parquet = stars.parquet with ``cut_neighbour`` and ``any_5arcsec``, and the counts.
        ``--not-applied`` (S1 only, for the rehearsal): both columns False, nothing is fetched
+
+The folder neighbours belongs to one state of code and settings, for both steps.
 """
 from __future__ import annotations
 
@@ -31,16 +33,29 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 import population_table as Y  # noqa: E402
 import s2_batch as B  # noqa: E402
 import s2_j1 as J  # noqa: E402
+import t012 as P  # noqa: E402
 import t013 as Q  # noqa: E402
 import t016_forecast as X  # noqa: E402
 from lastlightout import archive, holdout, sample, step5 as S  # noqa: E402
 
 CONFIG = ROOT / "experiments" / "S5" / "config.json"
 FORMAT = "llo-neighbours/1"
+ENTRY = B.entry_of("neighbour_cut.py", *(Path(p).name for p in Y.ENTRY))
 JOINED = ["star", "apart", "source_id", "dist", "g"]
 SINGLE = ["source_id", "ra", "dec", "g", "apart"]
 RADIUS = 0.0015             # degrees
 RANGES = 400                # ranges of ids in one query
+
+
+def start(out, cfg, fetching):
+    """State of the code. Parts of other code or settings are not continued and not joined."""
+    Q.outside_repo(out)
+    git = B.git_state(ENTRY)
+    B.check_dirty(git, False, False, "neighbours")
+    P.lock(Path(out) / "neighbours", {
+        "format": FORMAT, "code_sha256": git["code_sha256"], "min_snr": cfg["population"]["min_snr"],
+        "neighbours": cfg["neighbours"]}, create=fetching)
+    return git
 
 
 def between(name, ranges):
@@ -144,11 +159,9 @@ def fetch(ranges, out, cfg, log=print, group=4):
     log("neighbours complete")
 
 
-def table(ranges, out, result, cfg, not_applied=False, log=print):
+def table(ranges, out, result, git, cfg, not_applied=False, log=print):
     import pandas as pd
     out, counts, parts = Path(out), {}, []
-    if not_applied and Y.extension(ranges):
-        raise B.ChainError("the cut is left out for S1 only")
     d = sample.table(out / "stars.parquet", total=True).to_pandas()
     if set(d.file) - set(ranges):
         raise B.ChainError("the table holds other files")
@@ -170,7 +183,7 @@ def table(ranges, out, result, cfg, not_applied=False, log=print):
     tmp = B.tmp_path(out / "population.parquet")
     d.to_parquet(tmp, compression="zstd")
     tmp.replace(out / "population.parquet")
-    doc = {"format": FORMAT, "applied": not not_applied, "neighbours": cfg["neighbours"], "files": len(ranges), **counts,
+    doc = {"format": FORMAT, "applied": not not_applied, "code_sha256": git["code_sha256"], "neighbours": cfg["neighbours"], "files": len(ranges), **counts,
            "requests": requests, "bytes": size, "population": {
                "RUWE given, before the cut": int(d.ruwe_given.sum()), "RUWE given": int((left & d.ruwe_given).sum()),
                "RUWE given, none within 5 arcsec": int((~d.any_5arcsec & d.ruwe_given).sum()),
@@ -197,12 +210,14 @@ def main(argv=None):
     def log(s):
         print(s, flush=True)
     try:
-        Q.outside_repo(a.out)
         cfg, ranges = Y.load_config(a.config), Y.file_list(a.files)
+        if a.not_applied and (a.cmd == "fetch" or Y.extension(ranges)):
+            raise B.ChainError("the cut is left out for S1 only, in the table")
+        git = start(a.out, cfg, a.cmd == "fetch" or a.not_applied)
         if a.cmd == "fetch":
             fetch(ranges, a.out, cfg, log, a.group)
         else:
-            table(ranges, a.out, a.result, cfg, a.not_applied, log)
+            table(ranges, a.out, a.result, git, cfg, a.not_applied, log)
     except (ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
         print(f"neighbours refused: {exc}", file=sys.stderr)
         return 2

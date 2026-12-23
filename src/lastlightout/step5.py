@@ -82,6 +82,34 @@ def comparable(d, cfg):
     return out
 
 
+# ------------------------------------------------------------------ noise widths
+def robust_scatter(off, x):
+    """1.4826 times the median absolute deviation of the finite values of each star."""
+    out = np.full(off.size - 1, np.nan)
+    for s in range(out.size):
+        v = x[off[s]:off[s + 1]]
+        v = v[np.isfinite(v)]
+        if v.size:
+            out[s] = 1.4826 * np.median(np.abs(v - np.median(v)))
+    return out
+
+
+def by_class(d, columns, values, quantiles, least):
+    """{class: {"stars": n, value: quantiles}}; a class with fewer than ``least`` stars has its number only."""
+    out = {}
+    for key, g in d.groupby(columns, sort=True):
+        row = out[" ".join(f"{c}={k}" for c, k in zip(columns, key))] = {"stars": len(g)}
+        if len(g) >= least:
+            row.update({v: [float(q) for q in np.quantile(g[v].to_numpy(), quantiles)] for v in values})
+    return out
+
+
+def against(new, old, values, middle):
+    """{class: {value: ratio of the medians}} of the classes with quantiles in both."""
+    return {k: {v: r[v][middle] / old[k][v][middle] for v in values} for k, r in new.items()
+            if k in old and all(v in r and v in old[k] for v in values)}
+
+
 # ------------------------------------------------------------------ expected number
 def expected(hits, orders, many, draws, rng, conf=0.95):
     """Expected number of selected stars if the residuals of every star were in random order.

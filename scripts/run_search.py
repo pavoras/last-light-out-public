@@ -2,7 +2,7 @@
 
     py scripts/run_search.py search   --table DIR --files open [--config FILE] [--workers 1]
     py scripts/run_search.py expected --table DIR --files open [--config FILE] [--workers 1] --result FILE
-    py scripts/run_search.py reveal   --table DIR [--settings experiments/S6/settings.json]
+    py scripts/run_search.py reveal   --table DIR
     py scripts/run_search.py check-s1 --table DIR [--t015 DIR]
 
 ``--table``: folder of ``population_table.py`` and ``neighbour_cut.py`` with population.parquet.
@@ -15,8 +15,11 @@ expected  the residuals of every star with two or more faint visits, by either c
           times, those of a sample of the others a few times (``lastlightout.t022``); the expected number of selected
           stars, with an interval from resampling the stars, for all stars, for comparable stars and with missing RUWE
           allowed. Of the search only the counts of faint visits and the scatter outside the run are read
-reveal    number and identity of the selected stars. Refused unless the settings of step 6 are committed and unchanged
-          and name the sha256 that ``search`` has printed ({"format": "llo-step6/1", "search_sha256": ...})
+reveal    number and identity of the selected stars, those of the deciding comparable set first. Refused unless
+          experiments/S6/settings.json is committed, unchanged, and has the keys of ``KEYS``: format, search_sha256
+          (printed by ``search``), s5_config_sha256 and expected_sha256 (experiments/S5/config.json and expected.json,
+          line ends as LF), deciding_case (that of the configuration), completeness_settings_sha256 and
+          completeness_results_sha256. Search and expected number must come from the settings and the population in use
 check-s1  S1 only: the stars selected without the neighbour cut are those of T015 and T019, and their number that of T022
 
 Both long steps go on where they were stopped, file by file. A folder belongs to one state of code and settings.
@@ -24,7 +27,9 @@ Both long steps go on where they were stopped, file by file. A folder belongs to
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -44,9 +49,12 @@ import t016_forecast as X  # noqa: E402
 from lastlightout import sample, step5 as S, t016 as W, t022 as Z, testlock  # noqa: E402
 
 CONFIG = ROOT / "experiments" / "S5" / "config.json"
+EXPECTED = ROOT / "experiments" / "S5" / "expected.json"
 SETTINGS = ROOT / "experiments" / "S6" / "settings.json"
 SETTINGS_FORMAT = "llo-step6/1"
-ENTRY = B.entry_of("run_search.py", *(Path(p).name for p in Y.ENTRY))
+KEYS = ("format", "search_sha256", "s5_config_sha256", "deciding_case", "completeness_settings_sha256",
+        "completeness_results_sha256", "expected_sha256")
+ENTRY = B.entry_of("run_search.py", "neighbour_cut.py", *(Path(p).name for p in Y.ENTRY))
 OWN = ("search", "orders", "comparable")
 NEEDED = ["source_id", "faint_all", "faint_others", "scatter_out"]
 FLAGS = ["source_id", "ruwe_given", "cut_neighbour", "any_5arcsec"]
@@ -190,7 +198,7 @@ def expected(table, ranges, cfg, result, log=print, workers=1):
     for k, m in sets.items():
         rng = np.random.default_rng(int(Z.seeds(c["seed"], "bootstrap:" + k, [0])[0]))
         rows[k] = S.expected(d.hits.to_numpy()[m], d.orders.to_numpy()[m], many[m], c["bootstrap"], rng, c["confidence"])
-    doc = {"format": "llo-expected/1", "settings": {k: cfg[k] for k in OWN}, "files": len(ranges),
+    doc = {"format": "llo-expected/1", "deciding": f"comparable, {cfg['comparable']['deciding']}", "settings": {k: cfg[k] for k in OWN}, "files": len(ranges),
            "population_sha256": X.sha(Path(table) / "population.parquet"), "sets": rows}
     J.write_json_atomic(Path(result), B.clean_json(doc))
     log(json.dumps(rows, indent=1))
@@ -199,35 +207,61 @@ def expected(table, ranges, cfg, result, log=print, workers=1):
 
 # ------------------------------------------------------------------ after the settings of step 6
 def committed_settings(path):
-    """The settings of step 6: a file of this repository, committed and unchanged."""
+    """The settings of step 6: a file of this repository, committed and unchanged, with all keys."""
     path = Path(path).resolve()
-    if not path.is_relative_to(testlock.ROOT) or not path.is_file():
+    if not path.is_relative_to(testlock.ROOT.resolve()) or not path.is_file():
         raise testlock.LockError("no settings of step 6")
     data = testlock._lf(path.read_bytes())
-    if testlock._blobs([f"HEAD:{path.relative_to(testlock.ROOT).as_posix()}"])[0] != data:
+    if testlock._blobs([f"HEAD:{path.relative_to(testlock.ROOT.resolve()).as_posix()}"])[0] != data:
         raise testlock.LockError("the settings of step 6 are not committed as they are")
     doc = json.loads(data)
-    if doc.get("format") != SETTINGS_FORMAT:
+    if not isinstance(doc, dict):
         raise testlock.LockError("no settings of step 6")
+    for k in KEYS:
+        if k not in doc:
+            raise testlock.LockError(f"the settings of step 6 have no {k}")
+        if k.endswith("sha256") and not (isinstance(doc[k], str) and re.fullmatch("[0-9a-f]{64}", doc[k])):
+            raise testlock.LockError(f"{k} in the settings of step 6 is no sha256")
     return doc
 
 
-def reveal(table, settings=SETTINGS, log=print):
-    want, path = committed_settings(settings), Path(table) / "search.parquet"
-    if want.get("search_sha256") != X.sha(path):
-        raise testlock.LockError("the settings of step 6 were committed for another search")
+def checked(table):
+    """The configuration of step 5, after a comparison of everything the settings of step 6 name with what is there."""
+    want, table = committed_settings(SETTINGS), Path(table)
+    raw = {k: testlock._lf(Path(p).read_bytes()) for k, p in (("s5_config_sha256", CONFIG), ("expected_sha256", EXPECTED))}
+    cfg, numbers = (json.loads(b) for b in raw.values())
+    have = {"format": SETTINGS_FORMAT, "search_sha256": X.sha(table / "search.parquet"),
+            **{k: hashlib.sha256(b).hexdigest() for k, b in raw.items()}, "deciding_case": cfg["comparable"]["deciding"]}
+    for k, v in have.items():
+        if want[k] != v:
+            raise testlock.LockError(f"{k} in the settings of step 6 is not that of the file or configuration in use")
+    own, pop = {k: cfg[k] for k in OWN}, X.sha(table / "population.parquet")
+    lock = json.loads((table / "search" / P.LOCK).read_text(encoding="utf-8"))
+    for name, d in (("search", lock), ("expected number", numbers)):
+        if d["settings"] != own:
+            raise testlock.LockError(f"{name}: computed with other settings")
+        if d["population_sha256"] != pop:
+            raise testlock.LockError(f"{name}: population with another sha256")
+    return cfg
+
+
+def reveal(table, log=print):
+    cfg, path = checked(table), Path(table) / "search.parquet"
     d = sample.table(path, total=True).to_pandas()
-    d = d.merge(population(table, ["source_id", "file", *PLACE]), "left", "source_id")
-    cfg = Y.load_config(CONFIG)
+    d = d.merge(population(table, ["source_id", "file", *PLACE]), "left", "source_id", validate="one_to_one")
+    first = cfg["comparable"]["deciding"]
     same = S.comparable(d, cfg["comparable"])
+    same = {first: same.pop(first), **same}
     for k, m in same.items():
         d[k] = m
     s = d[d.selected]
     c, left = cfg["search"], ~d.cut_neighbour
-    log(json.dumps({"selected": int(s.ruwe_given.sum()), "selected, missing RUWE allowed": len(s),
+    log(json.dumps({f"deciding: selected, comparable, {first}": int(s[first].sum()),
+                    "selected": int(s.ruwe_given.sum()), "selected, missing RUWE allowed": len(s),
                     "removed by the rule on faint visits": int(((d.L >= c["level"]) & (d.n_faint_out > c["max_faint_out"]) & left & d.ruwe_given).sum()),
-                    **{f"selected, comparable, {k}": int(s[k].sum()) for k in same}}, indent=1))
-    log(s[["source_id", "file", "ruwe_given", *same, "L", "depth", "duration", "t_first", "t_last", "median"]].to_string(index=False))
+                    "side information, not deciding": {f"selected, comparable, {k}": int(s[k].sum()) for k in same if k != first}}, indent=1))
+    log(s[["source_id", "file", "ruwe_given", *same, "L", "depth", "duration", "t_first", "t_last", "median"]].rename(
+        columns={k: f"{k} ({'deciding' if k == first else 'side'})" for k in same}).to_string(index=False))
     return s
 
 
@@ -254,19 +288,20 @@ def main(argv=None):
     ap.add_argument("--table", type=Path, required=True)
     ap.add_argument("--files")
     ap.add_argument("--config", type=Path, default=CONFIG)
-    ap.add_argument("--settings", type=Path, default=SETTINGS)
     ap.add_argument("--t015", type=Path, default=R15.DEFAULT_OUT)
     ap.add_argument("--result", type=Path)
     ap.add_argument("--workers", type=int, default=1)
     a = ap.parse_args(argv)
     if a.cmd in ("search", "expected") and a.files is None or a.cmd == "expected" and a.result is None:
         ap.error("--files (and --result) needed")
+    if a.cmd == "reveal" and a.config != CONFIG:
+        ap.error("reveal takes the configuration of the repository")
 
     def log(s):
         print(s, flush=True)
     try:
         if a.cmd == "reveal":
-            reveal(a.table, a.settings, log)
+            reveal(a.table, log)
         elif a.cmd == "check-s1":
             check_s1(a.table, a.t015, log)
         else:
