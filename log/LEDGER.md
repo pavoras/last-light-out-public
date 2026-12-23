@@ -195,3 +195,10 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Cuts compared, fixed before the count: (a) any source within 2.5 arcsec, or one within 5 arcsec brighter than G + 1 (the cut planned for the population); (b) any source within 5 arcsec (as in the published comparison sample); (c) any within 2.5 arcsec, or one within 5 arcsec brighter than G + 2.5. Given in total, by G, and for the sun-like quiet stars of T017 (colour as observed).
 - End condition: fewer than 3 million population stars left in the open 10 % sample under cut (a), scaled from 5.0 million. For the comparison subset: fewer than 0.35 million left in the test files under cut (b).
 - Outcome: open.
+
+## T019: can a rule on faint visits outside the run separate single dims? (2026-12-23)
+- Reason: the four population stars left at L >= 5 in T015 have 3-8 faint visits outside their run, and ten of the eleven at L >= 4 have at least three. They are recurrent, mostly eclipsing binaries. A rule "at most one faint visit outside the run" would leave none of the four. This was seen on the development cells, so it is a design choice and proves nothing there.
+- Question, first part: what would the rule cost in ordinary stars? Counted in the 950 population stars of T016 (32 or more visits, no dim planted): visits fainter than the star's median by 0.07 mag or more and by three times the predicted error, widened by the star's own scatter factor if that is above one.
+- Second part, with planted dims by the T016 code: share of recovered dims lost by the rule, because visits of the dim itself can fall outside the run. Part of the veto prices (plan step 3).
+- Condition for use: total cost at most 5 % of the recovered dims, for both shapes. The statement then covers single dims only.
+- Outcome: open.
