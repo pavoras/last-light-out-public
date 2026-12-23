@@ -169,6 +169,24 @@ def test_long_replies_divide_the_range(monkeypatch):
     assert all(b[0] == a[1] + 1 and b[0] % (1 << S.JOIN) == 0 for a, b in zip(done, done[1:]))
 
 
+def test_sources_beyond_the_edge_need_their_last_row(monkeypatch):
+    asked, whole = [], [True]
+
+    def ask(q, *a):
+        asked.append(q)
+        d = pd.DataFrame({"source_id": [5 << S.FINE, 77], "ra": 1., "dec": 1., "g": 1.})
+        return d if whole[0] else d.iloc[:1]
+    monkeypatch.setattr(N.Y, "ask", ask)
+    px = np.r_[5, 6, np.arange(10, 10 + 2 * N.RANGES, 2)]
+    d = N.sources(px, 77, None, CFG)
+    assert len(asked) == 2 and d.source_id.tolist() == [5 << S.FINE, 77]
+    assert f"BETWEEN {5 << S.FINE} AND {(7 << S.FINE) - 1}" in asked[0]
+    whole[0] = False
+    with pytest.raises(B.ChainError, match="last row"):
+        N.sources(px, 77, None, CFG)
+    assert len(N.sources(px[:0], 77, None, CFG)) == 0
+
+
 # ------------------------------------------------------------------ comparable, expected
 def test_comparable():
     from t017_subset import av

@@ -8,7 +8,7 @@
 fetch  per file one query that joins the stars with a parallax with the sources of the same level-9 pixel within
        5.4 arcsec, and one for the few level-12 pixels beyond the edge of such a pixel. A synchronous reply can be cut
        off without an error: every star comes with itself as its last row, so that each population star without this
-       row shows a cut reply. Replies at the row limit, or stopped by the time limit, divide the range.
+       row shows a cut reply; the second query ends with the row of one star of the file. Replies at the row limit, or stopped by the time limit, divide the range.
        Sources in held-out cells are dropped on receipt and counted, as in T018.
 table  population.parquet = stars.parquet with ``cut_neighbour`` and ``any_5arcsec``, and the counts.
        ``--not-applied`` (S1 only, for the rehearsal): both columns False, nothing is fetched
@@ -38,6 +38,7 @@ FORMAT = "llo-neighbours/1"
 JOINED = ["star", "apart", "source_id", "dist", "g"]
 SINGLE = ["source_id", "ra", "dec", "g"]
 RADIUS = 0.0015             # degrees
+RANGES = 400                # ranges of ids in one query
 
 
 def pairs_query(first, last, min_snr):
@@ -65,22 +66,24 @@ def joined(first, last, manifest, cfg):
     return d
 
 
-def sources(px, manifest, cfg):
-    """All sources of level-12 pixels, compared with their count."""
+def sources(px, mark, manifest, cfg):
+    """All sources of level-12 pixels; ``mark``: the id of a star, whose row ends every reply."""
     import pandas as pd
     parts, cuts = [], np.r_[0, np.flatnonzero(np.diff(px) != 1) + 1, len(px)]
     runs = [(px[a] << S.FINE, (px[b - 1] + 1 << S.FINE) - 1) for a, b in zip(cuts, cuts[1:])] if len(px) else []
-    for i in range(0, len(runs), 200):
-        w = "FROM gaiadr4.gaia_source WHERE " + " OR ".join(f"source_id BETWEEN {a} AND {b}" for a, b in runs[i:i + 200])
-        n = int(Y.ask("SELECT COUNT(*) AS n " + w, manifest, cfg, ["n"]).n.iloc[0])
+    for i in range(0, len(runs), RANGES):
+        w = " OR ".join([f"source_id BETWEEN {a} AND {b}" for a, b in runs[i:i + RANGES]] + [f"source_id = {mark}"])
         for _ in range(3):
-            d = Y.ask("SELECT source_id, ra, dec, phot_g_mean_mag AS g " + w, manifest, cfg, SINGLE)
-            if len(d) == n:
+            d = Y.ask("SELECT source_id, ra, dec, phot_g_mean_mag AS g FROM gaiadr4.gaia_source "
+                      f"WHERE {w} ORDER BY ABS(source_id - {mark}) DESC", manifest, cfg, SINGLE)
+            if len(d) and int(d.source_id.iloc[-1]) == mark:
                 break
         else:
-            raise B.ChainError(f"{len(d)} rows received, {n} counted")
+            raise B.ChainError("a reply without its last row")
         parts.append(d)
-    return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame({k: np.empty(0, np.int64 if k == "source_id" else float) for k in SINGLE})
+    if not parts:
+        return pd.DataFrame({k: np.empty(0, np.int64 if k == "source_id" else float) for k in SINGLE})
+    return pd.concat(parts, ignore_index=True).drop_duplicates("source_id")
 
 
 def match(stars, d, n, over, cfg):
@@ -117,7 +120,7 @@ def fetch(ranges, out, cfg, log=print):
             continue
         stars = sample.table(Path(out) / "stars" / f"{stem}.parquet", columns=["source_id", "ra", "dec", "g_cat"]).to_pandas()
         over = S.beyond(stars.source_id.to_numpy(), stars.ra.to_numpy(), stars.dec.to_numpy())
-        tab, counts = match(stars, joined(a, b, manifest, cfg), sources(np.unique(over[1]), manifest, cfg), over, cfg)
+        tab, counts = match(stars, joined(a, b, manifest, cfg), sources(np.unique(over[1]), int(stars.source_id.iloc[0]), manifest, cfg), over, cfg)
         J.write_json_atomic(folder / f"{stem}.json", counts)
         tmp = B.tmp_path(path)
         tab.to_parquet(tmp)

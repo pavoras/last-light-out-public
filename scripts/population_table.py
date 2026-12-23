@@ -252,7 +252,7 @@ def stars_of(job):
     chain, out, stem, files, salt, cfg = job
     folder = Path(out) / "stars"
     path = folder / f"{stem}.parquet"
-    if path.is_file() or (folder / f"{stem}.json").is_file() and EMPTY in sample.doc(folder / f"{stem}.json"):
+    if path.is_file():
         return False
     d = sample.table(Path(out) / "catalogue" / f"{stem}.parquet").to_pandas()
     model, tcfg, rows, lens, sers, counts, seen = X.model(), Q.load_config(), [], [], [], {}, 0

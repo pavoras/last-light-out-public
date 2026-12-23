@@ -596,6 +596,10 @@ ALLOW = {
         scripts/population_table.py:load_config read_text
         scripts/population_table.py:file_list read_text
         scripts/population_table.py:used open
+        scripts/population_table.py:visit_files read_text
+        scripts/run_search.py:expected read_text
+        scripts/run_search.py:committed_settings read_bytes
+        scripts/run_search.py:check_s1 read_text
         src/lastlightout/detect.py:load_config open
         src/lastlightout/f3run.py:load_config open
         src/lastlightout/runstat.py:load_rule open
