@@ -1,0 +1,31 @@
+{
+ "files": {
+  "EpochPhotometry_3321_001_021": {
+   "reduced_sha256": "5ffc86abbac726c2ba8037486f38ef77409b5a1cb0d8303850b5d1ed372a140a",
+   "values": {
+    "EpochPhotometry_3321_001_021.dev.d.parquet": "de0d2405ee64873bd7c08f4c03b8484dac87e4895a6895547361aaeed5fedd00",
+    "EpochPhotometry_3321_001_021.dev.s2acc.npz": "c90bbee7c57913de503ace2f6d66a554589ba26c73c2f14ece42c38c743d59f6",
+    "EpochPhotometry_3321_001_021.dev.src.parquet": "f3f44085f4e3dbb9cac107d0ccea81a999f72a74d0c250257a64fea23365c25a",
+    "EpochPhotometry_3321_001_021.dev.v.parquet": "8fb6d53bf3809ff9790cd6cfbdf2ad0385dda179e1f5c74fd3b4c929171db435",
+    "EpochPhotometry_3321_001_021.val.d.parquet": "1f49dc0a99452304a1b75c75ca9b47e3ba68ae00e97f1e5620d7c5b908f9885f",
+    "EpochPhotometry_3321_001_021.val.s2acc.npz": "72168596368c5020638932f55bf1818c3648b8cdf85d2c62f37548355f6d2374",
+    "EpochPhotometry_3321_001_021.val.src.parquet": "e06a5ef7b9abed8625385bf1dba2366a53c01e7d933138b75573f74f2f40c833",
+    "EpochPhotometry_3321_001_021.val.v.parquet": "ee3336d132da944cc9214dfe573c99a58a9b427dda43f761a86c2121e7dbbf68"
+   }
+  },
+  "EpochPhotometry_801121_001_019": {
+   "reduced_sha256": "5c48c366e1ea875997e289203ad5545b44c5349958b69ccd0c18a6e3a733d3b2",
+   "values": {
+    "EpochPhotometry_801121_001_019.dev.d.parquet": "a9d83ab51f878f4aa609e5075a9067366dc517430c78be2196a62d8534de63aa",
+    "EpochPhotometry_801121_001_019.dev.s2acc.npz": "d8a56b94a8728707a446a83ae5ea08e3b913e4d040b3e6ab962b1269db0309b7",
+    "EpochPhotometry_801121_001_019.dev.src.parquet": "301dcf8663666ee9951eaa451652193e4b09f503afda25cf2a373472ca4dafa1",
+    "EpochPhotometry_801121_001_019.dev.v.parquet": "94f6b0a507d6cb1dd818b0c89daaf9a08402a2dee3ea0a4a59111c84357cd7f7",
+    "EpochPhotometry_801121_001_019.val.d.parquet": "c01f74bb0bb54f072684485a4f0b93783fe1121620d444cf1880106fdec0173f",
+    "EpochPhotometry_801121_001_019.val.s2acc.npz": "d52765e4a1a854af3adba61e17c26b9d64f22b5870dd69cf4ca6bcee96c9d26a",
+    "EpochPhotometry_801121_001_019.val.src.parquet": "0574f6aecc0b80e99607616cf40830604c64df67289f8cba56019ee76782dfb7",
+    "EpochPhotometry_801121_001_019.val.v.parquet": "dc9c1ad9537cf58b16e35a897c23949c12d50e53ddc05b08fff018360a527c61"
+   }
+  }
+ },
+ "format": "llo-kaggle-reference/1"
+}
