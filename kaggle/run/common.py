@@ -56,7 +56,7 @@ def unpack(path, info, out) -> None:
 def reports(folder, stage) -> list[tuple[Path, dict]]:
     """(folder, report) of all attached outputs of a stage."""
     out = []
-    for path in sorted(Path(folder).rglob(REPORT)):
+    for path in sorted(Path(d) / REPORT for d, _, names in os.walk(folder, followlinks=True) if REPORT in names):
         doc = read_json(path)
         if doc.get("format") == f"llo-kaggle-{stage}/1":
             out.append((path.parent, doc))

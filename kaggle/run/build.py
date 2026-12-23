@@ -3,11 +3,14 @@
     py kaggle/run/build.py manifest --queue C:/pool/queue.sqlite --out FILE.csv
     py kaggle/run/build.py series --name s5a --commit COMMIT --manifest FILE.csv --m1 DIR --cut-cells FILE [--shards 2]
                                   [--only STEM ...] [--after KERNEL ...]
+    py kaggle/run/build.py chain  --name s5b --commit COMMIT --manifest FILE.csv --m1 DIR --cut-cells FILE --commands FILE.json
+                                  --after KERNEL ... [--add NAME=PATH ...]
 
 run.bin is a tar with the repository (git bundle with the history up to COMMIT), the inputs and a list of their
 sha256; its own sha256 stands in the kernel. The folders go to ``--dist`` (default kaggle/run/dist/NAME). The
 commands to upload them are printed; nothing is sent from here. ``--after``: kernels whose finished output is
-attached; the files they have done are left out.
+attached; ``series`` leaves out the files they have done, ``chain`` works on them. The file of ``--commands`` is a
+list of lists (script and arguments, see chain.py); ``--add`` puts a further file or folder into run.bin as {run}/NAME.
 """
 from __future__ import annotations
 
@@ -131,19 +134,22 @@ def main(argv=None) -> int:
     m = sub.add_parser("manifest")
     m.add_argument("--queue", type=Path, required=True)
     m.add_argument("--out", type=Path, required=True)
-    s = sub.add_parser("series")
-    s.add_argument("--manifest", type=Path, required=True)
-    s.add_argument("--m1", type=Path, default=M1)
-    s.add_argument("--cut-cells", type=Path, default=CUTS)
+    s, c = sub.add_parser("series"), sub.add_parser("chain")
     s.add_argument("--shards", type=int, default=2)
-    s.add_argument("--role", default="open")
-    s.add_argument("--only", nargs="*", default=[])
     s.add_argument("--workers", type=int, default=4)
     s.add_argument("--batch", type=int, default=8)
     s.add_argument("--memory", type=int, default=7_000_000_000, help="bytes for downloads and reductions")
     s.add_argument("--min-free-gb", type=float, default=2.0)
     s.add_argument("--stop-h", type=float, default=10.75)
-    for p in (s,):
+    c.add_argument("--commands", type=Path, required=True)
+    c.add_argument("--add", nargs="*", default=[], metavar="NAME=PATH")
+    c.add_argument("--stop-h", type=float, default=11.0)
+    for p in (s, c):
+        p.add_argument("--manifest", type=Path, required=True)
+        p.add_argument("--m1", type=Path, default=M1)
+        p.add_argument("--cut-cells", type=Path, default=CUTS)
+        p.add_argument("--role", default="open")
+        p.add_argument("--only", nargs="*", default=[])
         p.add_argument("--name", required=True)
         p.add_argument("--commit", default="HEAD")
         p.add_argument("--after", nargs="*", default=[])
@@ -157,12 +163,23 @@ def main(argv=None) -> int:
         listing = {r["md5_listing_sha256"] for r in csv.DictReader(f)}
     if len(listing) != 1:
         raise SystemExit("one checksum list expected")
+    inputs = {"manifest.csv": a.manifest, "m1": a.m1, "cut_cells.csv": a.cut_cells}
+    if a.cmd == "chain":
+        import chain as H
+        commands = json.loads(a.commands.read_text(encoding="utf-8"))
+        for command in commands:
+            H.fill(command, {})
+        add = dict(x.split("=", 1) for x in a.add)
+        if set(add) & set(inputs) or not a.after:
+            raise SystemExit("--add takes new names, --after the kernels with the series")
+        folders(a.dist, a.name, inputs | {n: Path(p) for n, p in add.items()}, a.commit,
+                {"": {"role": a.role, "only": a.only, "commands": commands, "stop_h": a.stop_h}}, "chain", a.after)
+        return 0
     settings = {"role": a.role, "only": a.only, "workers": a.workers, "threads": 2, "batch": a.batch,
                 "memory_bytes": a.memory, "min_free_gb": a.min_free_gb, "stop_h": a.stop_h,
                 "md5_listing_sha256": listing.pop()}
     kernels = {f"-{k}": {**settings, "shard": [k, a.shards]} for k in range(a.shards)}
-    folders(a.dist, a.name, {"manifest.csv": a.manifest, "m1": a.m1, "cut_cells.csv": a.cut_cells}, a.commit, kernels,
-            "series", a.after)
+    folders(a.dist, a.name, inputs, a.commit, kernels, "series", a.after)
     return 0
 
 

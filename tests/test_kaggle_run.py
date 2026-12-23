@@ -150,3 +150,23 @@ def test_kernel_template_is_filled(tmp_path):
     assert C.sha256(tmp_path / "dist" / "t" / "data" / "run.bin") in text and build.git("rev-parse", "HEAD") in text
     meta = json.loads((k / "kernel-metadata.json").read_text())
     assert meta["is_private"] is True and meta["kernel_sources"] == ["o/k"]
+
+
+def test_chain_commands_are_programs_of_the_repository_and_open_nothing(tmp_path):
+    import chain as H
+    got = H.fill(["scripts/noise_widths.py", "--table", "{table}/x"], {"table": tmp_path})
+    assert got == ["scripts/noise_widths.py", "--table", f"{tmp_path}/x"]
+    for bad in (["scripts/run_search.py", "reveal", "--table", "{table}"], ["../x.py"], ["scripts/none.py"], ["-c", "1"]):
+        with pytest.raises(ValueError):
+            H.fill(bad, {})
+    assert H.run_command(["-c", "import time; time.sleep(30)"], 1) == -1
+    assert H.run_command(["-c", "raise SystemExit(3)"], 30) == 3
+
+
+def test_chain_refuses_missing_series(tmp_path):
+    import chain as H
+    (tmp_path / "in").mkdir()
+    write_manifest(tmp_path / "manifest.csv", ROLES["open"][:2])
+    cfg = {"run": tmp_path, "role": "open", "only": [], "input": tmp_path / "in", "bin": {"m1": "a", "cut_cells.csv": "b"}}
+    with pytest.raises(SystemExit, match="2 files without series"):
+        H.take_series(cfg, tmp_path / "chain")

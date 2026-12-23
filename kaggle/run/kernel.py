@@ -27,6 +27,18 @@ def sh(*args, **kw):
     return subprocess.run(args, check=True, text=True, **kw)
 
 
+def download(*args):
+    """A command that needs the network, up to four times."""
+    for wait in (20, 60, 120, None):
+        try:
+            return sh(*args)
+        except subprocess.CalledProcessError:
+            if wait is None:
+                raise
+            say(f"failed, again in {wait} s")
+            time.sleep(wait)
+
+
 def find_bin():
     for folder, _, names in os.walk(INPUT, followlinks=True):
         if "run.bin" in names:
@@ -65,12 +77,12 @@ def python(repo):
         return sys.executable
     uv = shutil.which("uv")
     if uv is None:
-        sh(sys.executable, "-m", "pip", "install", "-q", "uv")
+        download(sys.executable, "-m", "pip", "install", "-q", "uv")
         uv = shutil.which("uv") or os.path.join(os.path.dirname(sys.executable), "uv")
     env = os.path.join(SCRATCH, "env")
     path = os.path.join(env, "Scripts", "python.exe") if os.name == "nt" else os.path.join(env, "bin", "python")
-    sh(uv, "venv", "-q", "--managed-python", "--python", version, env)
-    sh(uv, "pip", "install", "-q", "--only-binary", ":all:", "--python", path, "-r", wanted)
+    download(uv, "venv", "-q", "--clear", "--managed-python", "--python", version, env)
+    download(uv, "pip", "install", "-q", "--only-binary", ":all:", "--python", path, "-r", wanted)
     sh(path, *check)
     say(f"environment with Python {version} and the pinned packages")
     return path
