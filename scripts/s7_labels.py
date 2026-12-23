@@ -339,6 +339,8 @@ def label(out, role, lock=None, result=None):
     archive_rows = {t: frame(out / f"{t}.parquet", lock) for t in TABLES}
     ang, known, res = frame(out / "angles.parquet", lock), published(cfg, lock), []
     for m, v in load(out, role, lock):
+        if m["group"] == "flat":            # controls of the inspection have no run
+            continue
         sid = m["source_id"]
         a = ang[ang.source_id == sid]
         names, values = labels_of(v, sid, {t: r[r.source_id == sid] for t, r in archive_rows.items()},
