@@ -270,7 +270,8 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Order: the search writes its list and prints a hash only. The settings and results of the completeness and the number expected from random order are fixed and committed before the number of selected stars is read.
 - Reported: stars at each cut, noise widths by brightness, density and ecliptic latitude against S1, stars searched, expected number, then the survivors.
 - Already done when this was written: one file, the largest at hand, was turned into visit series as a test of the program; the search was not run on it.
-- Outcome: open.
+- Outcome, first part (2026-12-23, before the neighbour cut and the search): the 1,818 files hold 5,374,177 stars in the visit files; 172 files have no star that qualifies. 3,677,887 stars pass the parallax and have 32 visits or more, 3,219,004 of these lie on the main sequence, 2,987,418 have a RUWE below 1.4, and 178,156 more have no RUWE (`experiments/S5/population.json`). The noise widths are those of S1: over 125 cells of brightness, density and latitude the ratio of the median widths is 0.86-1.14, 0.95-1.03 for the middle 90 % of the cells, and 0.98-1.00 by brightness alone (`experiments/S5/noise.json`).
+- Outcome, neighbour cut and search: open.
 
 ## T025: colour label with the typical error of the band, on a fresh draw (2026-12-23)
 - Reason: T023. The rule is fixed as it stands in the code of T023 (second form) and is not changed.
