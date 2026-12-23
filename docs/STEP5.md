@@ -2,7 +2,7 @@
 
 The 1,818 open files of the extension (`docs/TEST_FILES.md`) go through the same chain as S1, with the settings frozen on S1: visit series, population table with neighbour cut, run statistic. Settings: `experiments/S5/config.json`. The number and the identity of the selected stars stay closed until the settings of step 6 are committed.
 
-`CHAIN` is the root of the visit series of the extension, `TABLE` a folder outside the repository, `M1` the frozen settings of S1 (content hash in the configuration). `open` stands for all open files, taken from the split; test files are refused by name before a byte is read.
+`CHAIN` is the root of the visit series of the extension, `TABLE` a folder outside the repository, `M1` the frozen settings of S1 (content hash in the configuration). `open` stands for all open files, taken from the split; test files are refused by name before a byte is read, unless they are named with a lock (section "Test files").
 
 ## Commands in order
 
@@ -17,7 +17,7 @@ The 1,818 open files of the extension (`docs/TEST_FILES.md`) go through the same
 | 6 | `neighbour_cut.py table --out TABLE --files open --result experiments/S5/neighbours.json` | 4, 5 | `TABLE/population.parquet`, counts |
 | 7 | `run_search.py search --table TABLE --files open` | 3, 6 | `TABLE/search`, `TABLE/search.parquet`; prints its sha256 |
 | 8 | `run_search.py expected --table TABLE --files open --result experiments/S5/expected.json` | 3, 6, 7 | `TABLE/expected`, expected numbers |
-| 9 | after step 6 is fixed: `run_search.py reveal --table TABLE` | 6, 7 | the selected stars, on the screen |
+| 9 | after step 6 is fixed: `run_search.py reveal --table TABLE` | 6, 7 | the selected stars, on the screen and in `TABLE/survivors.parquet` |
 
 Every step works file by file and goes on where it was stopped. Steps 1, 3, 7 and 8 run in one process unless `--workers` says otherwise. Step 1 needs all open files in reduced form; files that were fetched unreduced have to be reduced first. With `--partial` it computes those that are there, and the same command adds the others later. In step 2 a file with as many stars as fit in one reply (50,000) or more is asked for in parts. Step 2 needs only `CHAIN/m1`; the steps after it need the series of all files.
 
@@ -50,9 +50,45 @@ Step 7 prints the end of its work and the sha256 of `search.parquet`, nothing el
 
 All five files have to be committed and unchanged on disk. Hashes of files in the repository are those of the committed bytes (`git show HEAD:FILE | sha256sum`). Population table, neighbours, search and expected number must have been made with the settings of that configuration, and search and expected number with the code in use, committed, and from the present population table.
 
-Every opening is written to `TABLE/revealed.jsonl` with time, commit and all hashes. The list can be opened again with the same files; with others it is refused. The number of selected stars in the deciding set is printed first, the other cases of dust apart from it and marked as not deciding.
+Every opening is written to `TABLE/revealed.jsonl` with time, commit and all hashes. The list can be opened again with the same files; with others it is refused. The selected stars, with all columns that are printed, are then also written to `TABLE/survivors.parquet`, the input of the labels. The number of selected stars in the deciding set is printed first, the other cases of dust apart from it and marked as not deciding.
 
 The file is not encrypted: this guards against a look by mistake, not against intent. Step 8 reports expected numbers from random orders only. No step prints a number of selected stars of the extension.
+
+## Test files
+
+The 1,116 test files take the same programs and the same code as the open files, with two more options at every command: `--files test --lock LOCK`. The table and the visit series get folders of their own, the results go to `experiments/S9/`.
+
+| Files | `--files` | Lock | Series | Parts of the split | Expected number of `reveal` |
+|---|---|---|---|---|---|
+| open files | `open` | none, refused | step 1 | both | `experiments/S5/expected.json` |
+| rehearsal | `rehearsal` | needed | those of S1, step 1 is left out | validation cells of S1 | `experiments/S8/expected.json` |
+| test files | `test` | needed | step 1 with `--files test --lock LOCK` | both | `experiments/S9/expected.json` |
+
+**The lock** is that of `docs/TEST_FILES.md`: committed, and valid for the code of `src/` and `scripts/` as it is on disk. Every step, the first included, demands these inputs (`src/lastlightout/lockedrun.py`), so that no file is opened with a lock that the last step would refuse:
+
+- `experiments/S5/config.json`, the only configuration that is taken;
+- `experiments/S6/settings.json` and the two completeness files that it names;
+- for the test files also the other inputs that the pre-registration names: `neighbours.json` and `expected.json` of `experiments/S5/`, the bootstrap values beside the completeness results, `labels.json` and `inspection.json` of `experiments/S7/`, `config.json` and `ending.json` of `experiments/S9/`; `selected_open.json` and `inspection_open.json` of `experiments/S7/` if they exist;
+- the pre-registration, a file of `prereg/` with `final_limit` in its name;
+- `experiments/T013/config.json`, `experiments/T015/config.json`, `experiments/S2P2/confirmation.json`, `experiments/S3/config.json` and the tables of `experiments/S2` that it names, which the chain reads.
+
+A test file that cannot be read at its source is left out by a new lock: `experiments/S9/left_out.json`, {file: reason}, is then an input as well. Every step leaves these files out, and the results name them (`files_left_out`); a file that is not a test file is refused. The number of files that every step expects follows from the lock; if the file is there and not an input, all steps refuse.
+
+All inputs should lie in the repository; one outside is named by its path on one computer, and the lock would not hold on another. The frozen settings of S1 and the list of cut cells are held by their hashes in `experiments/S5/config.json`.
+
+**What is bound to the lock.** Visit series, `run.lock` of every folder but the catalogue, and every result file carry the sha256 of the lock. A step refuses series or tables of another lock, of none, or of the rehearsal. The values of `TABLE/catalogue` come from `gaia_source`, not from light curves, and are not bound to the lock: they outlive a new one. A new lock after step 1 needs new series.
+
+**Openings.** Every program writes one line per test file and process to `experiments/S1X/openings.csv` before it reads the first byte. The file is part of the repository and is committed after each run.
+
+**Reveal.** `run_search.py reveal --table TABLE --files test --lock LOCK` asks for all that the open files need, except that the search is not the one named in the settings of step 6 and the expected number is the committed `experiments/S9/expected.json`, of all files that the lock names. The completeness of the test files, `experiments/S9/completeness_test.json` (`s6_completeness.py run --role test`), must be committed before: its role, the hashes of population table, search and settings, and the settings of the search must be those of the table that is opened, so that it cannot be computed after the number of selected stars is known. For the rehearsal the same holds with `experiments/S8/completeness_rehearsal.json` (role `s1`). It works once: the opening is written to `experiments/S9/revealed.jsonl`, which is committed; as long as that file exists every further call is refused. The stars are in `TABLE/survivors.parquet`. If the program stops between the record and the renaming of that file, the list is opened but not there; this has to be reported and decided on, not repaired in passing. For the rehearsal the record is `TABLE/revealed.jsonl`.
+
+**Rehearsal.** The validation cells of S1 run through steps 2 to 9 with `--chain` set to the chain of S1, a table folder of their own and the same kind of lock. The parts of the split are the only setting that is not that of the configuration; it is set in the code, and recorded in `run.lock`. The rehearsal writes nothing to `openings.csv`, since no test file is opened. If it leads to a change of code, a new lock is needed.
+
+**In a session on another computer.** Needed are a clone of the repository with its history (the lock is compared with the commit it names and with `HEAD`), the reduced files, `CHAIN/m1` and the list of cut cells. Only steps 2 and 5 use the network, and only to the archive. The clone writes `openings.csv` for itself: it is copied to the output of the session at the end, also after a failure, and its new lines are appended to the file in the repository and committed. Results for `experiments/` come back the same way. `reveal` runs in the main copy of the repository only, after both are committed; in a clone its record would be lost with the session.
+
+**Labels.** `t015_lookup.query` and `f1fetch.run_fetch` take `lock=` for the stars of test files. The requests go through `src/lastlightout/lockedarchive.py`, which records the opening before it asks.
+
+A synthetic repository with one file of each kind goes through rehearsal, test run and every refusal in `tests/test_lockedrun.py`.
 
 ## Checks on S1
 
