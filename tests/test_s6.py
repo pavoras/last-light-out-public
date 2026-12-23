@@ -129,11 +129,20 @@ def test_another_selection_is_refused(ready, capsys, monkeypatch):
     assert C.main(args(folder, config, out)) == 2 and "not that of the search" in capsys.readouterr().err
 
 
-def test_test_files_need_the_lock(ready, capsys):
+def test_test_files_need_the_lock(ready, capsys, monkeypatch):
+    """Test files are known by their source ids and by the names of the files; the role given must be theirs."""
     folder, _, config, git, out = ready
-    p = folder / "population.parquet"
-    pd.read_parquet(p).assign(file=T5.TEST.rsplit("/", 1)[-1].removesuffix(".parquet")).to_parquet(p)
     git("add", "."), git("commit", "-m", "x")
-    assert C.main(args(folder, config, out, "test")) == 2 and not (out / "hosts.parquet").exists()
-    print(capsys.readouterr().err)
-    assert testlock.role(T5.TEST) == "test"
+    seen = []
+    monkeypatch.setattr(testlock, "require_open_ids", lambda ids, lock=None: seen.append(lock) or (_ for _ in ()).throw(testlock.LockedFile("ids")))
+    assert C.main(args(folder, config, out, "test")) == 2 and "ids" in capsys.readouterr().err and seen == [None]
+    seen.clear()
+    assert C.main([*args(folder, config, out, "test"), "--lock", "confirm.lock"]) == 2 and [str(x) for x in seen] == ["confirm.lock"]
+    monkeypatch.undo()
+
+
+def test_role_must_be_that_of_the_files(ready, capsys):
+    folder, _, config, git, out = ready
+    git("add", "."), git("commit", "-m", "x")
+    assert C.main(args(folder, config, out, "test")) == 2 and "other files than those of the role" in capsys.readouterr().err
+    assert not (out / "hosts.parquet").exists()
