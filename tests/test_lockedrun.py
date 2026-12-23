@@ -546,8 +546,9 @@ def test_test_files(repo):
     once.write_bytes(b"")
     repo.refused("opened before", *show)
     assert not (t2 / "survivors.parquet").exists()
-    once.write_bytes(keep)
-    assert "completion of an opening" in repo.ok(*show)
+    once.write_bytes(keep)                                          # its list was written: closed, also without the list
+    repo.refused("opened before, and written", *show)
+    assert not (t2 / "survivors.parquet").exists()
 
 
 def test_missing_test_file(repo):

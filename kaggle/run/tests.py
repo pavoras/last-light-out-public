@@ -19,7 +19,7 @@ sys.path.insert(0, str(HERE))
 
 import common as C  # noqa: E402
 
-FORMAT, PACKAGES = "llo-kaggle-tests/1", ("pytest==9.2.0", "matplotlib==3.11.2")
+FORMAT, PACKAGES = "llo-kaggle-tests/1", ("pytest==9.2.0", "matplotlib==3.11.2", "astropy==8.0.3", "astropy-healpix==2.0.1")
 
 
 def main(cfg) -> int:
@@ -27,7 +27,8 @@ def main(cfg) -> int:
     subprocess.run([uv, "pip", "install", "-q", "--python", sys.executable, *PACKAGES] if uv else
                    [sys.executable, "-m", "pip", "install", "-q", *PACKAGES], check=True)
     who = {f"GIT_{a}_{b}": v for a in ("AUTHOR", "COMMITTER") for b, v in (("NAME", "tests"), ("EMAIL", "tests@localhost"))}
-    who |= {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "init.defaultBranch", "GIT_CONFIG_VALUE_0": "main", "PYTHONDONTWRITEBYTECODE": "1"}
+    who["PYTHONDONTWRITEBYTECODE"] = "1"
+    subprocess.run(["git", "-C", str(C.ROOT), "branch", "-f", "main"], check=False)      # some tests clone it and ask for main
     out = Path(cfg["output"]) / "tests"
     out.mkdir()
     names = cfg.get("tests") or sorted(p.name for p in (C.ROOT / "tests").glob("test_*.py"))
