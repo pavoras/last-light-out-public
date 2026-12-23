@@ -11,7 +11,8 @@ stars      the same stars in the V files: those T015 counts, with their visits; 
 table      stars.parquet (one row per star, no visits) and the counts
 
 ``--files``: archive paths, one per line (default: S1), or ``open`` for the open files of the extension. Test files
-are refused (``testlock``). ``--chain``: root of the run with the V files (folders m1, j2) of the same files; that
+are refused (``testlock``), except with ``--files test --lock PATH``; ``--files rehearsal --lock PATH`` is the same
+run on the validation cells of S1 (``lockedrun``). A table of either belongs to its lock. ``--chain``: root of the run with the V files (folders m1, j2) of the same files; that
 of the extension is written by ``extension_series.py`` and needs a configuration with ``m1_sha256`` and
 ``cut_cells_sha256``. ``parts`` in the configuration: parts of the sky split that belong to the population, for S1
 the development cells only, whatever is asked for; the extension uses both. Every step goes on where it was
@@ -45,7 +46,7 @@ import t012 as P  # noqa: E402
 import t013 as Q  # noqa: E402
 import t015_lookup as L  # noqa: E402
 import t016_forecast as X  # noqa: E402
-from lastlightout import archive, holdout, sample, t016 as W, testlock, vproduct as VP  # noqa: E402
+from lastlightout import archive, holdout, lockedrun as LR, sample, t016 as W, testlock, vproduct as VP  # noqa: E402
 
 EMPTY, MANY = "files without a star", 1000
 STEP, FORMAT = "population", "llo-population/1"
@@ -63,16 +64,33 @@ def load_config(path=CONFIG):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def file_list(path):
-    """{stem: (first id, last id)} of the listed files; a test file is refused."""
-    if str(path) == "open":
+def held(files, lock, config):
+    """The checked lock of the final run or of its rehearsal; None for all other files, which take no lock."""
+    used = [Q.CONFIG, X.R15.CONFIG, P.MODEL, *(p for p in VP.config_files(X.R15.RULE) if p.is_file())]
+    return LR.held(files, lock, config, used)
+
+
+def given(files, config, lock):
+    """(configuration, checked lock or None). The rehearsal takes the validation cells, nothing else."""
+    lock, cfg = held(files, lock, config), load_config(config)
+    return ({**cfg, "parts": ["val"]} if str(files) == "rehearsal" else cfg), lock
+
+
+def file_list(path, lock=None):
+    """{stem: (first id, last id)} of the listed files; a test file is refused without a lock."""
+    if str(path) in LR.KINDS:
+        if lock is None:
+            raise testlock.LockedFile(f"--files {path} needs --lock")
+        names = LR.files_of(path, lock)
+    elif str(path) == "open":
         names = [p for p, role in testlock.roles().values() if role == "open"]
     else:
         names = [x.strip() for x in Path(path).read_text(encoding="ascii").splitlines() if x.strip()]
     lo, hi, paths, _ = testlock.ranges()
     at, out = {p: i for i, p in enumerate(paths)}, {}
     for n in names:
-        testlock.require_open(n)
+        if str(path) != "test":             # those are recorded when they are read
+            testlock.require_open(n)
         i = at[testlock.file_of(n)[0]]
         out[PurePosixPath(n).stem] = (int(lo[i]), int(hi[i]))
     if len(out) != len(names) or not out:
@@ -81,14 +99,14 @@ def file_list(path):
 
 
 def extension(files):
-    """False for files of S1, True for open files of the extension; a mixture is refused."""
+    """False for files of S1, True for open files or for test files of the extension; a mixture is refused."""
     roles = {testlock.role(f) for f in files}
-    if roles not in ({"s1"}, {"open"}):
-        raise B.ChainError("files of one kind only: S1, or open files of the extension")
-    return roles == {"open"}
+    if roles not in ({"s1"}, {"open"}, {"test"}):
+        raise B.ChainError("files of one kind only: S1, open files or test files of the extension")
+    return roles != {"s1"}
 
 
-def visit_files(chain, files, git, cfg, series=True):
+def visit_files(chain, files, git, cfg, series=True, lock=None):
     """(stamps by stem, salt of the split) of the V files; for the extension without stamps if not ``series``.
     Those of the extension were made with the frozen settings of S1: its M1, the same for all files, and the list of
     cut cells of the extension."""
@@ -100,13 +118,17 @@ def visit_files(chain, files, git, cfg, series=True):
         def check(stem, st):
             if any(st["want"].get(k) != v for k, v in want.items()):
                 raise B.ChainError("x: visit series of other settings")
+            if lock is not None and st.get("record", {}).get("lock_sha256") != lock.sha256:
+                raise B.ChainError("x: visit series of another lock")
         if m1["content_sha256"] != want["m1_sha256"]:
             raise B.ChainError("the settings are not those frozen on S1")
         shards = [{"name": f"{f}.parquet"} for f in files]
-        j2 = B.shard_stamps(Path(chain) / "j2", "J2", shards, check) if series else None
+        j2 = B.shard_stamps(Path(chain) / "j2", "J2", shards, check, lock=lock) if series else None
         return j2, json.loads(Path(frozen).read_text(encoding="utf-8"))["devval_salt"]
-    if cfg.get("parts", ["dev"]) != ["dev"]:
-        raise B.ChainError("validation cells of S1")
+    if cfg.get("parts", ["dev"]) != (["dev"] if lock is None else ["val"]):
+        raise B.ChainError("validation cells of S1: only for the rehearsal, and nothing else there")
+    if lock is not None and B.m1_lineage(Path(chain) / "m1")[0]["content_sha256"] != cfg["m1_sha256"]:
+        raise B.ChainError("the settings are not those frozen on S1")
     _, j2, _, salt = Q.context(chain, git)
     if not set(files) <= set(j2):
         raise B.ChainError("files without visit series in this chain")
@@ -118,15 +140,15 @@ def settings(cfg):
     return {"format": FORMAT, "columns": COLUMNS, **keep, **X.R15.settings()}
 
 
-def start(chain, files, out, cfg, allow_dirty, series=True):
+def start(chain, files, out, cfg, allow_dirty, series=True, lock=None):
     Q.outside_repo(out)
     git = B.git_state(ENTRY)
     B.check_dirty(git, False, allow_dirty, STEP)
-    ranges = file_list(files)
-    j2, salt = visit_files(chain, ranges, git, cfg, series)
+    ranges = file_list(files, lock)
+    j2, salt = visit_files(chain, ranges, git, cfg, series, lock)
     P.lock(Path(out) / "catalogue", catalogue_lock(salt, cfg), create=not series)
     if series:
-        P.lock(out, {**settings(cfg), "code_sha256": git["code_sha256"]}, create=True)
+        P.lock(out, {**settings(cfg), "code_sha256": git["code_sha256"], **LR.mark(lock)}, create=True)
     return git, ranges, j2, salt
 
 
@@ -140,14 +162,17 @@ def catalogue_lock(salt, cfg):
             "parts": cfg.get("parts", ["dev"]), "salt": salt, "code_sha256": hashlib.sha256((code + own).encode()).hexdigest()}
 
 
-def made_with(out, cfg, ranges=()):
+def made_with(out, cfg, ranges=(), lock=None):
     """Refuse a folder of other settings; its code may be older. Returns the sha256 of that code, if it is stated.
-    The table of S1 files always is that of the development cells and has no settings of the extension."""
-    if ranges and not extension(ranges):
+    The table of S1 files always is that of the development cells and has no settings of the extension, except in a rehearsal.
+    A table made with a lock is used with that lock only, any other table without one."""
+    if lock is None and ranges and not extension(ranges):
         cfg = {"population": cfg["population"]}
-    lock = json.loads((Path(out) / P.LOCK).read_text(encoding="utf-8"))
-    code = lock.pop("code_sha256", None)
-    if lock != settings(cfg):
+    doc = json.loads((Path(out) / P.LOCK).read_text(encoding="utf-8"))
+    code = doc.pop("code_sha256", None)
+    if doc.pop("lock_sha256", None) != LR.mark(lock).get("lock_sha256"):
+        raise B.ChainError("the population table belongs to another lock, or to none")
+    if doc != settings(cfg):
         raise B.ChainError("the population table was made with other settings")
     return code
 
@@ -287,15 +312,15 @@ def stars_of(job):
     """The population stars of one file; False if they are there already."""
     import pandas as pd
     import pyarrow as pa
-    chain, out, stem, files, salt, cfg = job
+    chain, out, stem, files, salt, cfg, lock = job
     folder = Path(out) / "stars"
     path = folder / f"{stem}.parquet"
     if path.is_file():
         return False
-    d = sample.table(Path(out) / "catalogue" / f"{stem}.parquet").to_pandas()
+    d = sample.table(Path(out) / "catalogue" / f"{stem}.parquet", lock=lock).to_pandas()
     model, tcfg, rows, lens, sers, counts, seen = X.model(), Q.load_config(), [], [], [], {}, 0
     for part in cfg.get("parts", ["dev"]):
-        h, v = B.read_v_verified(Path(chain) / "j2", stem, part, files)
+        h, v = B.read_v_verified(Path(chain) / "j2", stem, part, files, lock=lock)
         check_part(h["source_id"].astype(np.int64), salt, part)
         seen += len(h["source_id"])
         if np.isin(h["source_id"], d.source_id.to_numpy()).any():
@@ -319,10 +344,10 @@ def stars_of(job):
     return True
 
 
-def stars(chain, ranges, j2, salt, out, cfg, log=print, workers=1):
+def stars(chain, ranges, j2, salt, out, cfg, log=print, workers=1, lock=None):
     (Path(out) / "stars").mkdir(exist_ok=True)
     t0, new = time.perf_counter(), 0
-    jobs = [(str(chain), str(out), stem, j2[stem]["files"], salt, cfg) for stem in ranges]
+    jobs = [(str(chain), str(out), stem, j2[stem]["files"], salt, cfg, LR.path(lock)) for stem in ranges]
     for i, done in enumerate(each(stars_of, jobs, workers)):
         new += done
         if done and (new == 5 or new % 40 == 0):
@@ -331,17 +356,17 @@ def stars(chain, ranges, j2, salt, out, cfg, log=print, workers=1):
 
 
 # ------------------------------------------------------------------ table
-def table(ranges, out, result, git, cfg, log=print):
+def table(ranges, out, result, git, cfg, log=print, lock=None):
     import pyarrow as pa
     out, counts, tabs = Path(out), {}, []
     for stem in ranges:
         for folder in ("catalogue", "stars"):
-            for k, n in sample.doc(out / folder / f"{stem}.json").items():
+            for k, n in sample.doc(out / folder / f"{stem}.json", lock=lock).items():
                 c = counts.setdefault(folder, {})
                 c[k] = c.get(k, 0) + n
-        if EMPTY in sample.doc(out / "stars" / f"{stem}.json"):
+        if EMPTY in sample.doc(out / "stars" / f"{stem}.json", lock=lock):
             continue
-        t = sample.table(out / "stars" / f"{stem}.parquet")
+        t = sample.table(out / "stars" / f"{stem}.parquet", lock=lock)
         tabs.append(t.select([c for c in t.column_names if not c.startswith("v_")]).append_column(
             "file", pa.array([stem] * t.num_rows, pa.string())))
     tab = pa.concat_tables(tabs, promote_options="permissive").combine_chunks()
@@ -353,10 +378,11 @@ def table(ranges, out, result, git, cfg, log=print):
         raise B.ChainError("rows and counts disagree")
     X.write_parquet(tab, out / "stars.parquet")
     requests, size = used(out / "catalogue_manifest.tsv")
-    doc = {"format": FORMAT, "code_sha256": git["code_sha256"], "settings": settings(cfg), "files": len(ranges),
+    doc = {"format": FORMAT, "code_sha256": git["code_sha256"], **LR.named(lock), "settings": settings(cfg), "files": len(ranges),
            "files_sha256": hashlib.sha256("".join(f"{s}\n" for s in ranges).encode()).hexdigest(),
            "requests": requests, "bytes": size, **counts, "stars_sha256": X.sha(out / "stars.parquet"),
            "_note": "before the neighbour cut"}
+    Path(result).parent.mkdir(parents=True, exist_ok=True)
     J.write_json_atomic(Path(result), B.clean_json(doc))
     log(json.dumps(doc, indent=1))
     return doc
@@ -371,6 +397,7 @@ def main(argv=None):
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--result", type=Path, help="table: JSON file for the counts")
     ap.add_argument("--workers", type=int, default=1, help="stars: number of processes")
+    ap.add_argument("--lock", type=Path, help="committed lock, for --files test or rehearsal")
     a = ap.parse_args(argv)
     if a.cmd == "table" and a.result is None:
         ap.error("table needs --result")
@@ -378,14 +405,14 @@ def main(argv=None):
     def log(s):
         print(s, flush=True)
     try:
-        cfg = load_config(a.config)
-        git, ranges, j2, salt = start(a.chain, a.files, a.out, cfg, False, a.cmd != "catalogue")
+        cfg, lock = given(a.files, a.config, a.lock)
+        git, ranges, j2, salt = start(a.chain, a.files, a.out, cfg, False, a.cmd != "catalogue", lock)
         if a.cmd == "catalogue":
             catalogue(ranges, salt, a.out, cfg, log)
         elif a.cmd == "stars":
-            stars(a.chain, ranges, j2, salt, a.out, cfg, log, a.workers)
+            stars(a.chain, ranges, j2, salt, a.out, cfg, log, a.workers, lock)
         else:
-            table(ranges, a.out, a.result, git, cfg, log)
+            table(ranges, a.out, a.result, git, cfg, log, lock)
     except (ValueError, KeyError, TypeError, OSError, RuntimeError, B.ChainError, J.DirtyTreeError) as exc:
         print(f"{STEP} refused: {exc}", file=sys.stderr)
         return 2

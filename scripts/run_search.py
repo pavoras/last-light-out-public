@@ -2,7 +2,7 @@
 
     py scripts/run_search.py search   --table DIR --files open [--config FILE] [--workers 1]
     py scripts/run_search.py expected --table DIR --files open [--config FILE] [--workers 1] --result FILE
-    py scripts/run_search.py reveal   --table DIR
+    py scripts/run_search.py reveal   --table DIR [--files open]
     py scripts/run_search.py check-s1 --table DIR [--t015 DIR]
 
 ``--table``: folder of ``population_table.py`` and ``neighbour_cut.py`` with population.parquet.
@@ -22,8 +22,15 @@ reveal    number and identity of the selected stars, those of the deciding compa
           the root of the repository) and their completeness_settings_sha256 and completeness_results_sha256. All five
           files must be committed and unchanged; hashes are those of the committed bytes. Table, neighbours, search
           and expected number must have been made with that configuration, the last two with the code in use. Every
-          opening is written to DIR/revealed.jsonl; one with other files or code than the first is refused
+          opening is written to DIR/revealed.jsonl; one with other files or code than the first is refused. The selected
+          stars with all printed columns then also stand in DIR/survivors.parquet
 check-s1  S1 only: the stars selected without the neighbour cut are those of T015 and T019, and their number that of T022
+
+``--files test --lock PATH`` and ``--files rehearsal --lock PATH`` (all but check-s1): the test files, or the validation
+cells of S1, with a committed lock (``lockedrun``). ``reveal`` then also needs their expected number, committed as the
+file of ``NUMBERS``, and their completeness, committed as the file of ``COMPLETE``, both of the table that is opened, and
+search, table and expected number of the same lock. It opens the list once: the test files are
+written down in ``ONCE``, in the repository, and a second time is refused.
 
 Both long steps go on where they were stopped, file by file. A folder belongs to one state of code and settings.
 """
@@ -50,13 +57,16 @@ import t012 as P  # noqa: E402
 import t013 as Q  # noqa: E402
 import t015_runs as R15  # noqa: E402
 import t016_forecast as X  # noqa: E402
-from lastlightout import sample, step5 as S, t016 as W, t022 as Z, testlock  # noqa: E402
+from lastlightout import lockedrun as LR, sample, step5 as S, t016 as W, t022 as Z, testlock  # noqa: E402
 
 CONFIG = ROOT / "experiments" / "S5" / "config.json"
 EXPECTED = ROOT / "experiments" / "S5" / "expected.json"
 SETTINGS = ROOT / "experiments" / "S6" / "settings.json"
 SETTINGS_FORMAT = "llo-step6/1"
-COMPLETENESS = ("completeness_settings", "completeness_results")
+COMPLETENESS = LR.COMPLETENESS
+NUMBERS = {"test": "experiments/S9/expected.json", "rehearsal": "experiments/S8/expected.json"}
+COMPLETE = {"test": "experiments/S9/completeness_test.json", "rehearsal": "experiments/S8/completeness_rehearsal.json"}
+ONCE = "experiments/S9/revealed.jsonl"
 KEYS = ("format", "search_sha256", "s5_config_sha256", "deciding_case", *COMPLETENESS,
         *(f"{k}_sha256" for k in COMPLETENESS), "expected_sha256")
 ENTRY = B.entry_of("run_search.py", "neighbour_cut.py", *(Path(p).name for p in Y.ENTRY))
@@ -66,35 +76,37 @@ FLAGS = ["source_id", "ruwe_given", "cut_neighbour", "any_5arcsec"]
 PLACE = ["ra", "dec", "bp_rp", "parallax"]
 
 
-def start(table, files, cfg, allow_dirty=False):
+def start(table, files, cfg, allow_dirty=False, lock=None):
     Q.outside_repo(table)
     git = B.git_state(ENTRY)
     B.check_dirty(git, False, allow_dirty, "search")
-    ranges = Y.file_list(files)
-    same_settings(table, cfg, ranges)
+    ranges = Y.file_list(files, lock)
+    same_settings(table, cfg, ranges, lock)
     pop = Path(table) / "population.parquet"
     folder = Path(table) / "search"
     P.lock(folder, {"format": "llo-search/1", "code_sha256": git["code_sha256"], "population_sha256": X.sha(pop),
-                    "settings": {k: cfg[k] for k in OWN}, **R15.settings()}, create=True)
+                    "settings": {k: cfg[k] for k in OWN}, **R15.settings(), **LR.mark(lock)}, create=True)
     return git, ranges
 
 
-def same_settings(table, cfg, ranges=()):
-    """Refuse a population table, or neighbours, of other settings than those of the configuration."""
-    Y.made_with(table, cfg, ranges)
-    lock = json.loads((Path(table) / "neighbours" / P.LOCK).read_text(encoding="utf-8"))
-    if any(lock.get(k) != v for k, v in N.settings(cfg).items()):
+def same_settings(table, cfg, ranges=(), lock=None):
+    """Refuse a population table, or neighbours, of other settings than those of the configuration, or of another lock."""
+    Y.made_with(table, cfg, ranges, lock)
+    doc = json.loads((Path(table) / "neighbours" / P.LOCK).read_text(encoding="utf-8"))
+    if any(doc.get(k) != v for k, v in N.settings(cfg).items()):
         raise B.ChainError("the neighbours were made with other settings")
+    if doc.get("lock_sha256") != LR.mark(lock).get("lock_sha256"):
+        raise B.ChainError("the neighbours belong to another lock, or to none")
 
 
-def series_of(table, stem):
+def series_of(table, stem, lock=None):
     """(ids, described run, merged series, rule) of the stars of one file; None for a file without a star."""
     path = Path(table) / "stars" / f"{stem}.parquet"
     if not path.is_file():
-        if Y.EMPTY in sample.doc(path.with_suffix(".json")):
+        if Y.EMPTY in sample.doc(path.with_suffix(".json"), lock=lock):
             return None
         raise B.ChainError("stars of a file are missing")
-    t = sample.table(path, columns=["source_id", "g", *(f"v_{k}" for k in X.SERIES)]).combine_chunks()
+    t = sample.table(path, lock=lock, columns=["source_id", "g", *(f"v_{k}" for k in X.SERIES)]).combine_chunks()
     c = {k: t.column(f"v_{k}").combine_chunks() for k in X.SERIES}
     off = np.r_[0, np.cumsum(c["t"].value_lengths().to_numpy())].astype(np.int64)
     model, rule = X.model()
@@ -108,11 +120,11 @@ def series_of(table, stem):
 def search_file(job):
     import pandas as pd
     import pyarrow as pa
-    table, stem = job
+    table, stem, lock = job
     path = Path(table) / "search" / f"{stem}.parquet"
     if path.is_file():
         return False
-    got = series_of(table, stem)
+    got = series_of(table, stem, lock)
     if got is None:
         return False
     sid, a, (off, t, x, p), rule = got
@@ -123,17 +135,17 @@ def search_file(job):
     return True
 
 
-def search(table, ranges, cfg, log=print, workers=1):
+def search(table, ranges, cfg, log=print, workers=1, lock=None):
     import pyarrow as pa
     c, t0, new, out = cfg["search"], time.perf_counter(), 0, Path(table) / "search.parquet"
     if c["k_min"] != 4:
         raise B.ChainError("the statistic is that of four faint visits")
-    for i, done in enumerate(Y.each(search_file, [(str(table), s) for s in ranges], workers)):
+    for i, done in enumerate(Y.each(search_file, [(str(table), s, LR.path(lock)) for s in ranges], workers)):
         new += done
         if done and (new == 5 or new % 100 == 0):
             log(f"[{i + 1}/{len(ranges)}] {(time.perf_counter() - t0) / new:.1f} s per file")
-    d = pa.concat_tables([sample.table(p) for p in (Path(table) / "search" / f"{s}.parquet" for s in ranges) if p.is_file()])
-    pop = population(table, FLAGS).sort_values("source_id")
+    d = pa.concat_tables([sample.table(p, lock=lock) for p in (Path(table) / "search" / f"{s}.parquet" for s in ranges) if p.is_file()])
+    pop = population(table, FLAGS, lock).sort_values("source_id")
     order = np.argsort(d.column("source_id").to_numpy())
     if not np.array_equal(d.column("source_id").to_numpy()[order], pop.source_id):
         raise B.ChainError("search and population do not fit")
@@ -148,8 +160,8 @@ def search(table, ranges, cfg, log=print, workers=1):
     return sha
 
 
-def population(table, columns):
-    return sample.table(Path(table) / "population.parquet", total=True, columns=columns).to_pandas()
+def population(table, columns, lock=None):
+    return sample.table(Path(table) / "population.parquet", total=True, columns=columns, lock=lock).to_pandas()
 
 
 # ------------------------------------------------------------------ expected number
@@ -161,15 +173,15 @@ def strata(faint_all, faint_others, sid, c):
 
 
 def expected_file(job):
-    table, stem, cfg = job
+    table, stem, cfg, lock = job
     path, c, s = Path(table) / "expected" / f"{stem}.npz", cfg["orders"], cfg["search"]
     if path.is_file():
         return False
-    got = series_of(table, stem)
+    got = series_of(table, stem, lock)
     if got is None:
         return False
     sid, _, (off, t, x, p), rule = got
-    f = sample.table(Path(table) / "search" / f"{stem}.parquet", columns=NEEDED[:3]).to_pandas()
+    f = sample.table(Path(table) / "search" / f"{stem}.parquet", columns=NEEDED[:3], lock=lock).to_pandas()
     if not np.array_equal(f.source_id, sid):
         raise B.ChainError("other stars than in the search")
     _, orders = strata(f.faint_all.to_numpy(), f.faint_others.to_numpy(), sid, c)
@@ -188,20 +200,20 @@ def expected_file(job):
     return True
 
 
-def expected(table, ranges, cfg, result, log=print, workers=1):
+def expected(table, ranges, cfg, result, log=print, workers=1, held=None):
     import pandas as pd
     (Path(table) / "expected").mkdir(exist_ok=True)
     lock = json.loads((Path(table) / "search" / P.LOCK).read_text(encoding="utf-8"))
     P.lock(Path(table) / "expected", lock, create=True)
     c, t0, new = cfg["orders"], time.perf_counter(), 0
-    for i, done in enumerate(Y.each(expected_file, [(str(table), s, cfg) for s in ranges], workers)):
+    for i, done in enumerate(Y.each(expected_file, [(str(table), s, cfg, LR.path(held)) for s in ranges], workers)):
         new += done
         if done and (new == 5 or new % 100 == 0):
             log(f"[{i + 1}/{len(ranges)}] {(time.perf_counter() - t0) / new:.1f} s per file")
     paths = [p for p in (Path(table) / "expected" / f"{s}.npz" for s in ranges) if p.is_file()]
-    d = pd.concat([pd.DataFrame(sample.arrays(p)[0]) for p in paths], ignore_index=True)
-    s = sample.table(Path(table) / "search.parquet", total=True, columns=NEEDED).to_pandas()
-    pop = population(table, [*FLAGS, *PLACE])
+    d = pd.concat([pd.DataFrame(sample.arrays(p, lock=held)[0]) for p in paths], ignore_index=True)
+    s = sample.table(Path(table) / "search.parquet", total=True, columns=NEEDED, lock=held).to_pandas()
+    pop = population(table, [*FLAGS, *PLACE], held)
     d = d.merge(s, "left", "source_id", validate="one_to_one").merge(pop, "left", "source_id", validate="one_to_one")
     if len(d) != len(pop) or d.scatter_out.isna().any() or d.cut_neighbour.isna().any():
         raise B.ChainError("random orders and population do not fit")
@@ -214,8 +226,10 @@ def expected(table, ranges, cfg, result, log=print, workers=1):
         rng = np.random.default_rng(int(Z.seeds(c["seed"], "bootstrap:" + k, [0])[0]))
         rows[k] = S.expected(d.hits.to_numpy()[m], d.orders.to_numpy()[m], many[m], c["bootstrap"], rng, c["confidence"])
     doc = {"format": "llo-expected/1", "deciding": f"comparable, {cfg['comparable']['deciding']}", "code_sha256": lock["code_sha256"],
+           **LR.named(held),
            "settings": {k: cfg[k] for k in OWN}, "files": len(ranges),
            "population_sha256": X.sha(Path(table) / "population.parquet"), "sets": rows}
+    Path(result).parent.mkdir(parents=True, exist_ok=True)
     J.write_json_atomic(Path(result), B.clean_json(doc))
     log(json.dumps(rows, indent=1))
     return doc
@@ -255,8 +269,9 @@ def step6():
     return doc, sha
 
 
-def checked(table):
-    """(configuration of step 5, hashes), after a comparison of all that the settings of step 6 name with what is there."""
+def checked(table, files="open", held=None):
+    """(configuration, commit, hashes), after a comparison of all that the settings of step 6 name with what is there.
+    With a lock the search is not the one that they name, and the expected number is that of these files."""
     git = B.git_state(ENTRY)
     B.check_dirty(git, False, False, "reveal")
     (want, sha), table = step6(), Path(table)
@@ -266,9 +281,15 @@ def checked(table):
     shas = {"search_sha256": X.sha(table / "search.parquet"), "s5_config_sha256": config_sha, "expected_sha256": expected_sha,
             **{f"{k}_sha256": committed(testlock.ROOT / want[k], k)[1] for k in COMPLETENESS}}
     for k, v in {**have, **shas}.items():
-        if want[k] != v:
+        if want[k] != v and not (held is not None and k == "search_sha256"):
             raise testlock.LockError(f"{k} in the settings of step 6 is not that of the file or configuration in use")
-    same_settings(table, cfg)
+    if held is not None:
+        numbers, sha_ = committed(testlock.ROOT / NUMBERS[files], "expected number of these files")
+        numbers, shas["expected_sha256"], cfg = json.loads(numbers), sha_, Y.given(files, CONFIG, held)[0]
+        shas["completeness_of_these_files_sha256"] = completeness_of(files, table, cfg, want["completeness_settings"])
+        if numbers["files"] != len(Y.file_list(files, held)):
+            raise testlock.LockError("expected number: not of all files that the lock names")
+    same_settings(table, cfg, (), held)
     own, pop = {k: cfg[k] for k in OWN}, X.sha(table / "population.parquet")
     lock = json.loads((table / "search" / P.LOCK).read_text(encoding="utf-8"))
     for name, d in (("search", lock), ("expected number", numbers)):
@@ -278,35 +299,71 @@ def checked(table):
             raise testlock.LockError(f"{name}: population with another sha256")
         if d.get("code_sha256") != git["code_sha256"]:
             raise testlock.LockError(f"{name}: computed with other code")
+        if d.get("lock_sha256") != LR.mark(held).get("lock_sha256"):
+            raise testlock.LockError(f"{name}: of another lock, or of none")
     return cfg, git["commit"], {"settings": sha, **{k.removesuffix("_sha256"): v for k, v in shas.items()}, "population": pop,
-                                  "code": git["code_sha256"]}
+                                  "code": git["code_sha256"], **LR.mark(held)}
 
 
-def opening(path, commit, shas):
-    """Write down an opening of the list; refused if it was opened before with other files or code."""
+def completeness_of(files, table, cfg, settings):
+    """sha256 of the completeness of these files; refused unless it is committed and of the table that is opened, so
+    that it cannot be computed after the number of selected stars is known."""
+    name = "completeness of these files"
+    data, sha = committed(testlock.ROOT / COMPLETE[files], name)
+    d = json.loads(data)
+    want = {"format": "llo-completeness/1", "role": LR.KINDS[files], "population_sha256": X.sha(table / "population.parquet"),
+            "search_sha256": X.sha(table / "search.parquet"),
+            "completeness_settings": hashlib.sha256(B.canonical(json.loads(committed(testlock.ROOT / settings, "settings")[0]))).hexdigest(),
+            "search_settings": {k: cfg[k] for k in ("search", "population", "neighbours")}, **R15.settings()}
+    for k, v in want.items():
+        if d.get(k) != v:
+            raise testlock.LockError(f"{name}: {k} is not that of the table or settings in use")
+    return sha
+
+
+def opening(path, commit, shas, once=False):
+    """Write down an opening of the list; refused if it was opened before with other files or code, or at all."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if once and path.exists():
+        raise testlock.LockError(f"the list was opened before: {path.name}. It is opened once; see survivors.parquet")
     if path.is_file() and any(json.loads(x)["sha256"] != shas for x in path.read_text(encoding="utf-8").splitlines()):
         raise testlock.LockError("the list was opened before with other files or code")
+    if once:
+        path.touch(exist_ok=False)          # of two at the same time only one goes on
     with open(path, "a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "commit": commit, "sha256": shas}) + "\n")
 
 
-def reveal(table, log=print):
-    (cfg, commit, shas), path = checked(table), Path(table) / "search.parquet"
-    opening(Path(table) / "revealed.jsonl", commit, shas)
-    d = sample.table(path, total=True).to_pandas()
-    d = d.merge(population(table, ["source_id", "file", *PLACE]), "left", "source_id", validate="one_to_one")
+def reveal(table, log=print, files="open", held=None):
+    (cfg, commit, shas), path = checked(table, files, held), Path(table) / "search.parquet"
+    record = testlock.ROOT / ONCE if files == "test" else Path(table) / "revealed.jsonl"
+    if held is None:
+        opening(record, commit, shas)
+    elif record.exists():
+        raise testlock.LockError("the list was opened before; it is opened once, see survivors.parquet")
+    d = sample.table(path, total=True, lock=held).to_pandas()
+    d = d.merge(population(table, ["source_id", "file", *PLACE], held), "left", "source_id", validate="one_to_one")
     first = cfg["comparable"]["deciding"]
     same = S.comparable(d, cfg["comparable"])
     same = {first: same.pop(first), **same}
     for k, m in same.items():
         d[k] = m
     s = d[d.selected]
+    shown = s[["source_id", "file", "ruwe_given", *same, "L", "depth", "duration", "t_first", "t_last", "median"]].reset_index(drop=True)
+    tmp = B.tmp_path(Path(table) / "survivors.parquet")
+    try:
+        shown.to_parquet(tmp)
+        if held is not None:        # everything is computed and written: only the renaming can still fail
+            opening(record, commit, shas, once=True)
+        tmp.replace(Path(table) / "survivors.parquet")
+    finally:
+        tmp.unlink(missing_ok=True)
     c, left = cfg["search"], ~d.cut_neighbour
     log(json.dumps({f"deciding: selected, comparable, {first}": int(s[first].sum()),
                     "selected": int(s.ruwe_given.sum()), "selected, missing RUWE allowed": len(s),
                     "removed by the rule on faint visits": int(((d.L >= c["level"]) & (d.n_faint_out > c["max_faint_out"]) & left & d.ruwe_given).sum()),
                     "side information, not deciding": {f"selected, comparable, {k}": int(s[k].sum()) for k in same if k != first}}, indent=1))
-    log(s[["source_id", "file", "ruwe_given", *same, "L", "depth", "duration", "t_first", "t_last", "median"]].rename(
+    log(shown.rename(
         columns={k: f"{k} ({'deciding' if k == first else 'side'})" for k in same}).to_string(index=False))
     return s
 
@@ -337,26 +394,30 @@ def main(argv=None):
     ap.add_argument("--t015", type=Path, default=R15.DEFAULT_OUT)
     ap.add_argument("--result", type=Path)
     ap.add_argument("--workers", type=int, default=1)
+    ap.add_argument("--lock", type=Path, help="committed lock, for --files test or rehearsal")
     a = ap.parse_args(argv)
     if a.cmd in ("search", "expected") and a.files is None or a.cmd == "expected" and a.result is None:
         ap.error("--files (and --result) needed")
     if a.cmd == "reveal" and a.config != CONFIG:
         ap.error("reveal takes the configuration of the repository")
+    if a.cmd == "reveal" and a.files not in (None, "open", *LR.KINDS) or a.cmd == "check-s1" and a.lock is not None:
+        ap.error("reveal: --files open, test or rehearsal; check-s1: no lock")
 
     def log(s):
         print(s, flush=True)
     try:
         if a.cmd == "reveal":
-            reveal(a.table, log)
+            files = a.files or "open"
+            reveal(a.table, log, files, Y.held(files, a.lock, CONFIG))
         elif a.cmd == "check-s1":
             check_s1(a.table, a.t015, log)
         else:
-            cfg = Y.load_config(a.config)
-            _, ranges = start(a.table, a.files, cfg)
+            cfg, lock = Y.given(a.files, a.config, a.lock)
+            _, ranges = start(a.table, a.files, cfg, lock=lock)
             if a.cmd == "search":
-                search(a.table, ranges, cfg, log, a.workers)
+                search(a.table, ranges, cfg, log, a.workers, lock)
             else:
-                expected(a.table, ranges, cfg, a.result, log, a.workers)
+                expected(a.table, ranges, cfg, a.result, log, a.workers, lock)
     except (ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
         print(f"{a.cmd} refused: {exc}", file=sys.stderr)
         return 2

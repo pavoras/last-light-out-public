@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -104,7 +105,7 @@ def ids_without_rows(ids, df) -> list[int]:
 def run_fetch(sources_parquet: str, outdir: str, fetch_fn=None, manifest_path: str | None = None,
               batch_size: int = 50, max_batches: int | None = None, log=print,
               allow_empty_batch: bool = False, retry_batch_size: int = 1,
-              require_g_valid: bool = True) -> dict:
+              require_g_valid: bool = True, lock=None) -> dict:
     """fetch_fn(list_of_ids) -> archive.Response (content bytes, url, headers).
 
     A batch for which no requested source returns rows raises (and stays undone) unless
@@ -120,18 +121,22 @@ def run_fetch(sources_parquet: str, outdir: str, fetch_fn=None, manifest_path: s
     with rows must carry g_flux; in any case the responses of one batch must agree on
     whether g_valid is present, so the concatenated batch never has missing values.
     Duplicate source ids in the list and duplicate (source_id, transit_id) rows in a
-    batch are errors (batch left undone).
+    batch are errors (batch left undone). ``lock``: committed lock, for sources of test files.
     """
     if batch_size > archive.DATALINK_MAX_IDS:
         raise ValueError("anonymous DataLink takes at most 50 ids per call")
     if not 1 <= retry_batch_size <= archive.DATALINK_MAX_IDS:
         raise ValueError("retry_batch_size must be 1..50")
-    fetch_fn = fetch_fn or archive.datalink_epoch
+    if fetch_fn is None and lock is None:
+        fetch_fn = archive.datalink_epoch
+    elif fetch_fn is None:
+        from . import lockedarchive
+        fetch_fn = partial(lockedarchive.datalink_epoch, lock=lock)
     manifest_path = manifest_path or os.path.join(outdir, "MANIFEST.tsv")
     ids = load_ids(sources_parquet)
     if is_held_out(ids).any():
         raise RuntimeError("source list contains held-out sources; refusing to fetch")
-    testlock.require_open_ids(ids)
+    testlock.require_open_ids(ids, lock)
     sha = source_list_sha256(ids)
     os.makedirs(os.path.join(outdir, "batches"), exist_ok=True)
     plan_p = os.path.join(outdir, "plan.json")
