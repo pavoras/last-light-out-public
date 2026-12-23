@@ -592,6 +592,7 @@ ALLOW = {
         scripts/t020_gauss.py:load_config read_text
         scripts/t021_vetoes.py:load_config read_text
         scripts/t022_null.py:load_config read_text
+        scripts/t023_labels.py:load_config read_text
         scripts/population_table.py:load_config read_text
         scripts/population_table.py:file_list read_text
         scripts/population_table.py:used open
@@ -639,6 +640,8 @@ ALLOW = {
         """,
     "small result tables of a whole run in the repository": """
         scripts/t019_rules.py:check_t016 read_csv read_text
+        scripts/t023_labels.py:check_t021 read_csv
+        scripts/t023_labels.py:run read_csv
         """,
     "decoder without a name of its own; called by sample.py and by the download jobs": """
         src/lastlightout/f3.py:read_drop_holdout read_table

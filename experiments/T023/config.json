@@ -1,0 +1,24 @@
+{
+  "experiment": "T023",
+  "description": "Repaired labels, colour and shared epochs, and completeness, on population stars not used before (design only)",
+  "_notes": [
+    "n_draw: stars of the population table of T022 with a given RUWE, without the population stars of T016, with the smallest sha256(seed:source_id). About 950 are left after a neighbour cut that removes 14 % (T018).",
+    "neighbour_cut: cut (a) of T018. Any catalogued source within the first radius, or one within the second that is brighter than G + dg; no G counts as no_g.",
+    "Colour: lastlightout.t023. min_other_visits, max_c, confidence, max_faint_out, band_over_g as in T021 (dust coefficients checked there after the run).",
+    "Box and fast fall: starts of T016, all depths and durations below. Gaussian: centres in equal parts of the time span of the star as in T020, durations_d are full widths; it is reported, the conditions are judged on box and fast fall (ledger).",
+    "Conditions: at this level, over all starts, at the point estimate as in T021; every depth and duration below. Values for dims fully inside are in the table.",
+    "Completeness: cells of T021 (T016 stars computed again) and all cells of T020."
+  ],
+  "seed": "LLO-T023-2026-12-23",
+  "n_draw": 1105,
+  "neighbour_cut": {"any_within_arcsec": 2.5, "bright_within_arcsec": 5.0, "dg": 1.0, "no_g": 21.0},
+  "depths_mag": [0.2, 0.3, 0.5],
+  "durations_d": [300.0, 600.0, 1200.0],
+  "centres": 24,
+  "max_faint_out": 1,
+  "band_over_g": {"grey": [1.0, 1.0], "dust": [1.26996, 0.74651], "jump": [0.0, 0.0]},
+  "min_other_visits": 3,
+  "max_c": 0.5,
+  "confidence": 0.95,
+  "condition": {"level": 5.0, "max_true": 0.01, "min_jump": 0.9, "max_shared": 0.03}
+}
