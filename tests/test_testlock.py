@@ -654,6 +654,15 @@ ALLOW = {
         scripts/t023_labels.py:check_t021 read_csv
         scripts/t023_labels.py:run read_csv
         """,
+    "step 9: committed numbers and completeness of whole groups of files; no star, no light curve": """
+        scripts/s9_limit.py:load read_csv
+        """,
+    "step 9: published figure and list of another survey, named by sha256, and the two small tables made from them": """
+        scripts/s9_compare_ztf.py:load read_bytes
+        scripts/s9_compare_ztf.py:digitise open
+        scripts/s9_compare_ztf.py:summary read_csv
+        scripts/s9_compare_ztf.py:main read_text
+        """,
     "decoder without a name of its own; called by sample.py and by the download jobs": """
         src/lastlightout/f3.py:read_drop_holdout read_table
         """,

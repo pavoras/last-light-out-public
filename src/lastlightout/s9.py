@@ -1,0 +1,203 @@
+"""Step 9: limit on the share of stars with a dim, from the number of selected stars and the completeness.
+
+N stars were searched, k were selected, and a dim of the kind asked for is recovered with completeness C. If a share R of
+the stars has such a dim, at least a Poisson number of mean R N C is selected. The limit is the R at which k or fewer are
+selected with probability 1 - conf. N is a count and has no error. C comes from planted dims; its uncertainty is given
+by bootstrap values C_b, and the probability, not the limit, is averaged::
+
+    mean over b of P(Poisson(R N C_b) <= k) = 1 - conf
+
+P(Poisson(m) <= k) is a convex function of m for m > k, and at the limit every m is well above k. By Jensen's inequality
+the average is therefore never below the value at the mean of C, so that the limit is never lower than the one without an
+uncertainty. Whether it covers the true share when C itself was measured with that error is computed in ``coverage``.
+
+Selected stars without such a dim (chance, other dims, artefacts) only raise k, and with it the limit.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from scipy import optimize, stats
+
+from . import t016 as W
+
+SETS = {"ruwe_given": "RUWE given", "missing_ruwe_allowed": "missing RUWE allowed"}     # completeness: counts of stars
+CELLS = ("headline", "least_favourable")
+SHARE, YEARS = "fully_inside", "all_starts"
+MILLION = 1e6
+
+
+def poisson_interval(k, conf=0.95):
+    """Exact two-sided interval of the mean of a Poisson count."""
+    a = (1 - conf) / 2
+    return float(stats.gamma.ppf(a, k)) if k else 0.0, float(stats.gamma.ppf(1 - a, k + 1))
+
+
+def upper(k, exposure, conf=0.95):
+    """``exposure``: values of N C_b. A value that is no positive number is refused, not left out."""
+    e = np.asarray(exposure, float)
+    if k < 0 or int(k) != k or e.size == 0 or not (np.isfinite(e) & (e > 0)).all():
+        raise ValueError("no number of stars, or a completeness that is not above 0")
+    return W.upper_limit(int(k), e, conf)
+
+
+def lower(k, exposure, conf):
+    """R at which k or more are selected with probability 1 - conf, averaged in the same way."""
+    e = np.asarray(exposure, float)
+    if k == 0:
+        return 0.0
+    x = stats.gamma.ppf(1 - conf, k) / e.mean()
+    return float(optimize.brentq(lambda r: np.mean(stats.poisson.sf(k - 1, r * e)) - (1 - conf), x / 10, x * 10, xtol=1e-9 * x))
+
+
+def purity(real, artefact, conf=0.95):
+    """Share of the judged stars that changed smoothly; without a judged star there is none."""
+    n = real + artefact
+    lo, hi = W.binomial(real, n, conf) if n else (0.0, 1.0)
+    return {"judged": n, "real": real, "value": real / n if n else None, "low": lo, "high": hi}
+
+
+def rate(k, exposure, real, artefact, least=0.5, conf=0.95):
+    """Share of stars with a real dim, k x purity / (N C), or None if the lower bound of the purity is not above ``least``.
+
+    Number and purity come from different files and are independent. Both get an interval of confidence (1 + conf) / 2, and the
+    ends are multiplied: the product covers with at least ``conf``."""
+    p = purity(real, artefact, conf)
+    if k == 0 or p["low"] <= least:
+        return None
+    each, wide = (1 + conf) / 2, purity(real, artefact, (1 + conf) / 2)
+    side = (1 + each) / 2
+    return {"value": k * p["value"] / float(np.mean(exposure)), "low": lower(k, exposure, side) * wide["low"],
+            "high": upper(k, exposure, side) * wide["high"]}
+
+
+def star_years(cell, duration, cfg):
+    """Length of the range of starts that let a dim touch the data, in years; for the average the mean over the durations."""
+    (a, b), (lo, hi) = cfg["data_window_d"], cfg["headline"]["duration_d"]
+    return (b - a + ((hi - lo) / math.log(hi / lo) if cell == "headline" else duration)) / W.YEAR
+
+
+# ------------------------------------------------------------------ inputs of one group of files
+def group(role, stars, selected, completeness, values, cfg):
+    """One group of files, checked: numbers by set, bootstrap values and exposure by (set, shape, convention, cell).
+
+    ``stars``: result of ``neighbour_cut.py table`` (applied, files, population, population_sha256).
+    ``selected``: result of ``s9_limit.py selected`` (role, population_sha256, search_sha256, selected {"RUWE given", "missing RUWE allowed"}).
+    ``completeness``: result of ``s6_completeness.py`` (role, population_sha256, search_sha256, search_settings,
+    completeness_settings, code_sha256, least_favourable). ``values``: its bootstrap table, one column per
+    "set shape convention cell"."""
+    if not stars["applied"] or stars["files"] != cfg["files"][role]:
+        raise ValueError(f"{role}: not the stars of all files after the neighbour cut")
+    if {selected["role"], completeness["role"]} != {role}:
+        raise ValueError(f"{role}: selected stars or completeness of other files")
+    if len({d["population_sha256"] for d in (stars, selected, completeness)}) != 1 or selected["search_sha256"] != completeness["search_sha256"]:
+        raise ValueError(f"{role}: the files belong to different population tables or searches")
+    n, k = ({a: d[b] for a, b in SETS.items()} for d in (stars["population"], selected["selected"]))
+    if not all(isinstance(x, int) and x >= 0 for x in (*n.values(), *k.values())) or not 0 < n["ruwe_given"] <= n["missing_ruwe_allowed"] \
+            or not k["ruwe_given"] <= k["missing_ruwe_allowed"] or k["ruwe_given"] > n["ruwe_given"]:
+        raise ValueError(f"{role}: impossible numbers of stars")
+    where = {(r["hosts_set"], r["shape"], r["convention"]): (r["depth_mag"], r["duration_d"]) for r in completeness["least_favourable"]}
+    c, e, least = {}, {}, {}
+    for s in SETS:
+        for shape in cfg["shapes"]:
+            for conv in (SHARE, YEARS):
+                least[s, shape, conv] = where[s, shape, conv]
+                for cell in CELLS:
+                    key = (s, shape, conv, cell)
+                    x = np.asarray(values[" ".join(key)], float)
+                    if x.size != cfg["bootstrap"] or not (np.isfinite(x) & (x > 0) & (x <= 1)).all():
+                        raise ValueError(f"{role}: completeness of {' '.join(key)} missing or outside 0 to 1")
+                    c[key] = x
+                    e[key] = n[s] * x * (star_years(cell, least[s, shape, conv][1], cfg) if conv == YEARS else 1)
+    return {"stars": n, "selected": k, "completeness": c, "exposure": e, "least": least}
+
+
+def together(a, b):
+    """Two groups as one: numbers and exposures added."""
+    return {"stars": {s: a["stars"][s] + b["stars"][s] for s in SETS}, "selected": {s: a["selected"][s] + b["selected"][s] for s in SETS},
+            "exposure": {k: a["exposure"][k] + b["exposure"][k] for k in a["exposure"]}, "least": a["least"]}
+
+
+# ------------------------------------------------------------------ result
+def limits(g, cfg):
+    """(rows, {convention: {cell: weakest limit}}), per million stars or star-years."""
+    rows, worst = [], {}
+    for (s, shape, conv, cell), e in g["exposure"].items():
+        r = {"set": s, "shape": shape, "convention": conv, "cell": cell, "stars": g["stars"][s], "selected": g["selected"][s],
+             "exposure": float(e.mean()), "limit_per_million": MILLION * upper(g["selected"][s], e, cfg["confidence"])}
+        if "completeness" in g:
+            r["completeness"] = float(g["completeness"][s, shape, conv, cell].mean())
+        if cell == "least_favourable" and "completeness" in g:
+            r["depth_mag"], r["duration_d"] = g["least"][s, shape, conv]
+        rows.append(r)
+        best = worst.setdefault("share of stars" if conv == SHARE else "per star-year", {})
+        if cell not in best or r["limit_per_million"] > best[cell]["limit_per_million"]:
+            best[cell] = r
+    return rows, worst
+
+
+def up(x, digits=2):
+    """Rounded upwards, so that the printed limit is never below the computed one."""
+    q = 10.0 ** (math.floor(math.log10(x)) - digits + 1)
+    y = round(math.ceil(x / q - 1e-9) * q, 12)
+    return f"{y:g}"
+
+
+def above_order(k, high, conf=0.95):
+    """More selected stars than random order explains: k or more have a probability below 1 - conf at its upper end ``high``."""
+    return bool(k > 0 and stats.poisson.sf(k - 1, high) < 1 - conf)
+
+
+def sentences(g, worst, expected, rate_=None):
+    """The result in words. ``expected``: (value, low, high) for stars with RUWE from random order."""
+    (n, k), (n2, k2) = ((g["stars"][s], g["selected"][s]) for s in SETS)
+    share, years = worst["share of stars"], worst["per star-year"]
+    a, b = (up(share[c]["limit_per_million"]) for c in CELLS)
+    count = "none was" if k == 0 else "one was" if k == 1 else f"{k} were"
+    out = [f"Of {n / MILLION:.2f} million main-sequence stars (median G 14.5-19, parallax over error above 10 and RUWE below 1.4 in the "
+           f"catalogue, at least 32 visits, no disturbing neighbour) {count} selected; random order of the measurements alone "
+           f"gives {expected[0]:.1f} ({expected[1]:.1f}-{expected[2]:.1f}). With the stars that have no RUWE in the catalogue it is {k2} of "
+           f"{n2 / MILLION:.2f} million.",
+           f"With 95 % confidence fewer than {a} in a million such stars had a single smooth dim with a peak depth of 0.2-0.5 mag and a total "
+           "duration of 300-1,200 d that began and ended within the 5.5 years of data (July 2014 to January 2020), if depths and durations are "
+           f"spread evenly in their logarithms, and fewer than {b} in a million if all dims had the least favourable depth and duration tested. "
+           "Both are the weaker limits of two shapes, and of the counts with and without stars that have no RUWE.",
+           f"Per time covered this is fewer than {up(years['headline']['limit_per_million'])} dims per million star-years "
+           f"({up(years['least_favourable']['limit_per_million'])} in the least favourable case)."]
+    if k2 == 0:
+        out.append("No such star was found; this excludes a larger share, not the existence of such stars.")
+    elif not above_order(k, expected[2]):
+        out.append("The number is no larger than random order allows. None of the selected stars is claimed as a dim; all are listed.")
+    else:
+        out.append("The number is larger than random order allows. The limit is then set by the selected stars and holds whatever they are; "
+                   "what they are is said by their labels and the inspection, not by this number.")
+    if rate_:
+        out.append(f"If the share of real changes among the judged stars of the open files holds here, {MILLION * rate_['value']:.2g} "
+                   f"({MILLION * rate_['low']:.2g}-{MILLION * rate_['high']:.2g}) in a million stars had a dim; dims outside the range of depth and "
+                   "duration that the search also selects are counted with them.")
+    else:
+        out.append("No rate is given.")
+    return out
+
+
+# ------------------------------------------------------------------ coverage
+def coverage(share, n, c, sd, cfg, seed=0):
+    """Probability that the limit lies at or above the true share, for each value of ``share``: (averaged limit, limit without the
+    uncertainty). ``c``: true completeness; it is measured with the normal error ``sd``, and the bootstrap values
+    scatter around the measured value by the same relative amount. The selected stars are those with a dim only, the least favourable case.
+    Computed from the binomial distribution for each measured value; nothing but these values is drawn."""
+    rng, s = np.random.default_rng(seed), cfg["simulation"]
+    seen = c + sd * rng.standard_normal(s["measured"])
+    z = 1 + sd / c * rng.standard_normal(cfg["bootstrap"])
+    if min(seen.min(), z.min()) <= 0:
+        raise ValueError("completeness too uncertain for this check")
+    k = np.arange(s["k_max"] + 1)
+    out = []
+    for one in ([upper(i, z, cfg["confidence"]) for i in k], [upper(i, [1.0], cfg["confidence"]) for i in k]):
+        need = np.asarray(share)[:, None] * n * seen          # the limit is one[k] / (n seen)
+        first = np.searchsorted(one, need)                    # smallest k whose limit is high enough
+        if first.max() > s["k_max"]:
+            raise ValueError("k_max too small")
+        out.append(stats.binom.sf(first - 1, n, np.asarray(share)[:, None] * c).mean(1))
+    return out
