@@ -227,4 +227,7 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Also reported: cost at 0.2 and 0.5 mag and at 600 and 1,200 d; share of runs without BP and RP visits; loss of recovery for two further shapes, a dim with two minima and one with 30 % internal scatter.
 - Data: S1 development cells only, as in T016 and T019. No file of the 10 % extension is read. No single star is looked at.
 - Expected: shared epochs remove few of the 13 stars (18 of 722 in T013) and stay a label; colour depends on how many runs have BP and RP visits.
-- Outcome: open.
+- Outcome (code 4eda85d, results a05be51, `experiments/T021/`; L >= 5, 0.3 mag, 300 d, all starts): **neither becomes a veto.** Colour removes 98-99 % of the jumps in G alone but costs 2.7 % (grey, box), 6.1 % (grey, fast fall), 5.3 % (dust, box) and 8.8 % (dust, fast fall) of the recovered dims; 3 % were allowed. Shared epochs cost less than 0.1 % but remove none of the 13 stars. Both stay labels.
+- Further shapes, same cell: 30 % scatter inside the dim costs 0.7 % (box) and 3.2 % (fast fall) of the recovery; a dim with two minima is recovered more often than a single fast fall of the same length. 0.2 % of the runs have no visit in BP and RP.
+- Limits: the dust coefficients were entered from memory and are not checked against the paper; the grey dims fail the condition without them. The colour rule removes more true dims than a 95 % bound should allow at c near 1; the cause is not known, and until it is, a label "jump by colour" is wrong for up to one dim in eleven.
+- Use: the search runs without a veto, and none is added later (condition fixed in the plan). The completeness of T016 and T020 holds as it stands.
