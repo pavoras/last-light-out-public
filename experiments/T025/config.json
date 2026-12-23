@@ -1,0 +1,52 @@
+{
+  "experiment": "T025",
+  "description": "Colour label with the typical error of the band (second form of T023) on a fresh draw (design only)",
+  "_notes": [
+    "All settings but the seed are those of T023; scripts/t025_label.py refuses others. The rule is lastlightout.t023.colour with typical=True.",
+    "Stars: as in T023, also without the 1,105 drawn there, those removed by its neighbour cut included.",
+    "Box and fast fall only (ledger). Verdict: conditions of T023, level 5, all starts, point estimates, every cell."
+  ],
+  "seed": "LLO-T025-2026-12-23",
+  "n_draw": 1105,
+  "neighbour_cut": {
+    "any_within_arcsec": 2.5,
+    "bright_within_arcsec": 5.0,
+    "dg": 1.0,
+    "no_g": 21.0
+  },
+  "depths_mag": [
+    0.2,
+    0.3,
+    0.5
+  ],
+  "durations_d": [
+    300.0,
+    600.0,
+    1200.0
+  ],
+  "centres": 24,
+  "max_faint_out": 1,
+  "band_over_g": {
+    "grey": [
+      1.0,
+      1.0
+    ],
+    "dust": [
+      1.26996,
+      0.74651
+    ],
+    "jump": [
+      0.0,
+      0.0
+    ]
+  },
+  "min_other_visits": 3,
+  "max_c": 0.5,
+  "confidence": 0.95,
+  "condition": {
+    "level": 5.0,
+    "max_true": 0.01,
+    "min_jump": 0.9,
+    "max_shared": 0.03
+  }
+}
