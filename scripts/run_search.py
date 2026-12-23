@@ -391,12 +391,27 @@ def opening(path, commit, shas, first=False, **more):
         os.fsync(f.fileno())
 
 
+def close(table, record) -> None:
+    """Add the line with ``finished`` if a stop came between the writing of the list and that line; the opening then counts as
+    done for every folder. A damaged record is left to ``interrupted``."""
+    if not (Path(table) / "survivors.parquet").exists() or not record.exists():
+        return
+    try:
+        rows = [json.loads(x) for x in record.read_text(encoding="utf-8").splitlines()]
+    except ValueError:
+        return
+    if rows and not any(r.get("finished") for r in rows):
+        opening(record, rows[-1]["commit"], rows[-1]["sha256"], finished=True)
+
+
 def reveal(table, log=print, files="open", held=None):
     (cfg, commit, shas), path = checked(table, files, held), Path(table) / "search.parquet"
     records, again = [Path(table) / "revealed.jsonl"], False
     if files == "test":
         records.insert(0, testlock.ROOT / ONCE)
     if held is not None:
+        if files == "test":
+            close(table, records[0])
         again = interrupted(table, records, shas, history() if files == "test" else [])
     if files == "test":
         last_step(shas, held)
@@ -416,6 +431,8 @@ def reveal(table, log=print, files="open", held=None):
     tmp = B.tmp_path(Path(table) / "survivors.parquet")
     try:
         shown.to_parquet(tmp)
+        with open(tmp, "rb+") as f:         # on the disk before the record says that it is there
+            os.fsync(f.fileno())
         tmp.replace(Path(table) / "survivors.parquet")
     finally:
         tmp.unlink(missing_ok=True)

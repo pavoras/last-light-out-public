@@ -13,7 +13,7 @@ uncertainty. This says nothing about how often the limit covers the true share. 
 which C is measured with a normal error of known relative size; an error common to all hosts is not in it.
 
 C is an average over the stars searched. The limit therefore holds if dims are as frequent among stars in which they are hard to
-find as among the others; ``harder`` gives it for all dims in the brightness class with the lowest recovery.
+find as among the others; ``harder`` gives it for all dims in the brightness class in which the least can be excluded.
 
 Selected stars without such a dim (chance, other dims, artefacts) only raise k, and with it the limit.
 """
@@ -110,7 +110,7 @@ def limits(g, cfg):
 def harder(g, recovery, table, rows, cfg):
     """Two further limits on the share of stars, each the weakest over shapes and sets, per million stars.
 
-    ``brightness_class``: all dims are in the stars of the brightness class with the lowest recovery. N and k stay those of all stars,
+    ``brightness_class``: all dims are in the stars of the brightness class whose recovery has the lowest lower end. N and k stay those of all stars,
     the completeness is the lower end of the interval of that class, since bootstrap values are kept for all hosts together only.
     ``parallax_losses``: dims that lower parallax over error to the limit of the population or less count as not recovered. The
     headline limit is divided by the share of the recovered dims that remains.
@@ -126,7 +126,7 @@ def harder(g, recovery, table, rows, cfg):
             of = [r for r in have if r["shape"] == shape]
             if not of or not all(0 < r["low"] <= r["recovered"] <= 1 for r in of):
                 raise ValueError(f"no completeness by brightness for {s} {shape}")
-            r = min(of, key=lambda r: r["recovered"])
+            r = min(of, key=lambda r: r["low"])
             dark.append({"set": s, "shape": shape, "class": r["group"], "completeness": r["recovered"], "completeness_low": r["low"],
                          "limit_per_million": MILLION * upper(g["selected"][s], [g["stars"][s] * r["low"]], cfg["confidence"])})
             a, b = (seen[s, shape, SHARE][k] for k in ("recovered", "recovered_without_parallax_below_limit"))
@@ -179,9 +179,9 @@ def sentences(g, worst, further, orders, above, gauss, blind=True, left_out=()):
             f"With 95 % confidence fewer than {a} in a million stars with these values in the catalogue had a single dim of 0.2-0.5 mag lasting "
             "300-1,200 d that began and ended within the 5.5 years of data (July 2014 to January 2020), if depths and durations are "
             f"spread evenly in their logarithms, and fewer than {b} in a million if all dims had the least favourable depth and duration tested. "
-            "This holds if such dims are as frequent among the stars in which they are harder to find, the faint and the more variable ones, "
+            "This holds if such dims are as frequent among the stars in which they are harder to find, the faint, the more variable and those with few visits, "
             "as among the others.",
-            f"If all of them were in stars of G {dark['class'][1:]}, the brightness class in which the fewest are found "
+            f"If all of them were in stars of G {dark['class'][1:]}, the brightness class with the lowest assured recovery "
             f"({100 * dark['completeness']:.0f} %, at least {100 * dark['completeness_low']:.0f} %), the limit is {up(dark['limit_per_million'])} "
             "in a million of all stars" + (f"; too few stars with planted dims for a value: G {', '.join(c[1:] for c in dark['classes_with_too_few_hosts'])}"
                                            if dark["classes_with_too_few_hosts"] else "") + ". "

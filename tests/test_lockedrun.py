@@ -471,6 +471,14 @@ def test_test_files(repo):
         (t / "survivors.parquet").unlink()
         repo.refused("opened before, and written", *show)
         (t / "survivors.parquet").write_bytes(b"")
+        # a stop between the list and the line "finished": the next start adds the line, another folder does not help then
+        once.write_text("".join(x + "\n" for x in once.read_text().splitlines()[:-1]))
+        assert not any(x.get("finished") for x in read(once))
+        repo.refused("opened before", *show)
+        assert read(once)[-1]["finished"] is True and read(once)[-1]["sha256"] == first["sha256"]
+        (t / "survivors.parquet").unlink()
+        repo.refused("opened before, and written", *show)
+        (t / "survivors.parquet").write_bytes(b"")
         for p in (once, t / "revealed.jsonl", t / "survivors.parquet"):
             p.unlink()
 
