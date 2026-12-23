@@ -86,8 +86,8 @@ def extension(files):
     return roles == {"open"}
 
 
-def visit_files(chain, files, git, cfg):
-    """(stamps by stem, salt of the split) of the V files. Those of the extension were made with the frozen
+def visit_files(chain, files, git, cfg, series=True):
+    """(stamps by stem, salt of the split) of the V files; for the extension without stamps if not ``series``. Those of the extension were made with the frozen
     settings of S1: its M1, the same for all files, and the list of cut cells of the extension."""
     if extension(files):
         m1, frozen = B.m1_lineage(Path(chain) / "m1")
@@ -99,7 +99,8 @@ def visit_files(chain, files, git, cfg):
                 raise B.ChainError("x: visit series of other settings")
         if m1["content_sha256"] != want["m1_sha256"]:
             raise B.ChainError("the settings are not those frozen on S1")
-        j2 = B.shard_stamps(Path(chain) / "j2", "J2", [{"name": f"{f}.parquet"} for f in files], check)
+        shards = [{"name": f"{f}.parquet"} for f in files]
+        j2 = B.shard_stamps(Path(chain) / "j2", "J2", shards, check) if series else None
         return j2, json.loads(Path(frozen).read_text(encoding="utf-8"))["devval_salt"]
     if cfg.get("parts", ["dev"]) != ["dev"]:
         raise B.ChainError("validation cells of S1")
@@ -114,12 +115,12 @@ def settings(cfg):
     return {"format": FORMAT, "columns": COLUMNS, **keep, **X.R15.settings()}
 
 
-def start(chain, files, out, cfg, allow_dirty):
+def start(chain, files, out, cfg, allow_dirty, series=True):
     Q.outside_repo(out)
     git = B.git_state(ENTRY)
     B.check_dirty(git, False, allow_dirty, STEP)
     ranges = file_list(files)
-    j2, salt = visit_files(chain, ranges, git, cfg)
+    j2, salt = visit_files(chain, ranges, git, cfg, series)
     P.lock(out, settings(cfg), create=True)
     return git, ranges, j2, salt
 
@@ -341,7 +342,7 @@ def main(argv=None):
         print(s, flush=True)
     try:
         cfg = load_config(a.config)
-        git, ranges, j2, salt = start(a.chain, a.files, a.out, cfg, False)
+        git, ranges, j2, salt = start(a.chain, a.files, a.out, cfg, False, a.cmd != "catalogue")
         if a.cmd == "catalogue":
             catalogue(ranges, salt, a.out, cfg, log)
         elif a.cmd == "stars":

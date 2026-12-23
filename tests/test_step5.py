@@ -79,6 +79,9 @@ def test_series_of_other_settings_are_refused(tmp_path, monkeypatch):
         with pytest.raises(B.ChainError):
             Y.visit_files(tmp_path, [STEM], {}, CFG)
         want[k] = keep
+    # the catalogue values can be fetched before the series are complete
+    want["m1_sha256"] = "other"
+    assert Y.visit_files(tmp_path, [STEM], {}, CFG, series=False) == (None, "s")
     m1["content_sha256"] = "other"
     with pytest.raises(B.ChainError):
         Y.visit_files(tmp_path, [STEM], {}, CFG)
