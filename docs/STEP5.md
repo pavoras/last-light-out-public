@@ -12,33 +12,53 @@ The 1,818 open files of the extension (`docs/TEST_FILES.md`) go through the same
 | 2 | `population_table.py catalogue --chain CHAIN --files open --config experiments/S5/config.json --out TABLE` | `gaia_source` | `TABLE/catalogue` |
 | 3 | `population_table.py stars ...` (same options) | 1, 2 | `TABLE/stars` |
 | 4 | `population_table.py table ... --result experiments/S5/population.json` | 3 | `TABLE/stars.parquet`, counts |
+| 4a | `noise_widths.py --table TABLE --files open --against experiments/S5/noise_s1.json --result experiments/S5/noise.json` | 3 | noise widths by class, beside those of S1 |
 | 5 | `neighbour_cut.py fetch --out TABLE --files open` | 3, `gaia_source` | `TABLE/neighbours` |
 | 6 | `neighbour_cut.py table --out TABLE --files open --result experiments/S5/neighbours.json` | 4, 5 | `TABLE/population.parquet`, counts |
 | 7 | `run_search.py search --table TABLE --files open` | 3, 6 | `TABLE/search`, `TABLE/search.parquet`; prints its sha256 |
 | 8 | `run_search.py expected --table TABLE --files open --result experiments/S5/expected.json` | 3, 6, 7 | `TABLE/expected`, expected numbers |
 | 9 | after step 6 is fixed: `run_search.py reveal --table TABLE` | 6, 7 | the selected stars, on the screen |
 
-Every step works file by file and goes on where it was stopped. Steps 1, 3, 7 and 8 run in one process unless `--workers` says otherwise. Step 1 needs all open files in reduced form; files that were fetched unreduced have to be reduced first. With `--partial` it computes those that are there, and the same command adds the others later. Step 2 needs only `CHAIN/m1`; the steps after it need the series of all files.
+Every step works file by file and goes on where it was stopped. Steps 1, 3, 7 and 8 run in one process unless `--workers` says otherwise. Step 1 needs all open files in reduced form; files that were fetched unreduced have to be reduced first. With `--partial` it computes those that are there, and the same command adds the others later. In step 2 a file with as many stars as fit in one reply (50,000) or more is asked for in parts. Step 2 needs only `CHAIN/m1`; the steps after it need the series of all files.
+
+`TABLE`, `TABLE/neighbours` and `TABLE/search` each belong to one state of code and settings, written to `run.lock`: after a change of either, a step refuses to continue there or to join the parts. The code of steps 2 to 4 has to be final before step 2 starts, or the catalogue values are fetched again. The limits of the look-ups can be raised without this.
 
 ## What is computed
 
 - **Series.** The computation of S1, unchanged. Both parts of the sky split are used: development and validation cells have different roles in S1 only. Held-out cells and cells cut by the ends of a file are left out.
 - **Population.** As in T016 and T022 (32 visits, parallax over error above 10, main sequence, RUWE below 1.4). Stars without RUWE are kept and flagged (`ruwe_given`).
-- **Neighbours.** `cut_neighbour`: a source within 2.5 arcsec, or one within 5 arcsec that is brighter than the star's G plus 1 mag. `any_5arcsec`: any source within 5 arcsec, for the comparison subset. Sources without G count with 21.0. Four files at a time take one query that joins their stars with the sources of the same level-9 sky pixel, and one or more for the level-12 pixels beyond the edge of such a pixel. Every reply must end with a row that is known beforehand, so that a reply cut off on the way is noticed. Sources in held-out cells are dropped on receipt and counted; a star at the edge of such a cell can keep a neighbour unseen.
+- **Neighbours.** `cut_neighbour`: a source within 2.5 arcsec, or one within 5 arcsec that is brighter than the star's G plus 1 mag. `any_5arcsec`: any source within 5 arcsec, for the comparison subset. Sources without G count with 21.0. Four files at a time take one query that joins their stars with the sources of the same level-9 sky pixel, and one or more for the level-12 pixels beyond the edge of such a pixel. Every reply must end with a row that is known beforehand, so that a reply cut off on the way is noticed. Sources in held-out cells are dropped on receipt and counted; a star at the edge of such a cell can keep a neighbour unseen. A source that is not in `gaia_source` cannot be seen at all.
+- **Noise widths.** Robust scatter of all visits of a star, in magnitudes and in units of the error that the noise model of S1 predicts, as quantiles by brightness (0.5 mag), density class, ecliptic latitude and all three together, for all population stars before the neighbour cut. Classes with fewer than 100 stars have their number only. Ratios of the medians to those of S1 (`experiments/S5/noise_s1.json`) stand beside them; the cells of all three quantities are the fair comparison, since the classes are filled differently in the two samples. The search is not read.
 - **Search.** L >= 5 and at most one faint visit outside the run, after the neighbour cut. `search.parquet` has one row for every population star, so that its size tells nothing.
-- **Expected number.** Blocks of visits less than 30 d apart are put in random order, as in T022: 2,000 orders for every star with two or more faint visits by either count, 200 for a fifth of the others, drawn by hash and weighted by the whole. The interval comes from 2,000 resamplings of the stars (Poisson weights). It cannot show what the sampled stars miss: `others_high` is the 95 % upper limit of their part when it is counted from their series alone. Sets: all stars, missing RUWE allowed, and comparable stars (BP-RP 0.5-1.5 for four assumptions on dust, scatter outside the run at most 2 %, no source within 5 arcsec) by the star's own scatter.
+- **Expected number.** Blocks of visits less than 30 d apart are put in random order, as in T022: 2,000 orders for every star with two or more faint visits by either count, 200 for a fifth of the others, drawn by hash and weighted by the whole. The interval comes from 2,000 resamplings of the stars (Poisson weights). It cannot show what the sampled stars miss: `others_high` is the 95 % upper limit of their part when it is counted from their series alone. Sets: all stars, missing RUWE allowed, and comparable stars (BP-RP 0.5-1.5 for four assumptions on dust, scatter outside the run at most 2 %, no source within 5 arcsec) by the star's own scatter. **The case with 0.7 mag of V extinction per kpc decides** (`deciding` in the configuration, the main case of T017); the observed colour, 0.4 and 1.0 mag per kpc are side information.
 
 ## The closed list
 
-Step 7 prints the end of its work and the sha256 of `search.parquet`, nothing else. Step 9 is refused unless `experiments/S6/settings.json` is committed, unchanged on disk, and has `"format": "llo-step6/1"` and `"search_sha256"` with the printed value. The file is not encrypted: this guards against a look by mistake, not against intent. Step 8 reports expected numbers from random orders only. No step prints a number of selected stars of the extension.
+Step 7 prints the end of its work and the sha256 of `search.parquet`, nothing else. Step 9 takes no other settings than `experiments/S6/settings.json` and is refused unless this file is committed, unchanged on disk, and has these keys:
+
+| Key | Value |
+|---|---|
+| `format` | `llo-step6/1` |
+| `search_sha256` | printed by step 7 |
+| `s5_config_sha256` | sha256 of `experiments/S5/config.json` |
+| `deciding_case` | as in that configuration: `dust_0.7` |
+| `completeness_settings_sha256`, `completeness_results_sha256` | sha256 of the settings and of the results of the completeness |
+| `expected_sha256` | sha256 of `experiments/S5/expected.json`, the result of step 8 |
+
+All but the two of the completeness are compared with the files in use, for the two JSON files with line ends as in the repository (LF: `git show HEAD:FILE | sha256sum`). Those of the completeness must be there and be a sha256, but are not compared with a file. Search and expected number must have been computed with the settings of that configuration and from the present population table. The number of selected stars in the deciding set is printed first, the other cases of dust apart from it and marked as not deciding.
+
+The file is not encrypted: this guards against a look by mistake, not against intent. Step 8 reports expected numbers from random orders only. No step prints a number of selected stars of the extension.
 
 ## Checks on S1
+
+Population, statistic and random order are computed by the same code as in T022 and T015. The agreement below shows that nothing was changed on the way; it is no independent confirmation of those results. The rehearsal ran without the neighbour cut and without validation cells, so that both are tested on synthetic data and on the samples named below only.
 
 - *Same series.* The computation with today's code, on one S1 file with the validation cells left out, returns the stored series of the development cells byte for byte (32,642 sources). One open extension file, the largest at hand, was computed as a smoke test; nothing was selected from it.
 - *Same population.* The table of S1 is identical to that of T022, down to the hash of the file: 356,020 stars with RUWE, 377,569 with those without.
 - *Same selection.* Without the neighbour cut the statistic selects the stars of T015 and T019: 11, 5, 4 and 3 at L >= 4, 5, 6 and 7, and 1, 0, 0 and 0 with the rule on faint visits (`run_search.py check-s1`, on a table made with `neighbour_cut.py table --not-applied`, which is refused for the extension).
-- *Same background.* Expected number for the 356,020 stars: 0.26 (0.19-0.36), or 0.7 per million; T022 has 0.68 per million (0.19-1.26). None of it comes from the stars with fewer than two faint visits (their part is at most 0.09).
+- *Same background.* Expected number for the 356,020 stars: 0.26 (0.19-0.35), or 0.7 per million; T022 has 0.68 per million (0.19-1.26). In 14.2 million random orders of stars with fewer than two faint visits none was selected; the 95 % upper limit of their part is 0.09. With missing RUWE allowed: 0.42 (0.25-0.63) for 377,569 stars. Deciding comparable set: 0.11 (0.07-0.16) for 229,180 stars. All from the run with the orders of the configuration, `experiments/S5/expected_s1.json`.
 - *Same neighbours.* For the 121 stars of T018 in nine S1 files (26 with a source within 5 arcsec) both flags are those of the separate search around each star. In 24 S1 files with 45,061 stars 14.1 % are cut and 24.7 % have a source within 5 arcsec (T018: 14.2 % and 28.9 % of 950 stars). The share depends on the field.
+- *Noise widths.* `experiments/S5/noise_s1.json` (377,569 stars): the median width is 0.82 to 1.02 times the predicted error in the brightness classes, 0.94 to 0.98 by density and 0.90 to 0.97 by latitude; 127 of the 135 cells have 100 stars or more. The stored visits have steps of 0.12 mmag and more, so that ratios of `scatter_mag` are coarse for bright stars.
 - *Several processes.* The files of steps 3 and 7 are identical with one and two processes, for four S1 files.
 
 ## Time and disk
@@ -51,6 +71,7 @@ Extrapolated from S1 on a computer that was also busy with other work; the exten
 | 2 catalogue | 15-29 s per file, 2 requests | 8-15 h, 3,700 requests, 0.9 GB received | not measured | 0.6 GB |
 | 3 stars | 0.7 s per file | 0.6 h | 0.6 GB | 1.0 GB |
 | 4 table | 27 s | 3 min | about 1 GB (estimate) | 0.2 GB |
+| 4a noise widths | 52 s | 6 min | not measured | below 0.1 MB |
 | 5 neighbours | 16 s per file, four files in one query | 8 h, or up to 15 h when the archive often refuses; about 1,500 requests, 1.3 GB received | not measured | 0.1 GB |
 | 6 table | 11 s | 1 min | 1.0 GB | 0.2 GB |
 | 7 search | 0.3 s per file | 0.3 h | 1.3 GB | 0.2 GB |
