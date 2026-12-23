@@ -1,0 +1,52 @@
+{
+ "experiment": "S9",
+ "description": "Final limit on the share of stars with a dim, and the comparison with the dips found in ZTF",
+ "_notes": [
+  "headline, data_window_d and bootstrap as in experiments/S6/completeness.json; time in JD - 2455197.5.",
+  "shapes: those whose weaker limit is quoted. The Gaussian of the completeness is a check only, in two readings: gaussian, duration = full width at half depth; gaussian_total, duration = twice that width, outside of which less than a sixteenth of the peak is left.",
+  "files: number of files of each role (docs/TEST_FILES.md); a file without a population star counts, a missing one does not. left_out: present only if a test file cannot be read, {path: reason}; it must be an input of the lock.",
+  "end_point_per_million: end point 2 ends the project from the smallest whole number of unexplained stars above this share (stars with RUWE after the neighbour cut).",
+  "inputs: results of neighbour_cut.py table (stars), run_search.py expected, s6_completeness.py run (completeness, bootstrap).",
+  "selected: written by s9_limit.py selected; purity: written by s7_inspect.py evaluate, needed only if a star was selected in the open files.",
+  "simulation: true shares, numbers of stars, completeness and its standard error; measured: number of measured values of the completeness per case.",
+  "ztf: figure: MS_dippers_timescale_depth.pdf of the source of arXiv:2508.03964v1 with the calibration read from its axes (page units); list: apjadf5bbt2_mrt.txt of the journal. stars: their Sect. 2."
+ ],
+ "confidence": 0.95,
+ "least_purity": 0.5,
+ "bootstrap": 2000,
+ "data_window_d": [1666.0, 3671.0],
+ "headline": {"depth_mag": [0.2, 0.5], "duration_d": [300.0, 1200.0]},
+ "shapes": ["box", "fast_fall"],
+ "files": {"open": 1818, "test": 1116},
+ "lock": "experiments/S9/lock.json",
+ "left_out": "experiments/S9/left_out.json",
+ "end_point_per_million": 5,
+ "inputs": {
+  "open": {
+   "stars": "experiments/S5/neighbours.json",
+   "expected": "experiments/S5/expected.json",
+   "completeness": "experiments/S6/completeness_open.json",
+   "bootstrap": "experiments/S6/completeness_open_bootstrap.csv",
+   "selected": "experiments/S7/selected_open.json"
+  },
+  "test": {
+   "stars": "experiments/S9/neighbours.json",
+   "expected": "experiments/S9/expected.json",
+   "completeness": "experiments/S9/completeness_test.json",
+   "bootstrap": "experiments/S9/completeness_test_bootstrap.csv",
+   "selected": "experiments/S9/selected_test.json"
+  },
+  "purity": "experiments/S7/inspection_open.json"
+ },
+ "simulation": {"share_per_million": [0.3, 10.0], "steps": 400, "stars": [1200000, 1300000, 1400000], "completeness": [0.6, 0.75, 0.9],
+  "completeness_error": [0.0, 0.0075, 0.03], "measured": 2000, "k_max": 60},
+ "ztf": {
+  "candidates": 81,
+  "stars": 63000000,
+  "list_sha256": "aca358e5e00d3c2d79e250c89df911cfb48a00c24ff20bbffba1f4666f070a54",
+  "max_offset_arcsec": 1.0,
+  "population": {"g": [14.5, 19.0], "min_snr": 10.0, "max_ruwe": 1.4},
+  "figure": {"sha256": "258584b65a85af1ee2ee78f417832129e43e35b520668506bee929bc3982c002", "colour": [0.20784, 0.22353, 0.20784],
+   "legend_marker": [358.96, 52.18], "x_1d": 87.111, "x_per_dex": 112.866, "y_0": 457.375, "y_per_unit": 357.13}
+ }
+}

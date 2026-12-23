@@ -1,0 +1,73 @@
+{
+ "candidates": 81,
+ "stars_searched": 63000000,
+ "other_number_in_dr4": 3,
+ "with_several_dips": {
+  "list": 20,
+  "figure, with a bar of depth": 26
+ },
+ "in_headline_range": {
+  "stars": 9,
+  "per_million": 0.14285714285714285,
+  "low": 0.06532338249806878,
+  "high": 0.2711873563717328
+ },
+ "in_headline_range, no bar of depth": {
+  "stars": 7,
+  "per_million": 0.1111111111111111,
+  "low": 0.04467242938920424,
+  "high": 0.2289313549476568
+ },
+ "quantiles": {
+  "duration_d": [
+   9.5,
+   33.9,
+   98.9,
+   222.1,
+   1020.2
+  ],
+  "depth_flux": [
+   0.08,
+   0.176,
+   0.244,
+   0.352,
+   0.989
+  ],
+  "depth_mag": [
+   0.091,
+   0.21,
+   0.303,
+   0.47,
+   4.884
+  ]
+ },
+ "g": [
+  13.6,
+  16.56,
+  18.47
+ ],
+ "distance_kpc": [
+  0.31,
+  1.19,
+  4.3
+ ],
+ "population_by_catalogue": 50,
+ "in_sample": {
+  "s1": {
+   "stars": 0,
+   "population_by_catalogue": 0
+  },
+  "open": {
+   "stars": 6,
+   "population_by_catalogue": 3
+  },
+  "test": {
+   "stars": 2,
+   "population_by_catalogue": 2
+  },
+  "held-out": {
+   "stars": 5,
+   "population_by_catalogue": 1
+  }
+ }
+}
