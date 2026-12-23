@@ -23,6 +23,7 @@ import argparse
 import io
 import json
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +31,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
+import compiled; compiled.start(__name__)  # noqa: E402,E702
 import population_table as Y  # noqa: E402
 import s2_batch as B  # noqa: E402
 import s2_j1 as J  # noqa: E402
@@ -37,7 +39,7 @@ import t013 as Q  # noqa: E402
 import t015_lookup as L15  # noqa: E402
 import t016_forecast as X  # noqa: E402
 import t021_vetoes as Y21  # noqa: E402
-from lastlightout import archive, holdout, s7, sample, t013 as U, t016 as W, t021 as Z, t023 as V, testlock  # noqa: E402
+from lastlightout import archive, holdout, s7, sample, step5 as S5R, t013 as U, t016 as W, t021 as Z, t023 as V, testlock  # noqa: E402
 
 CONFIG = ROOT / "experiments" / "S7" / "labels.json"
 S5 = ROOT / "experiments" / "S5" / "config.json"
@@ -297,6 +299,9 @@ def fetch(out, role, lock=None, with_ztf=True):
 
 
 # ------------------------------------------------------------------ labels
+NAMES = (*s7.EXPLAINED, *s7.SILENT, *s7.UNDECIDABLE)
+
+
 def labels_of(v, sid, rows, angles, cfg, c25):
     """(names of all labels that apply, values) of one star. ``rows``: {table: its rows of the archive}."""
     run, merged = series(v)
@@ -311,7 +316,9 @@ def labels_of(v, sid, rows, angles, cfg, c25):
                                                       typical=cfg["colour"]["form"] == "typical"))
     shared = int(V.shared_visits(merged, run, refs, rule, Q.load_config()["shared"]["shift_share"]).sum())
     d = x - one["level"]
-    per = s7.period(t[~inside], d[~inside], one["s"] * p[~inside], sid, cfg["period"])
+    far = s7.away(t, one["t_first"], one["t_last"], cfg["period"]["run_margin_d"])
+    per = s7.period(t[far], d[far], one["s"] * p[far], sid, cfg["period"])
+    scatter = float(S5R.scatter_outside(merged[0], t, x, run["t_first"], run["t_last"])[0])
     ang = s7.scan_angle(d, one["s"] * p, inside, s7.match_angles(t, *angles, cfg["angle"]["match_d"]), one["depth"], cfg["angle"])
     names = sorted(set(rows["vari_classifier_result"].cls.dropna())) if len(rows["vari_classifier_result"]) else []
     rot = rows["vari_rotation_modulation"]
@@ -321,14 +328,30 @@ def labels_of(v, sid, rows, angles, cfg, c25):
     k = {n: of_class(c) for n, c in cfg["classes"].items()}
     k["eclipsing"] |= bool(per and per["found"])
     k["active"] = one["s"] > cfg["active"]["max_scatter"] or any(len(rows[t]) for t in cfg["active"]["tables"])
+    if k["active"] and scatter < Fraction(cfg["active"]["min_scatter_share"]) * one["depth"]:
+        k["active"], k["active_not_explaining"] = False, True
     k["shared_epochs"], k["jump_in_g"], k["scan_angle"] = shared > 0, bound < c25["max_c"], ang["effect"]
     k["no_colour"], k["angle_not_covered"] = not np.isfinite(bound), not ang["covered"]
-    values = {**{n: one[n] for n in (*RUN, "level", "s", "n_faint_in", "n_faint_out")}, "colour": c, "colour_bound": bound,
+    values = {**{n: one[n] for n in (*RUN, "level", "s", "n_faint_in", "n_faint_out")}, "scatter_outside": scatter,
+              "scatter_over_depth": scatter / one["depth"], "colour": c, "colour_bound": bound,
               "band_visits_in_run": int(visits), "shared_visits": shared, "classes": ", ".join(names),
               "rotation_period_d": float(rot.best_rotation_period.iloc[0]) if len(rot) else None,
               **{f"period_{n}": (per or {}).get(n) for n in ("period_d", "score", "share")},
               **{f"angle_{n}": ang[n] for n in ("visits_in_run", "known_in_run", "known_outside", "share", "p")}}
-    return [n for n in (*s7.EXPLAINED, *s7.UNDECIDABLE) if k[n]], values
+    return [n for n in NAMES if k.get(n)], values
+
+
+def earlier(names):
+    """Verdict by the rule before D016: every star with the label active is explained."""
+    return s7.verdict({"active" if n in s7.SILENT else n for n in names})
+
+
+def counts(q):
+    """Numbers of a table of labelled stars."""
+    return {"stars": len(q), "published events": int((q.published != "").sum()), "verdicts": q.verdict.value_counts().to_dict(),
+            "unexplained at the end points": int((q.verdict != "explained").sum()),
+            "unexplained at the end points, earlier rule for active": int((q.verdict_earlier_rule != "explained").sum()),
+            "labels, all that apply": {n: int(q.labels.str.split(", ").apply(lambda s: n in s).sum()) for n in NAMES}}
 
 
 def label(out, role, lock=None, result=None):
@@ -345,14 +368,11 @@ def label(out, role, lock=None, result=None):
         a = ang[ang.source_id == sid]
         names, values = labels_of(v, sid, {t: r[r.source_id == sid] for t, r in archive_rows.items()},
                                   (a.t.to_numpy(), a.angle.to_numpy()), cfg, c25)
-        res.append({**m, "verdict": s7.verdict(names), "labels": ", ".join(names), "published": known.get(sid, ""), **values})
+        res.append({**m, "verdict": s7.verdict(names), "verdict_earlier_rule": earlier(names), "labels": ", ".join(names), "published": known.get(sid, ""), **values})
         print(len(res), flush=True)
     d = pd.DataFrame(res)
     write(pa.Table.from_pandas(d, preserve_index=False), out / "labels.parquet")
-    each = {g: {"stars": len(q), "published events": int((q.published != "").sum()), "verdicts": q.verdict.value_counts().to_dict(),
-                "unexplained at the end points": int((q.verdict != "explained").sum()),
-                "labels, all that apply": {n: int(q.labels.str.split(", ").apply(lambda s: n in s).sum())
-                                           for n in (*s7.EXPLAINED, *s7.UNDECIDABLE)}} for g, q in d.groupby("group")}
+    each = {g: {"with RUWE (decides)": counts(q[q.ruwe_given]), "all": counts(q)} for g, q in d.groupby("group")}
     doc = {"role": role, "config_sha256": X.sha(CONFIG), "groups": each}
     if result:
         J.write_json_atomic(Path(result), doc)
@@ -411,7 +431,7 @@ def sheet(row, v, g, near, angles, lc, rows, background, cfg, path):
     text = [f"Gaia DR4 {row.source_id}", f"ra {g.ra:.6f}  dec {g.dec:.6f}  b {g.b:.1f}",
             f"G {g.g_cat:.2f}  parallax/error {g.snr:.1f}  RUWE {number(g.ruwe)}  multi-peak {g.ipd_frac_multi_peak} %",
             f"image shape against scan angle (ipd_gof_harmonic_amplitude) {number(g.ipd_gof_harmonic_amplitude)}", "",
-            f"L {row.L:.2f}  depth {row.depth:.3f} mag  duration {row.duration:.0f} d", f"scatter factor {row.s:.2f}",
+            f"L {row.L:.2f}  depth {row.depth:.3f} mag  duration {row.duration:.0f} d", f"scatter factor {row.s:.2f}, scatter over depth {row.scatter_over_depth:.2f}",
             f"colour c {number(row.colour)}, upper bound {number(row.colour_bound)}", f"shared visits {row.shared_visits}",
             f"best period {number(row.period_period_d, '.4g')} d, share of orders {number(row.period_share)}",
             f"scan-angle model: share of depth {number(row.angle_share)}, p {number(row.angle_p)}", "",
@@ -443,7 +463,7 @@ def sheets(out, role, lock=None, background=None):
     print(f"{len(d)} sheets")
 
 
-ENTRY = B.entry_of("s7_labels.py", "t015_lookup.py", *(Path(p).name for p in (*Y.ENTRY, *Y21.ENTRY)))
+ENTRY = B.entry_of("s7_labels.py", "compiled.py", "t015_lookup.py", *(Path(p).name for p in (*Y.ENTRY, *Y21.ENTRY)))
 
 
 def main(argv=None):

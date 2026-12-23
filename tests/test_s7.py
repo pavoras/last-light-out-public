@@ -44,6 +44,66 @@ def test_period_finds_eclipses_and_no_period_in_noise():
     assert s7.period(t[:10], noise[:10], e[:10], 1, CFG["period"]) is None
 
 
+def test_a_deep_run_is_not_a_period():
+    rng = np.random.default_rng(3)
+    t = times(rng, 80)
+    e = np.full(t.size, 0.01)
+    x = rng.normal(0, 0.01, t.size) + 1.2 * np.exp(-(((t - 2700) / 90) ** 4))      # edges reach beyond the faint visits
+    out = s7.away(t, 2640, 2760, CFG["period"]["run_margin_d"])
+    assert not ((t[out] > 2540) & (t[out] < 2860)).any() and out.sum() > 60
+    assert not s7.period(t[out], x[out], e[out], 1, CFG["period"])["found"]
+
+
+def visits_with_dim(noise, depth):
+    """Visits of a star of G 16 with a dim in all bands; ``noise``: largest change outside the dim."""
+    rng = np.random.default_rng(8)
+    t = np.linspace(1700, 3650, 50) + rng.uniform(-9, 9, 50)
+    dim = depth * ((t > 2500) & (t < 2900))
+    v = {k: np.zeros(50) for k in L.VISITS}
+    v.update(t=t, n_g=np.full(50, 2.0), n_bp=np.full(50, 2.0), n_rp=np.full(50, 2.0))
+    shared = noise * rng.permutation(np.linspace(-1, 1, 50)) * (dim == 0)
+    for m, e in (("g", "eg"), ("bp", "ebp"), ("rp", "erp")):
+        v[m], v[e] = 16 + dim + shared, np.full(50, 0.004)
+    return v
+
+
+@pytest.mark.parametrize("noise,depth,share,name", [(0.002, 0.3, "1/3", "active_not_explaining"), (0.075, 0.2, "1/3", "active_not_explaining"),
+                                                    (0.075, 0.2, "3/10", "active")])
+def test_active_explains_only_with_scatter(noise, depth, share, name):
+    """A run needs every faint visit beyond 3 times the scatter, so equal errors and a flat dim stay just below 1/3."""
+    import pandas as pd
+    rows = {t: pd.DataFrame({"cls": []}) for t in L.TABLES}
+    rows["vari_rotation_modulation"] = pd.DataFrame({"best_rotation_period": [3.0]})
+    cfg = {**CFG, "active": {**CFG["active"], "min_scatter_share": share}}
+    v = visits_with_dim(noise, depth)
+    names, values = L.labels_of(v, 1, rows, (v["t"], np.arange(50) * 37.0 % 360), cfg, L.load_config(ROOT / CFG["colour"]["config"]))
+    assert name in names and len({"active", "active_not_explaining"} & set(names)) == 1
+    assert L.earlier(names) == "explained"
+    assert s7.verdict(["active_not_explaining"]) == "unexplained"
+    assert s7.verdict(["active_not_explaining", "no_colour"]) == "undecidable"
+
+
+def test_match_widens_and_groups_have_equal_numbers():
+    import pandas as pd
+    cfg = L.load_config(I.CONFIG)
+    n = 200
+    cand = pd.DataFrame({"source_id": np.arange(n), "file": "f", "g": np.r_[np.full(n - 60, 16.0), np.full(60, 18.3)], "visits": 50})
+    flat, hosts = I.pick([(16.1, 50), (18.9, 50)], cand, cfg)
+    assert len(flat) == cfg["min_group"] == len({h["slot"] for h in hosts})
+    assert {f["match_step"] for f in flat if f["survivor"] == 0} == {0} and {f["match_step"] for f in flat if f["survivor"]} == {2}
+    ids = [s["source_id"] for s in flat + hosts]
+    assert len(set(ids)) == len(ids)
+    with pytest.raises(RuntimeError):
+        I.pick([(16.0, 50)], cand[:3], cfg)
+
+
+def test_judges_do_not_get_the_part_for_readers():
+    text = I.for_judges(L.text(I.INSTRUCTIONS))
+    assert "undecidable" in text and not any(w in text for w in ("planted", "control", "overstate", "purity"))
+    with pytest.raises(RuntimeError):
+        I.for_judges("no mark")
+
+
 def test_match_angles_takes_the_nearest_transit():
     a = s7.match_angles(np.array([1.0, 2.0, 5.0]), np.array([2.04, 1.01, 1.97, np.nan]), np.array([40.0, 10.0, 30.0, 5.0]), 0.05)
     assert a[0] == 10 and a[1] == 30 and np.isnan(a[2])
@@ -97,7 +157,7 @@ def test_common_judgement_and_end_point():
 
 def test_evaluate(tmp_path):
     (tmp_path / "key").mkdir()
-    stars = {f"s{i}": {"group": I.GROUPS[i % 3]} for i in range(15)}
+    stars = {f"s{i}": {"group": I.GROUPS[i % 3], "ruwe_given": i != 0} for i in range(18)}
     (tmp_path / "key" / "key.json").write_text(json.dumps(
         {"role": "s1", "level": 3, "config_sha256": L.X.sha(I.CONFIG), "stars": stars}))
     of = {"survivor": "jump", "flat": "flat", "planted": "Smooth change"}
@@ -108,6 +168,9 @@ def test_evaluate(tmp_path):
         return tmp_path / name
     a = form("a.csv", [(n, of[s["group"]], "x") for n, s in stars.items()])
     d = I.evaluate(tmp_path, [a, a])
+    assert d["end_point"]["judged"] == 5 and d["share_of_smooth_changes"]["survivor"]["judged"] == 6
+    from s9_limit import inspected
+    assert inspected({**d, "role": "open"}, 6) == (0, 6)
     assert d["end_point"]["more_than_half_artefacts"] and d["share_of_smooth_changes"]["planted"]["purity"] == 1
     for bad in ([(n, "", "x") for n in stars], [(n, "flat", "") for n in stars], [("s0", "flat", "x")]):
         with pytest.raises(RuntimeError):

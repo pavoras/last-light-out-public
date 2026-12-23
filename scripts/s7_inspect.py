@@ -4,10 +4,11 @@
     py scripts/s7_inspect.py evaluate --out DIR --judges A.csv B.csv [--result FILE]
 
 draw      mixes the survivors (DIR/stars.parquet of ``s7_labels.py extract``) with flat controls and recovered planted
-          dims from the same files and gives every star a random name. DIR/figures: one figure per star, all by the same
-          rules; DIR/judge_1.csv and judge_2.csv: empty forms; DIR/key/key.json: which star is which, its sha256 is printed;
+          dims from the same files and gives every star a random name. One figure per star, all by the same
+          rules, with the instructions and an empty form, all in DIR/judges, the only folder the judges get, one copy each;
+          DIR/key/key.json: which star is which and how it was matched, its sha256 is printed;
           DIR/planted/stars.parquet: controls and planted dims in the form of stars.parquet, for a check of the labels.
-          Judges get the figures, a form and the instructions, not the key. A second draw into the same folder is refused
+          A second draw into the same folder is refused
 evaluate  the judgements of both judges: common judgement, table by group, purity with interval, end point of the plan.
           Refused if a star has no judgement or another than those of the instructions
 """
@@ -26,6 +27,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
+import compiled; compiled.start(__name__)  # noqa: E402,E702
 import s2_batch as B  # noqa: E402
 import s2_j1 as J  # noqa: E402
 import s7_labels as L7  # noqa: E402
@@ -36,38 +38,50 @@ from lastlightout import s7, sample, t016 as W, t021 as Z  # noqa: E402
 
 CONFIG = ROOT / "experiments" / "S7" / "inspection.json"
 C21 = ROOT / "experiments" / "T021" / "config.json"
+INSTRUCTIONS, END = ROOT / "docs" / "INSPECTION.md", "<!-- end of the text for the judges -->"
 GROUPS = ("survivor", "flat", "planted")
+DECIDES = "survivor_with_ruwe"               # the stars that decide the end point
 FORM = ("name", "judgement", "remark")
 COLOURS = ("grey", "dust")
 
 
 # ------------------------------------------------------------------ draw
-def candidates(table, files, lock):
-    """Population stars of the files without a run and without a faint visit, neighbour cut applied."""
+def for_judges(text):
+    """The part of the instructions that the judges get."""
+    if text.count(END) != 1:
+        raise B.ChainError("the instructions have no mark at the end of the text for the judges")
+    return text.split(END)[0].rstrip() + "\n"
+
+
+def candidates(table, files, max_faint, lock):
+    """Population stars of the files without a run and with ``max_faint`` faint visits at most, neighbour cut applied."""
     p = sample.table(Path(table) / "population.parquet", total=True, lock=lock,
                      columns=["source_id", "file", "g", "visits", "ruwe_given", "cut_neighbour"]).to_pandas()
     p = p[p.file.isin(files) & p.ruwe_given & ~p.cut_neighbour]
     s = sample.table(Path(table) / "search.parquet", total=True, lock=lock,
                      columns=["source_id", "L", "faint_all", "faint_others"]).to_pandas()
-    s = s[s.L.isna() & (s.faint_all == 0) & (s.faint_others == 0)]
+    s = s[s.L.isna() & (s[["faint_all", "faint_others"]].max(axis=1) <= max_faint)]
     return p[p.source_id.isin(s.source_id)]
 
 
 def pick(survivors, cand, cfg):
-    """[(source_id, file)] for the flat controls and for the hosts, matched to the survivors ``(g, visits)`` in turn."""
-    m = cfg["match"]
+    """([flat controls], [hosts of planted dims]) matched to the survivors ``(g, visits)`` in turn, each a dict with
+    source_id, file, slot, survivor (its number) and match_step. Hosts beyond the first of a slot are spares."""
     cand = cand.assign(h=W.hashes(cfg["seed"], cand.source_id)).sort_values("h")
-    used, out = set(), ([], [])
+    used, flat, hosts = set(), [], []
     for i in range(max(cfg["min_group"], len(survivors))):
         g, n = survivors[i % len(survivors)]
-        q = cand[(abs(cand.g - g) <= m["dmag"]) & (abs(cand.visits - n) <= m["visits_rel"] * n)]
-        q = q[~q.source_id.isin(used)]
-        if len(q) < 2:
-            raise B.ChainError("too few stars that match a survivor")
-        for group, r in zip(out, q.itertuples()):
-            group.append((int(r.source_id), r.file))
+        for step, m in enumerate(cfg["match"]):
+            q = cand[(abs(cand.g - g) <= m["dmag"]) & (abs(cand.visits - n) <= m["visits_rel"] * n) & ~cand.source_id.isin(used)]
+            if len(q) >= 2:
+                break
+        else:
+            raise B.ChainError("fewer than two unused stars in the files of the survivors")
+        for k, r in enumerate(q.head(2 + cfg["spare_hosts"]).itertuples()):
+            (hosts if k else flat).append({"source_id": int(r.source_id), "file": r.file, "slot": i, "survivor": i % len(survivors),
+                                           "match_step": step})
             used.add(r.source_id)
-    return out
+    return flat, hosts
 
 
 def curves(S, step):
@@ -106,7 +120,7 @@ def plant(v, curve, dim, share, c16, cn):
 
 
 def recovered(v, curve, i, sid, cfg, search, level, c16, tcfg, shares):
-    """(visits, dim) of the first drawn dim that the search selects."""
+    """(visits, dim) of the first drawn dim that the search selects; None if there is none."""
     p, rule, win = cfg["planted"], X.model()[1], c16["data_window_d"]
     rng = np.random.default_rng(int.from_bytes(hashlib.sha256(f"{cfg['seed']}:dim:{sid}".encode()).digest()[:8], "big"))
     for _ in range(p["tries"]):
@@ -119,7 +133,7 @@ def recovered(v, curve, i, sid, cfg, search, level, c16, tcfg, shares):
         if run["L"] >= level and run["n_faint_out"] <= search["max_faint_out"] and tcfg["g_min"] <= run["median"] < tcfg["g_max"] \
                 and run["t_first"] <= dim["start"] + dur and run["t_last"] >= dim["start"]:
             return new, dim
-    raise B.ChainError("no planted dim of a host is recovered")
+    return None
 
 
 def figure(v, name, axes, path):
@@ -144,7 +158,7 @@ def figure(v, name, axes, path):
     ax[0].set_title(name)
     ax[2].set_xlabel("time (days)")
     ax[2].set_xlim(*axes["time_d"])
-    fig.savefig(path, dpi=90)
+    fig.savefig(path, dpi=90, pil_kwargs={"compress_level": 0})     # files of equal size
     plt.close(fig)
 
 
@@ -163,41 +177,50 @@ def draw(stars, table, chain, out, role, lock=None, level=None):
     if not real:
         raise B.ChainError("no survivor to inspect")
     files = sorted({m["file"] for m, _ in real})
-    cand = candidates(table, files, lock)
+    cand = candidates(table, files, cfg["max_faint"], lock)
     cand = cand[~cand.source_id.isin([m["source_id"] for m, _ in real])]
     flat, hosts = pick([(np.median(v["g"]), v["t"].size) for _, v in real], cand, cfg)
-    L7.require(files, [s for s, _ in flat + hosts], role, lock)
-    where = {s: ("flat", i) for i, (s, _) in enumerate(flat)} | {s: ("planted", i) for i, (s, _) in enumerate(hosts)}
-    added = []
+    where = {s["source_id"]: {**s, "group": group} for group, some in (("flat", flat), ("planted", hosts)) for s in some}
+    L7.require(files, list(where), role, lock)
+    found = {}
     for f, S in L7.shards(chain, files, role, lock):
         mine = np.flatnonzero(np.isin(S.sid, list(where)))
-        curve = curves(S, c16["error_curve_step"]) if any(where[int(S.sid[s])][0] == "planted" for s in mine) else None
+        curve = curves(S, c16["error_curve_step"]) if any(where[int(S.sid[s])]["group"] == "planted" for s in mine) else None
         for s in mine:
-            sid = int(S.sid[s])
-            (group, i), v, dim = where[sid], L7.star(S, s, tcfg), None
-            if group == "planted":
-                v, dim = recovered(v, curve, i, sid, cfg, search, level, c16, tcfg, shares)
-            added.append(({"source_id": sid, "file": f, "group": group, "ruwe_given": True}, v, dim))
-    if len(added) != len(where):
+            w, v, dim = where[int(S.sid[s])], L7.star(S, s, tcfg), None
+            if w["group"] == "planted":
+                v, dim = recovered(v, curve, w["slot"], w["source_id"], cfg, search, level, c16, tcfg, shares) or (None, None)
+            found[w["source_id"]] = v, dim
+    if len(found) != len(where):
         raise B.ChainError("a control star is missing in its file")
-    everything = [(m, v, None) for m, v in real] + added
+    added, filled = [], set()
+    for w in where.values():                # in the order of ``pick``: a spare only if those before it failed
+        v, dim = found[w["source_id"]]
+        if v is not None and (w["group"], w["slot"]) not in filled:
+            filled.add((w["group"], w["slot"]))
+            added.append(({"source_id": w["source_id"], "file": w["file"], "group": w["group"], "ruwe_given": True}, v,
+                          {"dim": dim, "survivor": w["survivor"], "match_step": w["match_step"]}))
+    if len(added) != 2 * len(flat):
+        raise B.ChainError("no planted dim is recovered on a host nor on its spares")
+    everything = [(m, v, {}) for m, v in real] + added
     names = set()
     while len(names) < len(everything):
         names.add(secrets.token_hex(3))
     names = sorted(names)
     order = sorted(range(len(names)), key=lambda _: secrets.randbits(64))
-    for d in ("key", "figures", "planted"):
-        (out / d).mkdir(parents=True)
+    judges = out / "judges"                 # the only folder the judges get
+    for d in (out / "key", judges / "figures", out / "planted"):
+        d.mkdir(parents=True)
     key = {}
     for name, i in zip(names, order):
-        m, v, dim = everything[i]
-        figure(v, name, cfg["axes"], out / "figures" / f"{name}.png")
-        key[name] = {**m, "dim": dim}
+        m, v, more = everything[i]
+        figure(v, name, cfg["axes"], judges / "figures" / f"{name}.png")
+        key[name] = {**m, **more}
     L7.write(L7.to_table([m for m, _, _ in added], [v for _, v, _ in added]), out / "planted" / "stars.parquet")
     J.write_json_atomic(out / "key" / "key.json", {"role": role, "level": level, "config_sha256": X.sha(CONFIG), "stars": key})
-    for n in (1, 2):
-        with open(out / f"judge_{n}.csv", "x", encoding="utf-8", newline="") as f:
-            csv.writer(f).writerows([FORM, *([x, "", ""] for x in names)])
+    (judges / "INSTRUCTIONS.md").write_text(for_judges(L7.text(INSTRUCTIONS, lock)), encoding="utf-8", newline="\n")
+    with open(judges / "form.csv", "x", encoding="utf-8", newline="") as f:
+        csv.writer(f).writerows([FORM, *([x, "", ""] for x in names)])
     print(f"{len(names)} figures")
     print("sha256 of the key:", X.sha(out / "key" / "key.json"))
 
@@ -226,22 +249,25 @@ def evaluate(out, judges, result=None):
     a, b = (judgements(p, stars) for p in judges)
     both = {n: s7.combine(a[n], b[n]) for n in stars}
 
+    of = {g: [n for n, s in stars.items() if s["group"] == g] for g in GROUPS}      # survivor: all of them
+    of[DECIDES] = [n for n in of["survivor"] if stars[n]["ruwe_given"]]
+
     def count(j):
         kinds = (*s7.JUDGEMENTS, "jump or flat")
-        return {g: {k: sum(j[n] == k for n, s in stars.items() if s["group"] == g) for k in kinds} for g in GROUPS}
-    p = {g: s7.purity([both[n] for n, s in stars.items() if s["group"] == g], cfg["confidence"]) for g in GROUPS}
+        return {g: {k: sum(j[n] == k for n in some) for k in kinds} for g, some in of.items()}
+    p = {g: s7.purity([both[n] for n in some], cfg["confidence"]) for g, some in of.items()}
     doc = {"role": key["role"], "key_sha256": X.sha(path), "judges_sha256": [X.sha(j) for j in judges],
            "judge_1": count(a), "judge_2": count(b), "common": count(both), "equal_judgements": sum(a[n] == b[n] for n in stars),
            "stars": len(stars), "share_of_smooth_changes": p,
-           "end_point": {"judged_survivors": p["survivor"]["judged"], "applies": p["survivor"]["judged"] >= cfg["min_judged"],
-                         "more_than_half_artefacts": s7.end_point(p["survivor"], cfg["min_judged"])}}
+           "end_point": {"stars": DECIDES, "judged": p[DECIDES]["judged"], "applies": p[DECIDES]["judged"] >= cfg["min_judged"],
+                         "more_than_half_artefacts": s7.end_point(p[DECIDES], cfg["min_judged"])}}
     if result:
         J.write_json_atomic(Path(result), doc)
     print(json.dumps(doc, indent=1))
     return doc
 
 
-ENTRY = B.entry_of("s7_inspect.py", *(Path(p).name for p in L7.ENTRY))
+ENTRY = B.entry_of("s7_inspect.py", "compiled.py", *(Path(p).name for p in L7.ENTRY))
 
 
 def main(argv=None):

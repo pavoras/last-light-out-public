@@ -1,6 +1,6 @@
 # Inspection of light curves: instructions for the judges
 
-You get a folder of figures, one star per figure, and a form (`judge_1.csv` or `judge_2.csv`). The figures mix stars of several kinds, and nothing in a figure or its name says which. How many there are of each kind is not told. Two judges work independently: do not talk about the figures, look at the other form, the key or any other information on the stars before both forms are complete.
+You get a folder of figures, one star per figure, and a form (`form.csv`). The figures mix stars of several kinds, and nothing in a figure or its name says which. How many there are of each kind is not told. Two judges work independently: do not talk about the figures, look at the other form, the key or any other information on the stars before both forms are complete.
 
 ## What a figure shows
 
@@ -19,6 +19,12 @@ Did the star itself become fainter for a while? Not why. A regular, repeated or 
 
 Give exactly one judgement for every star, spelled as in the table, and one line in `remark` that says what in the figure led to it. Judge every figure once, in the order of the form, and do not go back after the form is complete.
 
+<!-- end of the text for the judges -->
+
+# For readers
+
+The judges get only the text above, the figures and the form. The figures are those of the selected stars, of flat controls (stars without a run) and of dims planted in the series of real stars, matched in brightness and number of visits. All names are random.
+
 ## Common judgement of both judges
 
 Fixed before the first figure was drawn:
@@ -27,6 +33,6 @@ Fixed before the first figure was drawn:
 - `jump` and `flat` together count as an artefact ("jump or flat");
 - every other pair counts as `undecidable`.
 
-There is no discussion and no third judge. `undecidable` does not count as judged. The purity is the share of `smooth change` among the judged stars, with its exact 95 % interval. If five or more of the selected stars are judged and more than half of these are artefacts (`jump`, `flat` or "jump or flat"), the condition of section 11 of the plan is met.
+There is no discussion and no third judge. `undecidable` does not count as judged. The purity is the share of `smooth change` among the judged stars, with its exact 95 % interval. Counts are given for the selected stars with a RUWE, which decide, and for all. If five or more of those with a RUWE are judged and more than half of these are artefacts (`jump`, `flat` or "jump or flat"), the condition of section 11 of the plan is met.
 
-The other two groups show what the judges can do: stars without a dim should be `flat`, stars with a dim added to real data should be `smooth change`. Their results are published with those of the selected stars.
+The other two groups show what the judges can do: stars without a dim should be `flat`, stars with a planted dim should be `smooth change`. Their results are published with those of the selected stars. The planted dims are boxes and fast falls in real data, so the score on them may overstate the skill on real stars.

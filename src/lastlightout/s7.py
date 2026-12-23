@@ -12,17 +12,24 @@ from numba import njit
 from scipy import stats
 
 EXPLAINED = ("active", "eclipsing", "young", "cataclysmic", "be", "long_period", "shared_epochs", "jump_in_g", "scan_angle")
+SILENT = ("active_not_explaining",)            # listed, without a part in the verdict
 UNDECIDABLE = ("no_colour", "angle_not_covered")
 
 
 def verdict(labels):
     """"explained", "undecidable" or "unexplained"; an explained label goes first. ``labels``: names that apply."""
-    unknown = set(labels) - set(EXPLAINED) - set(UNDECIDABLE)
+    labels = set(labels) - set(SILENT)
+    unknown = labels - set(EXPLAINED) - set(UNDECIDABLE)
     if unknown:
         raise ValueError(f"unknown labels {sorted(unknown)}")
-    if set(labels) & set(EXPLAINED):
+    if labels & set(EXPLAINED):
         return "explained"
     return "undecidable" if labels else "unexplained"
+
+
+def away(t, first, last, margin):
+    """Visits more than ``margin`` days before or after the run."""
+    return (t < first - margin) | (t > last + margin)
 
 
 # ------------------------------------------------------------------ period
