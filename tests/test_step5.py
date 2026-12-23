@@ -194,7 +194,7 @@ def test_sources_beyond_the_edge_need_their_last_row(monkeypatch):
     assert len(N.sources(px[:0], 77, None, CFG)) == 0
 
 
-GIT = {"dirty": False, "code_sha256": "c", "head": "h"}
+GIT = {"dirty": False, "code_sha256": "c", "commit": "h"}
 
 
 def lock_table(folder, neighbours=False):

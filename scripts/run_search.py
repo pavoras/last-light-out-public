@@ -278,7 +278,7 @@ def checked(table):
             raise testlock.LockError(f"{name}: population with another sha256")
         if d.get("code_sha256") != git["code_sha256"]:
             raise testlock.LockError(f"{name}: computed with other code")
-    return cfg, git.get("head"), {"settings": sha, **{k.removesuffix("_sha256"): v for k, v in shas.items()}, "population": pop,
+    return cfg, git["commit"], {"settings": sha, **{k.removesuffix("_sha256"): v for k, v in shas.items()}, "population": pop,
                                   "code": git["code_sha256"]}
 
 
