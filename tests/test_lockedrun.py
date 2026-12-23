@@ -1,6 +1,7 @@
 """Test files and rehearsal behind the lock (src/lastlightout/lockedrun.py, lockedarchive.py and the programs of
 step 5): one synthetic repository with three synthetic files. The way of the test files is gone with every program as a
 process of its own, as in earnest; the rehearsal and the refusals run one after the other in one process (``SERVE``)."""
+import io
 import json
 import os
 import shutil
@@ -21,12 +22,15 @@ import run_search as R  # noqa: E402
 import t015_lookup as LU  # noqa: E402
 from lastlightout import archive, f1fetch, holdout, lockedarchive as LA, lockedrun as LR, testlock as L  # noqa: E402
 import test_s9 as T9  # noqa: E402
+from test_s6 import SMALL  # noqa: E402
 from test_testlock import OPEN, S1, TEST, git, sha  # noqa: E402
 
 PREREG = "prereg/PR-9_final_limit.md"
 LOCK, OPEN_IN, TEST_IN = T9.CFG["lock"], T9.CFG["inputs"]["open"], T9.CFG["inputs"]["test"]
 BOOT, PURITY = OPEN_IN["bootstrap"], T9.CFG["inputs"]["purity"]
 S6 = ("experiments/S6/completeness.json", OPEN_IN["completeness"])
+# keys of the completeness that reveal compares
+CHECKED = ("format", "role", "population_sha256", "search_sha256", "completeness_settings", "search_settings", *Y.X.R15.settings())
 
 
 def made_up(role, k=(0, 0)):
@@ -96,7 +100,10 @@ if __name__ == "__main__":
         testlock._CHECKED.clear()
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = importlib.import_module(name.removesuffix(".py")).main(argv)
+            try:
+                code = importlib.import_module(name.removesuffix(".py")).main(argv)
+            except SystemExit as e:                 # argparse
+                code = e.code
         print(json.dumps([code, out.getvalue(), err.getvalue()]), flush=True)
 '''
 
@@ -244,6 +251,7 @@ def repo(tmp_path_factory):
     for p, data in made_up("open").items():
         r.write(p, data)
     r.write(LR.LIMIT, {**T9.CFG, "files": {**T9.CFG["files"], "test": 1}})
+    r.write(S6[0], {**SMALL, "n_hosts": 2, "hosts_per_part": 1, "min_hosts": 1})
     r.write(PREREG, "text\n")
     s = lambda p: sha((r.root / p).read_bytes())
     r.write(LR.STEP6, {"format": R.SETTINGS_FORMAT, "search_sha256": "that of the open files", "s5_config_sha256": s(LR.CONFIG),
@@ -304,33 +312,53 @@ def full(repo, chain, files, lock, table, folder, alone=False):
     return pd.read_parquet(table / "population.parquet"), pd.read_parquet(table / "search.parquet")
 
 
-def completeness(repo, files, table):
-    """The result of the completeness of these files, as far as reveal reads it."""
-    cfg = json.loads((repo.root / LR.CONFIG).read_text())
-    made = json.loads((table / "search" / "run.lock").read_text())
-    x = lambda n: sha((table / n).read_bytes())
-    of_limit = json.loads(made_up("test")[TEST_IN["completeness"]])
-    return {**of_limit, "format": "llo-completeness/1", "role": LR.KINDS[files], "population_sha256": x("population.parquet"),
-            "search_sha256": x("search.parquet"),
-            "completeness_settings": sha(Y.B.canonical(json.loads((repo.root / S6[0]).read_text()))),
-            "search_settings": {k: cfg[k] for k in ("search", "population", "neighbours")}, **{k: made[k] for k in Y.X.R15.settings()}}
+def completeness(files, table, out, result, lock="lock.json", role=None):
+    return ("s6_completeness.py", "run", "--table", table, "--role", role or LR.KINDS[files], "--out", out, "--result", result,
+            *(("--lock", lock) if lock else ()))
+
+
+def with_numbers(repo):
+    """Two stars in one file do not give the final limit: the numbers that it reads, made up; all the rest is that of the run."""
+    d, made = json.loads((repo.root / TEST_IN["completeness"]).read_text()), made_up("test")
+    m, table = json.loads(made[TEST_IN["completeness"]]), made[TEST_IN["bootstrap"]]
+    columns = lambda b: set(pd.read_csv(io.BytesIO(b), comment="#").columns)
+    assert columns(table) <= columns((repo.root / TEST_IN["bootstrap"]).read_bytes())
+    for k in ("headline", "least_favourable"):
+        assert set(m[k][0]) <= set(d[k][0]) and {x["shape"] for x in m[k]} <= {x["shape"] for x in d[k]}
+    repo.write(TEST_IN["bootstrap"], table)
+    repo.write(TEST_IN["completeness"], {**d, **{k: m[k] for k in ("headline", "least_favourable", "bootstrap_sha256")}})
+    repo.commit("experiments/S9")
 
 
 def completeness_first(repo, files, table, show):
     """Refused without the completeness, before it is committed, and with a wrong value of any key; then committed."""
-    good, numbers = completeness(repo, files, table), json.loads(made_up("test")[TEST_IN["completeness"]])
+    out, result = table.with_name(f"{table.name}_c"), repo.root / R.COMPLETE[files]
+    run = completeness(files, table, out, result, show[-1])
     for name in ("population", "noise", "neighbours", "expected"):
         d = json.loads((repo.root / R.NUMBERS[files]).with_name(f"{name}.json").read_text())
         assert d["files_left_out"] == {} and d["files"] == 1
     repo.refused("no completeness of these files", *show)
-    repo.write(R.COMPLETE[files], good)
+    # the lock of the table, and the settings that it names
+    repo.refused("needs --lock" if files == "test" else "another lock", *completeness(files, table, out, result, None))
+    repo.refused("a lock belongs to", *completeness(files, table, out, result, role="open"))
+    repo.refused("", *completeness(files, table, out, result, role={"test": "s1", "rehearsal": "test"}[files]))
+    repo.refused("not the settings of the completeness", *run, "--config", repo.root / LR.CONFIG)
+    shutil.rmtree(out, ignore_errors=True)
+    text = repo.ok(*run)
+    good = json.loads(result.read_text())
+    assert good["lock_sha256"] == sha((repo.root / show[-1]).read_bytes()) and good["files_left_out"] == {}
+    assert json.loads((out / "run.lock").read_text())["lock_sha256"] == good["lock_sha256"]
+    assert "own_run" not in text + result.with_suffix(".csv").read_text().split("\n", 9)[-1] and "lost_own_run" not in result.read_text()
+    losses = ("s6_completeness.py", "losses", *run[2:-3], table / "losses.csv", *run[-2:])
+    repo.refused("not opened", *losses)
     repo.refused("completeness of these files: not committed", *show)
-    for k in [k for k in good if k not in numbers or k in ("role", "population_sha256", "search_sha256")] if files == "test" else ["role"]:
+    for k in CHECKED if files == "test" else ["role"]:
         repo.write(R.COMPLETE[files], {**good, k: "other"})
         repo.commit()
         repo.refused(f"completeness of these files: {k} is not", *show)
     repo.write(R.COMPLETE[files], good)
     repo.commit()
+    return losses
 
 
 def test_rehearsal(repo):
@@ -343,8 +371,11 @@ def test_rehearsal(repo):
     show = ("run_search.py", "reveal", "--table", t, "--files", "rehearsal", "--lock", "lock.json")
     repo.refused("not committed", *show)
     repo.commit(folder)
-    completeness_first(repo, "rehearsal", t, show)
+    losses = completeness_first(repo, "rehearsal", t, show)
     out = repo.ok(*show)
+    repo.ok(*losses)
+    assert "lost_own_run" in (t / "losses.csv").read_text()
+    repo.refused("have these losses in the results", *losses[:-2])
     s = pd.read_parquet(t / "survivors.parquet")
     assert set(s.source_id) == set(found.source_id[found.selected]) and '"selected":' in out
     repo.refused("opened before", *show)
@@ -386,13 +417,15 @@ def test_test_files(repo):
     assert {Path(x[3]).name for x in rows} >= {"extension_series.py"} and len(rows) == len({tuple(x) for x in rows})
     repo.refused("not committed", *show)
     repo.commit(folder)
-    completeness_first(repo, "test", t, show)
+    losses = completeness_first(repo, "test", t, show)
     # what the last step would refuse
     repo.refused("the final limit would be refused after the opening", *show)
-    repo.write(TEST_IN["bootstrap"], made_up("test")[TEST_IN["bootstrap"]] + b"\n")
+    with_numbers(repo)
+    keep = (repo.root / TEST_IN["bootstrap"]).read_bytes()
+    repo.write(TEST_IN["bootstrap"], keep + b"\n")
     repo.commit(folder)
     repo.refused("bootstrap values of another completeness", *show)
-    repo.write(TEST_IN["bootstrap"], made_up("test")[TEST_IN["bootstrap"]])
+    repo.write(TEST_IN["bootstrap"], keep)
     repo.commit(folder)
     # an expected number of fewer files
     p = repo.root / folder / "expected.json"
@@ -446,6 +479,9 @@ def test_test_files(repo):
     assert {**beside, "time": row["time"]} == row and "completion" not in row
     assert {k: row["sha256"][k] for k in ("search", "population")} == {k: sha((t / f"{k}.parquet").read_bytes()) for k in ("search", "population")}
     assert row["sha256"]["lock_sha256"] == key and "source_id" not in json.dumps(row)
+    repo.ok(*losses)
+    assert "lost_own_run" in (t / "losses.csv").read_text()
+    repo.refused("needs --lock", *losses[:-2])
     repo.refused("opened before", *show)
     assert limit(repo, t)["purity_open_files"]["judged"] == 0
     # as if it had not been opened, for a new lock at the same place: now two stars are selected in the open files
@@ -468,15 +504,20 @@ def test_test_files(repo):
     for k in ("stars", "table", "noise", "fetch", "cut", "search", "expected"):
         repo.refused("A new lock needs a new folder", *steps[k])
     repo.refused("A new lock needs a new folder", *show)
+    result, new_c = repo.root / TEST_IN["completeness"], repo.base / "t2_c"
+    repo.refused("A new lock needs a new folder", *completeness("test", t, new_c, result, LOCK))
     t2 = repo.base / "t2"
     shutil.copytree(t / "catalogue", t2 / "catalogue")
     times = lambda: {p.name: p.stat().st_mtime_ns for p in (t2 / "catalogue").glob("*.parquet")}
     asked = times()
     full(repo, "x", "test", LOCK, t2, folder)
     assert asked and times() == asked                               # the catalogue is not asked again
-    repo.write(TEST_IN["completeness"], completeness(repo, "test", t2))
-    repo.commit()
     show = ("run_search.py", "reveal", "--table", t2, *test)
+    repo.commit()
+    repo.refused("completeness of these files: ", *show)            # that of the first lock
+    repo.refused("A new lock needs a new folder", *completeness("test", t2, t.with_name("tt_c"), result, LOCK))
+    repo.ok(*completeness("test", t2, new_c, result, LOCK))
+    with_numbers(repo)
     repo.ok(*show)
     d = limit(repo, t2)
     assert d["purity_open_files"]["judged"] == 1 and PURITY in d["inputs_sha256"]

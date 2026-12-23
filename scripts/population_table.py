@@ -167,7 +167,7 @@ def of_this_lock(out, lock):
     """Refuse a folder that was begun with another lock, or without one."""
     path = Path(out) / P.LOCK
     if path.is_file() and json.loads(path.read_text(encoding="utf-8")).get("lock_sha256") != LR.mark(lock).get("lock_sha256"):
-        raise B.ChainError(f"the population table in {out} belongs to another lock, or to none. A new lock needs a new folder; only "
+        raise B.ChainError(f"{out} belongs to another lock, or to none. A new lock needs a new folder; only "
                            "catalogue and catalogue_manifest.tsv may be copied to it")
 
 

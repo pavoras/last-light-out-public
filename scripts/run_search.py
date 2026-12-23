@@ -289,9 +289,10 @@ def checked(table, files="open", held=None):
         if want[k] != v and not (held is not None and k == "search_sha256"):
             raise testlock.LockError(f"{k} in the settings of step 6 is not that of the file or configuration in use")
     if held is not None:
+        Y.of_this_lock(table, held)
         numbers, sha_ = committed(testlock.ROOT / NUMBERS[files], "expected number of these files")
         numbers, shas["expected_sha256"], cfg = json.loads(numbers), sha_, Y.given(files, CONFIG, held)[0]
-        shas["completeness_of_these_files_sha256"] = completeness_of(files, table, cfg, want["completeness_settings"])
+        shas["completeness_of_these_files_sha256"] = completeness_of(files, table, cfg, want["completeness_settings"], held)
         if numbers["files"] != len(Y.file_list(files, held)):
             raise testlock.LockError("expected number: not of all files that the lock names")
     same_settings(table, cfg, (), held)
@@ -310,7 +311,7 @@ def checked(table, files="open", held=None):
                                   "code": git["code_sha256"], **LR.mark(held)}
 
 
-def completeness_of(files, table, cfg, settings):
+def completeness_of(files, table, cfg, settings, held):
     """sha256 of the completeness of these files; refused unless it is committed and of the table that is opened, so
     that it cannot be computed after the number of selected stars is known."""
     name = "completeness of these files"
@@ -319,7 +320,7 @@ def completeness_of(files, table, cfg, settings):
     want = {"format": "llo-completeness/1", "role": LR.KINDS[files], "population_sha256": X.sha(table / "population.parquet"),
             "search_sha256": X.sha(table / "search.parquet"),
             "completeness_settings": hashlib.sha256(B.canonical(json.loads(committed(testlock.ROOT / settings, "settings")[0]))).hexdigest(),
-            "search_settings": {k: cfg[k] for k in ("search", "population", "neighbours")}, **R15.settings()}
+            "search_settings": {k: cfg[k] for k in ("search", "population", "neighbours")}, **R15.settings(), **LR.mark(held)}
     for k, v in want.items():
         if d.get(k) != v:
             raise testlock.LockError(f"{name}: {k} is not that of the table or settings in use")
