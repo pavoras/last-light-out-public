@@ -3,7 +3,11 @@
     py kaggle/run/pull.py OWNER/KERNEL --out DIR [--no-download] [--unpack DIR]
 
 Exit code 0: every tar of the report is there and correct, and the run was complete; 3: correct, but the report
-lists missing files; 4: a process crashed in the run (named in the report). ``--unpack``: also unpack the tars there (series: the folder ``j2`` of a chain).
+lists missing files; 4: a process crashed in the run (named in the report), or the stage failed. ``--unpack``: also unpack the tars there (series: the folder ``j2`` of a chain).
+
+A run with a lock also leaves openings_new.csv, the lines that it added to the record of openings, with header, and
+session.json. They stay beside the report; that they are there and complete is checked first, also when the stage
+failed. The lines are appended to experiments/S1X/openings.csv by hand; nothing is written into the repository.
 """
 from __future__ import annotations
 
@@ -17,10 +21,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common as C  # noqa: E402
 
 
+def openings(out) -> int | None:
+    """Return code of the stage of a run with a lock, after a check of its lines for the record; None for other runs."""
+    if not (Path(out) / "session.json").is_file():
+        return None
+    s = C.read_json(Path(out) / "session.json")
+    o, path = s["openings"], Path(out) / "openings_new.csv"
+    if not path.is_file() or C.sha256(path) != o["sha256"]:
+        raise SystemExit("openings_new.csv is missing or differs from session.json")
+    print(f"{o['lines']} new lines for experiments/S1X/openings.csv in {path}")
+    if not o["only_new_lines"]:
+        raise SystemExit("the record of openings was changed in the session, not only continued: openings_new.csv is all of it")
+    return -1 if s["code"] is None else s["code"]
+
+
 def check(out, unpack=None) -> int:
+    code = openings(out)
+    if code:
+        print(f"STAGE FAILED, code {code}: see {C.DETAILS} and the log", file=sys.stderr)
+        if not (Path(out) / C.REPORT).is_file():
+            return 4
     doc = C.read_json(Path(out) / C.REPORT)
     if not str(doc.get("format", "")).startswith("llo-kaggle-"):
         raise SystemExit("no report of a run")
+    if doc.get("lock") and code is None:
+        raise SystemExit("a run with a lock without session.json: its openings are not known")
     for name, info in doc["tars"].items():
         path = Path(out) / name
         if not path.is_file() or path.stat().st_size != info["bytes"] or C.sha256(path) != info["sha256"]:
@@ -31,7 +56,9 @@ def check(out, unpack=None) -> int:
           f"complete={doc['complete']}, missing {len(doc.get('missing', []))}, failed {len(doc.get('failed', {}))}, "
           f"stopped: {doc.get('stopped')}")
     if doc.get("crashed"):
-        print(f"CRASHED PROCESS in the run: {', '.join(doc['crashed'])}", file=sys.stderr)
+        print(f"CRASHED PROCESS in the run: {C.names(doc, doc['crashed'])}", file=sys.stderr)
+        return 4
+    if code:
         return 4
     return 0 if doc["complete"] else 3
 

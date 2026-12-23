@@ -1,0 +1,5 @@
+[
+ ["scripts/population_table.py", "stars", "--chain", "{chain}", "--config", "experiments/S5/config.json", "--out", "{table}", "--files", "test", "--lock", "experiments/S9/lock.json"],
+ ["scripts/population_table.py", "table", "--chain", "{chain}", "--config", "experiments/S5/config.json", "--out", "{table}", "--files", "test", "--lock", "experiments/S9/lock.json", "--result", "{results}/experiments/S9/population.json"],
+ ["scripts/noise_widths.py", "--table", "{table}", "--files", "test", "--lock", "experiments/S9/lock.json", "--result", "{results}/experiments/S9/noise.json"]
+]

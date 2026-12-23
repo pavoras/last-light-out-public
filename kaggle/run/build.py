@@ -1,10 +1,12 @@
 """Build the push folders of a Kaggle run: one private dataset with run.bin and one kernel per shard.
 
-    py kaggle/run/build.py manifest --queue C:/pool/queue.sqlite --out FILE.csv
+    py kaggle/run/build.py manifest --queue C:/pool/queue.sqlite --out FILE.csv [--role open]
     py kaggle/run/build.py series --name s5a --commit COMMIT --manifest FILE.csv --m1 DIR --cut-cells FILE [--shards 2]
-                                  [--only STEM ...] [--after KERNEL ...]
+                                  [--only STEM ...] [--after KERNEL ...] [--role test --lock FILE]
     py kaggle/run/build.py chain  --name s5b --commit COMMIT --manifest FILE.csv --m1 DIR --cut-cells FILE --commands FILE.json
-                                  --after KERNEL ... [--add NAME=PATH ...]
+                                  --after KERNEL ... [--add NAME=PATH ...] [--role test --lock FILE]
+    py kaggle/run/build.py chain  --name r1 --commit COMMIT --role s1 --lock FILE --series DIR --commands FILE.json
+                                  [--after KERNEL] [--add NAME=PATH ...]
     py kaggle/run/build.py tests  --name t1 --commit COMMIT [--tests test_s9.py ...] [--jobs 4]
 
 run.bin is a tar with the repository (git bundle with the history up to COMMIT), the inputs and a list of their
@@ -13,6 +15,11 @@ commands to upload them are printed; nothing is sent from here. ``--after``: ker
 attached; ``series`` leaves out the files they have done, ``chain`` works on them. The file of ``--commands`` is a
 list of lists (script and arguments, see chain.py); ``--add`` puts a further file or folder into run.bin as {run}/NAME; the folder NAME ``table`` goes
 into {table}, beside what an attached earlier chain run left there.
+
+``--lock``: a lock file of the repository, needed for test files (``--role test``) and for the rehearsal (``--role s1``)
+and refused for open files. It must be committed at COMMIT and fit the code and the inputs there; this is only an early
+look, the programs check the lock themselves. ``--series`` (rehearsal): root of the visit series of S1, whose folders j2
+and m1 go into run.bin, the whole of it with its sha256. The lists of commands for both are in the folder ``commands``.
 """
 from __future__ import annotations
 
@@ -65,6 +72,36 @@ def manifest(queue, out, role="open") -> int:
         w.writerows([p, *found[p], *listing] for p in sorted(found))
     print(f"{len(found)} files, {sum(v[0] for v in found.values()) / 1e9:.1f} GB, sha256 {C.sha256(out)}")
     return 0
+
+
+def lock_settings(commit, lock, role) -> dict:
+    """Path and sha256 of a lock, after a comparison of the committed files with it. {} for open files, without lock."""
+    if role == "open" or lock is None:
+        if role != "open" or lock is not None:
+            raise SystemExit("test files and the rehearsal need --lock, open files take none")
+        return {}
+    import hashlib
+    from lastlightout import lockedrun as LR
+
+    def blob(ref, path):
+        r = subprocess.run(["git", "show", f"{ref}:{path}"], cwd=C.ROOT, capture_output=True)
+        if r.returncode:
+            raise SystemExit(f"{path} is not committed at {ref[:12]}")
+        return r.stdout.replace(b"\r\n", b"\n")
+    if Path(lock).is_absolute() or ".." in Path(lock).parts:
+        raise SystemExit("--lock: path from the root of the repository")
+    lock, commit = Path(lock).as_posix(), git("rev-parse", "--verify", f"{commit}^{{commit}}")
+    if (lock == json.loads(blob(commit, LR.LIMIT))["lock"]) != (role == "test"):
+        raise SystemExit("the test files take the lock of the final limit only, the rehearsal any other")
+    data = blob(commit, lock)
+    doc = json.loads(data)
+    if subprocess.run(["git", "merge-base", "--is-ancestor", doc["commit"], commit], cwd=C.ROOT).returncode or \
+            subprocess.run(["git", "diff", "--quiet", doc["commit"], commit, "--", "src/*.py", "scripts/*.py"], cwd=C.ROOT).returncode:
+        raise SystemExit("the code at this commit is not that of the lock")
+    bad = [p for p, h in doc["inputs"].items() if Path(p).is_absolute() or hashlib.sha256(blob(commit, p)).hexdigest() != h]
+    if bad:
+        raise SystemExit(f"not as in the lock, or outside the repository: {', '.join(bad)}")
+    return {"lock": lock, "lock_sha256": hashlib.sha256(data).hexdigest()}
 
 
 def bundle(commit, path) -> str:
@@ -140,6 +177,7 @@ def main(argv=None) -> int:
     m = sub.add_parser("manifest")
     m.add_argument("--queue", type=Path, required=True)
     m.add_argument("--out", type=Path, required=True)
+    m.add_argument("--role", choices=("open", "test"), default="open")
     s, c, t = (sub.add_parser(n) for n in ("series", "chain", "tests"))
     t.add_argument("--tests", nargs="*", default=[], help="files of tests/; default all")
     t.add_argument("--jobs", type=int, default=4)
@@ -151,12 +189,14 @@ def main(argv=None) -> int:
     s.add_argument("--stop-h", type=float, default=10.75)
     c.add_argument("--commands", type=Path, required=True)
     c.add_argument("--add", nargs="*", default=[], metavar="NAME=PATH")
+    c.add_argument("--series", type=Path, help="rehearsal: root of the visit series of S1 (j2, m1)")
     c.add_argument("--stop-h", type=float, default=11.0)
     for p in (s, c):
-        p.add_argument("--manifest", type=Path, required=True)
+        p.add_argument("--manifest", type=Path, required=p is s)
         p.add_argument("--m1", type=Path, default=M1)
+        p.add_argument("--lock", help="lock file, for --role test or s1")
         p.add_argument("--cut-cells", type=Path, default=CUTS)
-        p.add_argument("--role", default="open")
+        p.add_argument("--role", choices=("open", "test") if p is s else ("open", "test", "s1"), default="open")
         p.add_argument("--only", nargs="*", default=[])
         p.add_argument("--after", nargs="*", default=[])
     for p in (s, c, t):
@@ -165,28 +205,36 @@ def main(argv=None) -> int:
         p.add_argument("--dist", type=Path)
     a = ap.parse_args(argv)
     if a.cmd == "manifest":
-        return manifest(a.queue, a.out)
+        return manifest(a.queue, a.out, a.role)
     if a.cmd == "tests":
         folders(a.dist, a.name, {}, a.commit, {"": {"tests": a.tests, "jobs": a.jobs}}, "tests", [])
         return 0
     import series as S
-    S.read_manifest(a.manifest, a.role)
-    with open(a.manifest, newline="", encoding="utf-8") as f:
-        listing = {r["md5_listing_sha256"] for r in csv.DictReader(f)}
-    if len(listing) != 1:
-        raise SystemExit("one checksum list expected")
-    inputs = {"manifest.csv": a.manifest, "m1": a.m1, "cut_cells.csv": a.cut_cells}
+    lock = lock_settings(a.commit, a.lock, a.role)
+    if a.role == "s1":
+        if a.manifest or a.only or a.series is None:
+            raise SystemExit("the rehearsal takes --series, and all files of S1")
+        inputs = {"m1": a.series / "m1", "j2": a.series / "j2"}
+    else:
+        if a.manifest is None or a.cmd == "chain" and a.series:
+            raise SystemExit("--manifest is needed, --series is for the rehearsal")
+        S.read_manifest(a.manifest, a.role, a.lock)
+        with open(a.manifest, newline="", encoding="utf-8") as f:
+            listing = {r["md5_listing_sha256"] for r in csv.DictReader(f)}
+        if len(listing) != 1:
+            raise SystemExit("one checksum list expected")
+        inputs = {"manifest.csv": a.manifest, "m1": a.m1, "cut_cells.csv": a.cut_cells}
     if a.cmd == "chain":
         import chain as H
         commands = json.loads(a.commands.read_text(encoding="utf-8"))
-        H.check_commands(commands)
+        H.check_commands(commands, a.role, lock.get("lock"))
         add = dict(x.split("=", 1) for x in a.add)
-        if set(add) & set(inputs) or not a.after:
+        if set(add) & set(inputs) or not (a.after or a.role == "s1"):
             raise SystemExit("--add takes new names, --after the kernels with the series")
         folders(a.dist, a.name, inputs | {n: Path(p) for n, p in add.items()}, a.commit,
-                {"": {"role": a.role, "only": a.only, "commands": commands, "stop_h": a.stop_h}}, "chain", a.after)
+                {"": {"role": a.role, **lock, "only": a.only, "commands": commands, "stop_h": a.stop_h}}, "chain", a.after)
         return 0
-    settings = {"role": a.role, "only": a.only, "workers": a.workers, "threads": 2, "batch": a.batch,
+    settings = {"role": a.role, **lock, "only": a.only, "workers": a.workers, "threads": 2, "batch": a.batch,
                 "memory_bytes": a.memory, "min_free_gb": a.min_free_gb, "stop_h": a.stop_h,
                 "md5_listing_sha256": listing.pop()}
     kernels = {f"-{k}": {**settings, "shard": [k, a.shards]} for k in range(a.shards)}

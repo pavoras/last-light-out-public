@@ -9,9 +9,15 @@ command with ``--workers`` above 1 must come after one of the same program and s
 {warm}, a folder that is thrown away: there one process compiles the functions, for a single file. The
 first command that fails ends the run. {table} and {results} are packed in any case and listed with their
 sha256 in report.json; ``complete`` there says whether all commands ended with return code 0.
+
+Only the steps in ``STEPS`` are taken: none of them prints or opens the selected stars or their number. The test files
+(role ``test``) and the rehearsal (role ``s1``) need a lock. Then every command must name it with ``--lock``, and the
+files with ``--files`` or ``--role``; the programs check it. The series of S1 for the rehearsal are not attached but in
+run.bin. With a lock the text of the programs goes to details.txt in the output, and the log shows return codes only.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import signal
@@ -30,15 +36,49 @@ import s2_batch as B  # noqa: E402
 
 FORMAT = "llo-kaggle-chain/1"
 KEPT = ("table", "results")
-CLOSED = ("reveal",)            # opened only at home, by hand
+# program: its steps, and the option that names the files. Whatever opens a list of selected stars, or needs one that is
+# open (reveal, losses, the final limit, the inspection), runs only at home, by hand
+STEPS = {"scripts/population_table.py": (("catalogue", "stars", "table"), "--files"),
+         "scripts/noise_widths.py": (("",), "--files"),
+         "scripts/neighbour_cut.py": (("fetch", "table"), "--files"),
+         "scripts/run_search.py": (("search", "expected"), "--files"),
+         "scripts/s6_completeness.py": (("run",), "--role")}
+
+
+def step_of(command) -> tuple[str, str]:
+    return command[0], command[1] if len(command) > 1 and not command[1].startswith("-") else ""
+
+
+def values(command, option) -> list[str]:
+    """All values given to an option, also as one word with ``=`` or with a shortened name."""
+    out = []
+    for i, w in enumerate(command):
+        name, eq, value = w.partition("=")
+        if len(name) > 2 and option.startswith(name):
+            out.append(value if eq else "".join(command[i + 1:i + 2]))
+    return out
+
+
+def check_lock(command, role, lock) -> None:
+    """A command for test files or the rehearsal names them and the lock of the run; any other command names no lock."""
+    given, (_, option) = values(command, "--lock"), STEPS[command[0]]
+    files = values(command, option)
+    if lock is None:
+        if given or set(files) & {"test", "s1", "rehearsal"}:
+            raise ValueError("test files and the rehearsal need a run with a lock")
+    elif given != [lock] or files != [role if option == "--role" else C.files_option(role)]:
+        raise ValueError(f"{' '.join(step_of(command))}: not with the lock and the files of this run")
+
+
+def compiles_first(program) -> bool:
+    """The program itself compiles its functions before it starts other processes (scripts/compiled.py)."""
+    return "compiled.start(__name__)" in (C.ROOT / program).read_text(encoding="utf-8")
 
 
 def fill(command, places) -> list[str]:
-    """A command with its folders; only programs in scripts/ and none that opens a closed list."""
-    if not command[0].startswith("scripts/") or ".." in command[0] or not (C.ROOT / command[0]).is_file():
-        raise ValueError(f"{command[0]} is not a program of the repository")
-    if set(command) & set(CLOSED):
-        raise ValueError("a closed list is not opened here")
+    """A command with its folders; only the steps that are allowed."""
+    if step_of(command)[1] not in STEPS.get(command[0], ((),))[0]:
+        raise ValueError(f"{' '.join(step_of(command))} is not run here")
     out = []
     for word in command:
         for name, path in places.items():
@@ -47,14 +87,15 @@ def fill(command, places) -> list[str]:
     return out
 
 
-def check_commands(commands) -> None:
+def check_commands(commands, role="open", lock=None) -> None:
     """Every command is allowed, and compiled by one process before several use it."""
     warm = set()
     for c in commands:
         fill(c, {})
-        step = (c[0], c[1] if len(c) > 1 and not c[1].startswith("-") else "")
+        check_lock(c, role, lock)
+        step = step_of(c)
         several = any(w.startswith("--workers=") for w in c) or "--workers" in c and c[c.index("--workers") + 1] != "1"
-        if several and step not in warm:
+        if several and step not in warm and not compiles_first(c[0]):
             raise ValueError(f"{' '.join(step)}: no command with one process and {{warm}} before it")
         if not several and any("{warm}" in w for w in c):
             warm.add(step)
@@ -73,15 +114,31 @@ def take_table(given, table) -> int:
     return len(files)
 
 
+def take_s1(cfg, chain) -> None:
+    """Visit series of S1 from run.bin, for the rehearsal: all files of S1, each compared with its stamp."""
+    from lastlightout import testlock
+    want = {Path(p).stem for p, r in testlock.roles().values() if r == "s1"}
+    shutil.move(Path(cfg["run"]) / "j2", chain / "j2")
+    missing = [s for s in want if not (chain / "j2" / B.stamp_name(s, "J2")).is_file()]
+    if missing:
+        raise SystemExit(f"{len(missing)} files of S1 without series")
+    for stem in sorted(want):
+        B.verify_files(chain / "j2", B.read_stamp(chain / "j2" / B.stamp_name(stem, "J2"))["files"], stem)
+    shutil.copytree(Path(cfg["run"]) / "m1", chain / "m1")
+    C.say(f"series of {len(want)} files of S1")
+
+
 def take_series(cfg, chain) -> None:
     """Visit series of all files of the list, from the attached outputs, each compared with its report."""
-    want = {S.stem_of(i): i for i in S.read_manifest(Path(cfg["run"]) / "manifest.csv", cfg["role"])}
+    want = {S.stem_of(i): i for i in S.read_manifest(Path(cfg["run"]) / "manifest.csv", cfg["role"], cfg.get("lock"))}
     if cfg["only"]:
         want = {s: want[s] for s in cfg["only"]}
     got, codes = {}, set()
     for folder, doc in C.reports(cfg["input"], "series"):
         if doc["bin"]["m1"] != cfg["bin"]["m1"] or doc["bin"]["cut_cells.csv"] != cfg["bin"]["cut_cells.csv"]:
             raise SystemExit("series with other settings")
+        if doc.get("lock_sha256") != cfg.get("lock_sha256"):
+            raise SystemExit("series of another lock, or of none")
         codes.add(doc["code_sha256"])
         for stem, rec in doc["files"].items():
             if stem in got or stem in want and rec["md5"] != want[stem]["md5"]:
@@ -100,9 +157,11 @@ def take_series(cfg, chain) -> None:
     C.say(f"series of {len(got)} files")
 
 
-def run_command(args, seconds) -> int:
-    """Return code of a program; with all its processes ended after ``seconds`` (code -1)."""
-    p = subprocess.Popen([sys.executable, *args], cwd=C.ROOT, start_new_session=os.name != "nt")
+def run_command(args, seconds, log=None) -> int:
+    """Return code of a program; with all its processes ended after ``seconds`` (code -1). ``log``: file for its text."""
+    with open(log, "ab") if log else contextlib.nullcontext() as f:
+        p = subprocess.Popen([sys.executable, *args], cwd=C.ROOT, start_new_session=os.name != "nt",
+                             stdout=f, stderr=subprocess.STDOUT if log else None)
     try:
         return p.wait(timeout=max(1.0, seconds))
     except subprocess.TimeoutExpired:
@@ -118,7 +177,7 @@ def main(cfg) -> int:
     os.chdir(cfg["scratch"])
     scratch, out = Path(cfg["scratch"]), Path(cfg["output"])
     places = {"chain": scratch / "chain", "table": scratch / "table", "results": scratch / "results", "warm": scratch / "warm", "run": cfg["run"]}
-    check_commands(cfg["commands"])
+    check_commands(cfg["commands"], cfg["role"], cfg.get("lock"))
     commands = [fill(c, places) for c in cfg["commands"]]
     before = C.reports(cfg["input"], "chain")
     if len(before) > 1:
@@ -126,14 +185,17 @@ def main(cfg) -> int:
     for k in ("chain", "warm", *KEPT):
         places[k].mkdir()
     for folder, doc in before:
+        if doc.get("lock_sha256") != cfg.get("lock_sha256"):
+            raise SystemExit("the earlier run had another lock, or none")
         for name, info in doc["tars"].items():
             C.unpack(folder / name, info, scratch)
         C.say(f"folders of the earlier run at commit {doc['commit'][:12]}")
     n = take_table(Path(cfg["run"]) / "table", places["table"])
     if n:
         C.say(f"{n} files put into the table")
-    take_series(cfg, places["chain"])
-    report = {"format": FORMAT, "commit": cfg["commit"], "bin": cfg["bin"], "bin_sha256": cfg["bin_sha256"], "tars": {},
+    (take_s1 if cfg["role"] == "s1" else take_series)(cfg, places["chain"])
+    report = {"format": FORMAT, "commit": cfg["commit"], "bin": cfg["bin"], "bin_sha256": cfg["bin_sha256"], "tars": {}, "role": cfg["role"],
+              **{k: cfg[k] for k in ("lock", "lock_sha256") if cfg.get("lock")},
               "machine": C.machine(), "commands": [], "failed": {}, "crashed": [], "stopped": None, "complete": False}
     for given, args in zip(cfg["commands"], commands):
         left = cfg["started"] + cfg["stop_h"] * 3600 - time.time()
@@ -142,7 +204,8 @@ def main(cfg) -> int:
             break
         C.say("start: " + " ".join(given))
         t0 = time.time()
-        code = run_command(args, left)
+        C.details(cfg, "start: " + " ".join(given)) if cfg.get("lock") else None
+        code = run_command(args, left, out / C.DETAILS if cfg.get("lock") else None)
         report["commands"].append({"command": given, "code": code, "seconds": round(time.time() - t0, 1)})
         C.say(f"code {code}, {time.time() - t0:.0f} s")
         if code:
@@ -162,4 +225,4 @@ def main(cfg) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(C.read_json(sys.argv[1])))
+    sys.exit(C.guarded(main, C.read_json(sys.argv[1])))

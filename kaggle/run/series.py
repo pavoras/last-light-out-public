@@ -1,7 +1,7 @@
-"""Stage ``series``: download, reduce and compute the visit series of one shard of the open files.
+"""Stage ``series``: download, reduce and compute the visit series of one shard of the open or of the test files.
 
     python series.py CONFIG.json                                    (started by kernel.py)
-    python series.py reference --results DIR --m1 DIR --cut-cells FILE --scratch DIR STEM STEM
+    python series.py reference --results DIR --m1 DIR --cut-cells FILE --scratch DIR --manifest FILE STEM STEM
                                                                     (at home: writes reference.json)
 
 First the files of ``reference.json`` go through all steps; their values must be those computed at home, else the
@@ -13,6 +13,12 @@ are not computed again. A crashed process ends the run, even if a repetition wor
 is thrown away, the file is named in the log and in ``crashed`` of the report, and ``pull.py`` refuses with code 4;
 the return code stays 0 so that the finished rounds are saved. After ``stop_h`` hours nothing new is started. The return code is 0 when the files that
 are done are complete and listed, even if others are missing: see ``complete`` in the report.
+
+Test files (role ``test``) need a lock, whose path is handed on to ``extension_series.py``; that program checks it and
+records every opening. Downloads and reductions work without it and give counts and hashes only. If the program
+refuses, the run ends. Files that the lock leaves out are not fetched. The log then shows numbers of files only;
+names and messages are in report.json and details.txt of the output. The self-check always takes open files, without
+the lock. The shards are joined by the stage ``chain``, which takes the outputs of all of them.
 """
 from __future__ import annotations
 
@@ -39,7 +45,7 @@ from lastlightout import testlock  # noqa: E402
 
 FORMAT = "llo-kaggle-series/1"
 REFERENCE = HERE / "reference.json"
-ROLES = ("open",)
+ROLES = {"open": False, "test": True}         # role: with a lock
 KILL_H = 11.6              # a step still running then is ended, so that the output is saved
 MAX_FAILURES = 5           # downloads in a row that failed, batches or single files: the archive is not available
 
@@ -66,15 +72,20 @@ def stem_of(item) -> str:
     return Path(item["relpath"]).stem
 
 
-def read_manifest(path, role) -> list[dict]:
-    """Files of the run (relpath, bytes, md5), all of the given role."""
-    if role not in ROLES:
-        raise ValueError(f"role {role!r} is not accepted")
+def read_manifest(path, role, lock=None) -> list[dict]:
+    """Files of the run (relpath, bytes, md5), all of the given role; the test files only with a lock, and then all
+    of them but those that the lock leaves out."""
+    if role not in ROLES or ROLES[role] != bool(lock):
+        raise ValueError(f"role {role!r} {'with' if lock else 'without'} a lock is not accepted")
     with open(path, newline="", encoding="utf-8") as f:
         items = [{"relpath": r["relpath"], "bytes": int(r["bytes"]), "md5": r["md5"]} for r in csv.DictReader(f)]
     if len({i["relpath"] for i in items}) != len(items) or any(testlock.role(i["relpath"]) != role for i in items):
         raise ValueError("the list of files holds a file twice or one of another role")
-    return items
+    if lock:
+        want = {p for p, r in testlock.roles().values() if r == role}
+        if {i["relpath"] for i in items} != want:
+            raise ValueError(f"the list holds {len(items)} of {len(want)} test files")
+    return C.without_left_out(items, lock)
 
 
 def shard(items, k, n) -> list[dict]:
@@ -119,7 +130,7 @@ class Run:
         C.write_json(spec, {"files": files, **{k: self.cfg[k] for k in ("md5_listing_sha256", "memory_bytes", "threads")}})
         code = self.child([__file__, "fetch", spec, out], log)
         if code not in (0, 1, -1):
-            C.say(log.read_text(encoding="utf-8", errors="replace")[-3000:])
+            C.details(self.cfg, log.read_text(encoding="utf-8", errors="replace")[-3000:])
             raise Crash([stem_of(f) for f in files])
         if code:
             why = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-1:]
@@ -130,8 +141,9 @@ class Run:
                                                      for r in recs}})
         return out, ""
 
-    def series(self, jobs, chain, workers=None) -> str:
-        """Visit series of the reduced files in the folders ``jobs``; the last line of the program."""
+    def series(self, jobs, chain, workers=None, check=False) -> str:
+        """Visit series of the reduced files in the folders ``jobs``; the last line of the program. ``check``: open
+        files, without the lock."""
         results = self.scratch / "results"
         shutil.rmtree(results, ignore_errors=True)
         results.mkdir()
@@ -141,35 +153,37 @@ class Run:
         log.unlink(missing_ok=True)
         code = self.child([C.ROOT / "scripts" / "extension_series.py", "--results", results, "--m1", self.m1, "--out", chain,
                            "--cut-cells", self.cuts, "--partial", "--workers", workers or self.cfg["workers"], "--threads", 1,
-                           "--min-free-gb", self.cfg["min_free_gb"]], log)
+                           "--min-free-gb", self.cfg["min_free_gb"], *([] if check else C.lock_options(self.cfg))], log)
         names = sorted(p.stem for p in results.rglob("*.parquet"))
         shutil.rmtree(results)
         text, man = log.read_text(encoding="utf-8", errors="replace"), chain / "j2" / "manifest.json"
         if code == 0 or code == 1:
             names = lost_units(C.read_json(man), text) if man.is_file() and "totals" in C.read_json(man) else []
         if names and code not in (2, -1):
-            C.say(text[-5000:])
+            C.details(self.cfg, text[-5000:])
             raise Crash(names)
+        if code == 2 and self.cfg.get("lock") and not check:
+            raise SystemExit(f"the series were refused: {text[-2000:]}")
         text = text.strip().splitlines() or [""]
         return f"code {code}: {text[-1][:200]}"
 
 
 # ------------------------------------------------------------------ self-check
-def self_check(run, items) -> dict:
+def self_check(run) -> dict:
     """The reference files through all steps: every value as at home.
 
     One process at a time: it also compiles all functions, before several processes read the compiled code."""
     ref = C.read_json(REFERENCE)
-    files = [i for i in items if stem_of(i) in ref["files"]]
-    if len(files) != len(ref["files"]):
-        raise SystemExit("self-check: the reference files are not in the list")
+    files = [w["source"] for w in ref["files"].values()]
+    if [stem_of(f) for f in files] != list(ref["files"]) or {testlock.role(f["relpath"]) for f in files} != {"open"}:
+        raise SystemExit("self-check: the reference files are not open files, or not those of the values")
     t0 = time.time()
     job, why = run.fetch(files, "check")
     if job is None:
         raise SystemExit(f"self-check: download or reduction failed, {why}")
     chain = run.scratch / "check"
     reduced = {n: i["sha256"] for n, i in C.read_json(job / "result.json")["files"].items()}
-    last = run.series([job], chain, workers=1)
+    last = run.series([job], chain, workers=1, check=True)
     bad = []
     for stem, want in ref["files"].items():
         if not (chain / "j2" / B.stamp_name(stem, "J2")).is_file():
@@ -201,7 +215,8 @@ def fetcher(run, todo, ready, state) -> None:
                 continue
             row += 1
             if len(files) > 1:
-                C.say(f"batch {n} failed ({why}); its files one by one")
+                C.say(f"batch {n} failed; its files one by one")
+                C.details(run.cfg, f"batch {n}: {why}")
                 batches += [[f] for f in files]
             else:
                 state["failed"][stem_of(files[0])] = f"fetch, {why}"
@@ -223,21 +238,23 @@ def main(cfg) -> int:
     if machine["ram_bytes"] < 24e9:          # 1.8 GB for each process, 3 GB for each reduction
         cfg = {**cfg, "workers": min(cfg["workers"], 3), "memory_bytes": min(cfg["memory_bytes"], 4_000_000_000)}
     run = Run(cfg)
-    items = read_manifest(Path(cfg["run"]) / "manifest.csv", cfg["role"])
+    items = read_manifest(Path(cfg["run"]) / "manifest.csv", cfg["role"], cfg.get("lock"))
     git = B.git_state(B.entry_of(J2.SCRIPT))
     if git["dirty"] or git["commit"] != cfg["commit"]:
         raise SystemExit("the code is not that of the commit")
     mine = [i for i in shard(items, *cfg["shard"]) if not cfg["only"] or stem_of(i) in cfg["only"]]
     earlier = set()
     for folder, doc in C.reports(cfg["input"], "series"):
-        if doc["code_sha256"] != git["code_sha256"] or doc["bin"]["m1"] != cfg["bin"]["m1"]:
-            raise SystemExit("an attached earlier run has other code or settings")
+        if doc["code_sha256"] != git["code_sha256"] or doc["bin"]["m1"] != cfg["bin"]["m1"] \
+                or doc.get("lock_sha256") != cfg.get("lock_sha256"):
+            raise SystemExit("an attached earlier run has other code, settings or another lock")
         earlier |= set(doc["files"])
     todo = [i for i in mine if stem_of(i) not in earlier]
     report = {"format": FORMAT, "commit": git["commit"], "code_sha256": git["code_sha256"], "role": cfg["role"],
+              **{k: cfg[k] for k in ("lock", "lock_sha256") if cfg.get("lock")},
               "shard": cfg["shard"], "bin": cfg["bin"], "bin_sha256": cfg["bin_sha256"], "machine": machine, "workers": cfg["workers"],
               "in_shard": len(mine), "done_earlier": len(mine) - len(todo), "files": {}, "tars": {}, "failed": {},
-              "complete": False, "self_check": self_check(run, items)}
+              "complete": False, "self_check": self_check(run)}
     C.say(f"shard {cfg['shard'][0]} of {cfg['shard'][1]}: {len(mine)} files, {len(todo)} to do, "
           f"{sum(i['bytes'] for i in todo) / 1e9:.1f} GB")
     state = {"fetch_s": 0.0, "failed": report["failed"], "stopped": None, "error": None, "crashed": []}
@@ -302,12 +319,12 @@ def main(cfg) -> int:
               f"left {(len(todo) - done) * wall / max(done, 1) / 3600:.1f} h, hour {run.hours():.1f}")
     if state["crashed"]:
         state["stopped"] = "crashed process"
-        C.say(f"CRASHED PROCESS, run stopped: {', '.join(sorted(state['crashed']))}")
+        C.say(f"CRASHED PROCESS, run stopped: {C.names(cfg, state['crashed'])}")
     save()
     C.say(f"end: complete={report['complete']} done={len(report['files'])} missing={len(report['missing'])} "
           f"failed={len(report['failed'])} stopped={state['stopped']}")
     for stem, why in sorted(report["failed"].items())[:20]:
-        C.say(f"  {stem}: {why}")
+        C.details(cfg, f"  {stem}: {why}")
     if state["error"]:
         raise SystemExit(f"download thread: {state['error']}")
     return 0
@@ -316,16 +333,17 @@ def main(cfg) -> int:
 # ------------------------------------------------------------------ reference values, at home
 def reference(argv) -> int:
     ap = argparse.ArgumentParser()
-    for name in ("results", "m1", "cut-cells", "scratch"):
+    for name in ("results", "m1", "cut-cells", "scratch", "manifest"):
         ap.add_argument(f"--{name}", type=Path, required=True)
     ap.add_argument("stems", nargs="+")
     a = ap.parse_args(argv)
+    source = {stem_of(i): i for i in read_manifest(a.manifest, "open")}
     out, visits = {}, {"dev_visits": 0, "val_visits": 0}
     for stem in a.stems:
         subprocess.run([sys.executable, str(C.ROOT / "scripts" / "extension_series.py"), "--results", str(a.results), "--m1",
                         str(a.m1), "--out", str(a.scratch), "--cut-cells", str(a.cut_cells), "--only", stem], check=True)
         st = B.read_stamp(a.scratch / "j2" / B.stamp_name(stem, "J2"))
-        out[stem] = {"reduced_sha256": st["want"]["input_sha256"], "values": C.series_values(a.scratch / "j2", stem)}
+        out[stem] = {"source": source[stem], "reduced_sha256": st["want"]["input_sha256"], "values": C.series_values(a.scratch / "j2", stem)}
         visits = {k: n + st["counts"][k] for k, n in visits.items()}
     if not all(visits.values()):
         raise SystemExit("the files have no series in one of the parts: nothing would be compared")
@@ -339,4 +357,4 @@ if __name__ == "__main__":
     elif sys.argv[1] == "reference":
         sys.exit(reference(sys.argv[2:]))
     else:
-        sys.exit(main(C.read_json(sys.argv[1])))
+        sys.exit(C.guarded(main, C.read_json(sys.argv[1])))

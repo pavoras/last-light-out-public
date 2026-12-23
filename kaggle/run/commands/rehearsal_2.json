@@ -1,0 +1,6 @@
+[
+ ["scripts/neighbour_cut.py", "table", "--out", "{table}", "--files", "rehearsal", "--lock", "experiments/S8/lock.json", "--result", "{results}/experiments/S8/neighbours.json"],
+ ["scripts/run_search.py", "search", "--table", "{table}", "--files", "rehearsal", "--lock", "experiments/S8/lock.json"],
+ ["scripts/run_search.py", "expected", "--table", "{table}", "--files", "rehearsal", "--lock", "experiments/S8/lock.json", "--result", "{results}/experiments/S8/expected.json", "--workers", "4"],
+ ["scripts/s6_completeness.py", "run", "--table", "{table}", "--role", "s1", "--lock", "experiments/S8/lock.json", "--out", "{results}/completeness", "--result", "{results}/experiments/S8/completeness_rehearsal.json", "--workers", "4"]
+]
