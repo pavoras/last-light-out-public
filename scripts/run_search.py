@@ -1,0 +1,282 @@
+"""Run statistic of the population stars, number expected from random order, and the closed list of selected stars.
+
+    py scripts/run_search.py search   --table DIR --files open [--config FILE] [--workers 1]
+    py scripts/run_search.py expected --table DIR --files open [--config FILE] [--workers 1] --result FILE
+    py scripts/run_search.py reveal   --table DIR [--settings experiments/S6/settings.json]
+    py scripts/run_search.py check-s1 --table DIR [--t015 DIR]
+
+``--table``: folder of ``population_table.py`` and ``neighbour_cut.py`` with population.parquet.
+
+search    the statistic of every population star, before and after the neighbour cut, goes to DIR/search/<file>.parquet,
+          the selected ones (column ``selected``: level, rule on faint visits outside the run, neighbour cut) with all
+          others to DIR/search.parquet. Printed are the end of the work and the sha256 of that file, nothing else: the
+          file holds all stars, so that not even its size tells how many are selected
+expected  the residuals of every star with two or more faint visits, by either count, are put in random order many
+          times, those of a sample of the others a few times (``lastlightout.t022``); the expected number of selected
+          stars, with an interval from resampling the stars, for all stars, for comparable stars and with missing RUWE
+          allowed. Of the search only the counts of faint visits and the scatter outside the run are read
+reveal    number and identity of the selected stars. Refused unless the settings of step 6 are committed and unchanged
+          and name the sha256 that ``search`` has printed ({"format": "llo-step6/1", "search_sha256": ...})
+check-s1  S1 only: the stars selected without the neighbour cut are those of T015 and T019, and their number that of T022
+
+Both long steps go on where they were stopped, file by file. A folder belongs to one state of code and settings.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
+
+import population_table as Y  # noqa: E402
+import s2_batch as B  # noqa: E402
+import s2_j1 as J  # noqa: E402
+import t012 as P  # noqa: E402
+import t013 as Q  # noqa: E402
+import t015_runs as R15  # noqa: E402
+import t016_forecast as X  # noqa: E402
+from lastlightout import sample, step5 as S, t016 as W, t022 as Z, testlock  # noqa: E402
+
+CONFIG = ROOT / "experiments" / "S5" / "config.json"
+SETTINGS = ROOT / "experiments" / "S6" / "settings.json"
+SETTINGS_FORMAT = "llo-step6/1"
+ENTRY = B.entry_of("run_search.py", *(Path(p).name for p in Y.ENTRY))
+OWN = ("search", "orders", "comparable")
+NEEDED = ["source_id", "faint_all", "faint_others", "scatter_out"]
+
+
+def start(table, files, cfg, allow_dirty=False):
+    Q.outside_repo(table)
+    git = B.git_state(ENTRY)
+    B.check_dirty(git, False, allow_dirty, "search")
+    ranges = Y.file_list(files)
+    pop = Path(table) / "population.parquet"
+    folder = Path(table) / "search"
+    P.lock(folder, {"format": "llo-search/1", "code_sha256": git["code_sha256"], "population_sha256": X.sha(pop),
+                    "settings": {k: cfg[k] for k in OWN}, **R15.settings()}, create=True)
+    return git, ranges
+
+
+def series_of(table, stem):
+    """(ids, described run, merged series, rule) of the stars of one file; None for a file without a star."""
+    path = Path(table) / "stars" / f"{stem}.parquet"
+    if not path.is_file():
+        if Y.EMPTY in sample.doc(path.with_suffix(".json")):
+            return None
+        raise B.ChainError("stars of a file are missing")
+    t = sample.table(path, columns=["source_id", "g", *(f"v_{k}" for k in X.SERIES)]).combine_chunks()
+    c = {k: t.column(f"v_{k}").combine_chunks() for k in X.SERIES}
+    off = np.r_[0, np.cumsum(c["t"].value_lengths().to_numpy())].astype(np.int64)
+    model, rule = X.model()
+    a, merged = W.described(off, *(c[k].flatten().to_numpy() for k in X.SERIES), model, Q.load_config(), rule, 4)
+    if not np.array_equal(a["median"], t.column("g").to_numpy()):
+        raise B.ChainError("other median G")
+    return t.column("source_id").to_numpy(), a, merged, rule
+
+
+# ------------------------------------------------------------------ search
+def search_file(job):
+    import pandas as pd
+    import pyarrow as pa
+    table, stem = job
+    path = Path(table) / "search" / f"{stem}.parquet"
+    if path.is_file():
+        return False
+    got = series_of(table, stem)
+    if got is None:
+        return False
+    sid, a, (off, t, x, p), rule = got
+    faint = Z.faint_visits(off, x, p, rule.l_min, rule.faint_mag, rule.s_min, rule.cn, rule.min_outside, rule.min_outside_frac)
+    d = pd.DataFrame({"source_id": sid, **a, "faint_all": faint[:, 0], "faint_others": faint[:, 1],
+                      "scatter_out": S.scatter_outside(off, t, x, a["t_first"], a["t_last"])})
+    X.write_parquet(pa.Table.from_pandas(d, preserve_index=False), path)
+    return True
+
+
+def search(table, ranges, cfg, log=print, workers=1):
+    import pandas as pd
+    import pyarrow as pa
+    c, t0, new, out = cfg["search"], time.perf_counter(), 0, Path(table) / "search.parquet"
+    if c["k_min"] != 4:
+        raise B.ChainError("the statistic is that of four faint visits")
+    for i, done in enumerate(Y.each(search_file, [(str(table), s) for s in ranges], workers)):
+        new += done
+        if done and (new == 5 or new % 100 == 0):
+            log(f"[{i + 1}/{len(ranges)}] {(time.perf_counter() - t0) / new:.1f} s per file")
+    parts = [sample.table(p).to_pandas() for p in (Path(table) / "search" / f"{s}.parquet" for s in ranges) if p.is_file()]
+    d = pd.concat(parts, ignore_index=True)
+    pop = population(table)
+    if len(d) != len(pop) or set(d.source_id) != set(pop.source_id):
+        raise B.ChainError("search and population do not fit")
+    d = d.merge(pop[["source_id", "ruwe_given", "cut_neighbour", "any_5arcsec"]], "left", "source_id", validate="one_to_one")
+    d["selected"] = (d.L >= c["level"]) & (d.n_faint_out <= c["max_faint_out"]) & ~d.cut_neighbour
+    X.write_parquet(pa.Table.from_pandas(d.sort_values("source_id"), preserve_index=False), out)
+    sha = X.sha(out)
+    log(f"search done, sha256 {sha}")
+    return sha
+
+
+def population(table):
+    return sample.table(Path(table) / "population.parquet", total=True).to_pandas()
+
+
+# ------------------------------------------------------------------ expected number
+def strata(faint_all, faint_others, sid, c):
+    """(stars with few or more faint visits by either count, orders per star)."""
+    many = np.maximum(faint_all, faint_others) >= c["few"]
+    drawn = W.hashes(c["seed"], sid) < c["share_others"]
+    return many, np.where(many, c["each"], np.where(drawn, c["each_other"], 0))
+
+
+def expected_file(job):
+    table, stem, cfg = job
+    path, c, s = Path(table) / "expected" / f"{stem}.npz", cfg["orders"], cfg["search"]
+    if path.is_file():
+        return False
+    got = series_of(table, stem)
+    if got is None:
+        return False
+    sid, _, (off, t, x, p), rule = got
+    f = sample.table(Path(table) / "search" / f"{stem}.parquet", columns=NEEDED[:3]).to_pandas()
+    if not np.array_equal(f.source_id, sid):
+        raise B.ChainError("other stars than in the search")
+    _, orders = strata(f.faint_all.to_numpy(), f.faint_others.to_numpy(), sid, c)
+    hits, one = np.zeros(sid.size, np.int64), rule._replace(k_min=np.array([s["k_min"]]))
+    n = np.diff(off)
+    for times in np.unique(orders[orders > 0]).tolist():
+        i = np.flatnonzero(orders == times)
+        v = np.isin(np.repeat(np.arange(n.size), n), i)
+        h = Z.count(np.r_[0, np.cumsum(n[i])].astype(np.int64), t[v], x[v], p[v], Z.seeds(c["seed"], "blocks", sid[i]), times,
+                    c["block_gap_d"], c["min_flux"], one, s["k_min"], [s["level"]], s["max_faint_out"], c["batch"])[0]
+        hits[i] = h[:, 0, 1]
+    tmp = B.tmp_path(path)
+    with open(tmp, "wb") as fh:
+        np.savez_compressed(fh, source_id=sid, orders=orders, hits=hits)
+    tmp.replace(path)
+    return True
+
+
+def expected(table, ranges, cfg, result, log=print, workers=1):
+    import pandas as pd
+    (Path(table) / "expected").mkdir(exist_ok=True)
+    P.lock(Path(table) / "expected", json.loads((Path(table) / "search" / P.LOCK).read_text(encoding="utf-8")), create=True)
+    c, t0, new = cfg["orders"], time.perf_counter(), 0
+    for i, done in enumerate(Y.each(expected_file, [(str(table), s, cfg) for s in ranges], workers)):
+        new += done
+        if done and (new == 5 or new % 100 == 0):
+            log(f"[{i + 1}/{len(ranges)}] {(time.perf_counter() - t0) / new:.1f} s per file")
+    paths = [p for p in (Path(table) / "expected" / f"{s}.npz" for s in ranges) if p.is_file()]
+    d = pd.concat([pd.DataFrame(sample.arrays(p)[0]) for p in paths], ignore_index=True)
+    s = sample.table(Path(table) / "search.parquet", total=True, columns=NEEDED).to_pandas()
+    pop = population(table)
+    d = d.merge(s, "left", "source_id", validate="one_to_one").merge(pop, "left", "source_id", validate="one_to_one")
+    if len(d) != len(pop) or d.scatter_out.isna().any() or d.cut_neighbour.isna().any():
+        raise B.ChainError("random orders and population do not fit")
+    many, _ = strata(d.faint_all.to_numpy(), d.faint_others.to_numpy(), d.source_id.to_numpy(), c)
+    left = ~d.cut_neighbour.to_numpy()
+    sets = {"all": left & d.ruwe_given.to_numpy(), "missing RUWE allowed": left,
+            **{f"comparable, {k}": left & m for k, m in S.comparable(d, cfg["comparable"]).items()}}
+    rows = {}
+    for k, m in sets.items():
+        rng = np.random.default_rng(int(Z.seeds(c["seed"], "bootstrap:" + k, [0])[0]))
+        rows[k] = S.expected(d.hits.to_numpy()[m], d.orders.to_numpy()[m], many[m], c["bootstrap"], rng, c["confidence"])
+    doc = {"format": "llo-expected/1", "settings": {k: cfg[k] for k in OWN}, "files": len(ranges),
+           "population_sha256": X.sha(Path(table) / "population.parquet"), "sets": rows}
+    J.write_json_atomic(Path(result), B.clean_json(doc))
+    log(json.dumps(rows, indent=1))
+    return doc
+
+
+# ------------------------------------------------------------------ after the settings of step 6
+def committed_settings(path):
+    """The settings of step 6: a file of this repository, committed and unchanged."""
+    path = Path(path).resolve()
+    if not path.is_relative_to(testlock.ROOT) or not path.is_file():
+        raise testlock.LockError("no settings of step 6")
+    data = testlock._lf(path.read_bytes())
+    if testlock._blobs([f"HEAD:{path.relative_to(testlock.ROOT).as_posix()}"])[0] != data:
+        raise testlock.LockError("the settings of step 6 are not committed as they are")
+    doc = json.loads(data)
+    if doc.get("format") != SETTINGS_FORMAT:
+        raise testlock.LockError("no settings of step 6")
+    return doc
+
+
+def reveal(table, settings=SETTINGS, log=print):
+    want, path = committed_settings(settings), Path(table) / "search.parquet"
+    if want.get("search_sha256") != X.sha(path):
+        raise testlock.LockError("the settings of step 6 were committed for another search")
+    d = sample.table(path, total=True).to_pandas()
+    d = d.merge(population(table)[["source_id", "file", "ra", "dec", "bp_rp", "parallax"]], "left", "source_id")
+    cfg = Y.load_config(CONFIG)
+    same = S.comparable(d, cfg["comparable"])
+    for k, m in same.items():
+        d[k] = m
+    s = d[d.selected]
+    c, left = cfg["search"], ~d.cut_neighbour
+    log(json.dumps({"selected": int(s.ruwe_given.sum()), "selected, missing RUWE allowed": len(s),
+                    "removed by the rule on faint visits": int(((d.L >= c["level"]) & (d.n_faint_out > c["max_faint_out"]) & left & d.ruwe_given).sum()),
+                    **{f"selected, comparable, {k}": int(s[k].sum()) for k in same}}, indent=1))
+    log(s[["source_id", "file", "ruwe_given", *same, "L", "depth", "duration", "t_first", "t_last", "median"]].to_string(index=False))
+    return s
+
+
+# ------------------------------------------------------------------ S1
+def check_s1(table, t015, log=print):
+    d = sample.table(Path(table) / "search.parquet", total=True).to_pandas()
+    if d.cut_neighbour.any():
+        raise B.ChainError("with neighbour cut: not comparable")
+    c22, c16 = Y.load_config(), X.load_config()
+    d = d[d.ruwe_given]
+    want = json.loads((ROOT / "experiments" / "T022" / "summary.json").read_text(encoding="utf-8"))
+    import t022_null as N
+    real = N.check_t015(d.source_id.to_numpy(), d.L.to_numpy(), d.n_faint_out.to_numpy(), t015, c16, c22["levels"], c22["max_faint_out"])
+    by = np.bincount(np.minimum(d.faint_all, 7), minlength=8).tolist()
+    if len(d) != want["stars"] or real != want["selected_in_the_real_order"] or by != list(want["stars_by_faint_visits"].values()):
+        raise B.ChainError("other numbers than in T022")
+    log(f"{len(d)} stars; selected sets as in T015 and T019: {real}")
+    return real
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Search of the population stars")
+    ap.add_argument("cmd", choices=("search", "expected", "reveal", "check-s1"))
+    ap.add_argument("--table", type=Path, required=True)
+    ap.add_argument("--files")
+    ap.add_argument("--config", type=Path, default=CONFIG)
+    ap.add_argument("--settings", type=Path, default=SETTINGS)
+    ap.add_argument("--t015", type=Path, default=R15.DEFAULT_OUT)
+    ap.add_argument("--result", type=Path)
+    ap.add_argument("--workers", type=int, default=1)
+    a = ap.parse_args(argv)
+    if a.cmd in ("search", "expected") and a.files is None or a.cmd == "expected" and a.result is None:
+        ap.error("--files (and --result) needed")
+
+    def log(s):
+        print(s, flush=True)
+    try:
+        if a.cmd == "reveal":
+            reveal(a.table, a.settings, log)
+        elif a.cmd == "check-s1":
+            check_s1(a.table, a.t015, log)
+        else:
+            cfg = Y.load_config(a.config)
+            _, ranges = start(a.table, a.files, cfg)
+            if a.cmd == "search":
+                search(a.table, ranges, cfg, log, a.workers)
+            else:
+                expected(a.table, ranges, cfg, a.result, log, a.workers)
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
+        print(f"{a.cmd} refused: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

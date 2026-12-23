@@ -10,12 +10,15 @@ stars      the same stars in the V files: those T015 counts, with their visits; 
            one after the other. A missing RUWE is kept (``ruwe_given`` False), all other conditions are applied
 table      stars.parquet (one row per star, no visits) and the counts
 
-``--files``: archive paths, one per line (default: S1). Test files are refused (``testlock``). ``--chain``: root
-of the run with the V files (folders m1, j2) of the same files; for files beyond S1 ``visit_files`` is the one
-place that has to know their stamps. Every step goes on where it was stopped. ``--out`` holds single stars and
-lies outside the repository. The series are read through ``sample`` only, the archive through ``archive`` only.
+``--files``: archive paths, one per line (default: S1), or ``open`` for the open files of the extension. Test files
+are refused (``testlock``). ``--chain``: root of the run with the V files (folders m1, j2) of the same files; that
+of the extension is written by ``extension_series.py`` and needs a configuration with ``m1_sha256`` and
+``cut_cells_sha256``. ``parts`` in the configuration: parts of the sky split that belong to the population, for S1
+the development cells only, whatever is asked for; the extension uses both. Every step goes on where it was
+stopped. ``--out`` holds single stars and lies outside the repository. The series are read through ``sample``
+only, the archive through ``archive`` only.
 
-Not done here: the neighbour cut. Its place is after ``table``, on the stars of stars.parquet (positions are in it).
+Not done here: the neighbour cut (``neighbour_cut.py``), on the stars of stars.parquet (positions are in it).
 A synchronous reply can be cut off without an error; every reply is therefore compared with a count of its range.
 """
 from __future__ import annotations
@@ -23,8 +26,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import multiprocessing
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path, PurePosixPath
 
 import numpy as np
@@ -58,7 +63,10 @@ def load_config(path=CONFIG):
 
 def file_list(path):
     """{stem: (first id, last id)} of the listed files; a test file is refused."""
-    names = [x.strip() for x in Path(path).read_text(encoding="ascii").splitlines() if x.strip()]
+    if str(path) == "open":
+        names = [p for p, role in testlock.roles().values() if role == "open"]
+    else:
+        names = [x.strip() for x in Path(path).read_text(encoding="ascii").splitlines() if x.strip()]
     lo, hi, paths, _ = testlock.ranges()
     at, out = {p: i for i, p in enumerate(paths)}, {}
     for n in names:
@@ -70,8 +78,31 @@ def file_list(path):
     return dict(sorted(out.items()))
 
 
-def visit_files(chain, files, git):
-    """(stamps by stem, salt of the split) of the V files."""
+def extension(files):
+    """False for files of S1, True for open files of the extension; a mixture is refused."""
+    roles = {testlock.role(f) for f in files}
+    if roles not in ({"s1"}, {"open"}):
+        raise B.ChainError("files of one kind only: S1, or open files of the extension")
+    return roles == {"open"}
+
+
+def visit_files(chain, files, git, cfg):
+    """(stamps by stem, salt of the split) of the V files. Those of the extension were made with the frozen
+    settings of S1: its M1, the same for all files, and the list of cut cells of the extension."""
+    if extension(files):
+        m1, frozen = B.m1_lineage(Path(chain) / "m1")
+        want = {"m1_sha256": cfg["m1_sha256"], "config_sha256": m1["frozen_config_sha256"],
+                "cut_cells_sha256": cfg["cut_cells_sha256"]}
+
+        def check(stem, st):
+            if any(st["want"].get(k) != v for k, v in want.items()):
+                raise B.ChainError("x: visit series of other settings")
+        if m1["content_sha256"] != want["m1_sha256"]:
+            raise B.ChainError("the settings are not those frozen on S1")
+        j2 = B.shard_stamps(Path(chain) / "j2", "J2", [{"name": f"{f}.parquet"} for f in files], check)
+        return j2, json.loads(Path(frozen).read_text(encoding="utf-8"))["devval_salt"]
+    if cfg.get("parts", ["dev"]) != ["dev"]:
+        raise B.ChainError("validation cells of S1")
     _, j2, _, salt = Q.context(chain, git)
     if not set(files) <= set(j2):
         raise B.ChainError("files without visit series in this chain")
@@ -79,7 +110,7 @@ def visit_files(chain, files, git):
 
 
 def settings(cfg):
-    keep = {k: cfg[k] for k in ("population",)}
+    keep = {k: cfg[k] for k in ("population", "parts", "m1_sha256", "cut_cells_sha256") if k in cfg}
     return {"format": FORMAT, "columns": COLUMNS, **keep, **X.R15.settings()}
 
 
@@ -88,7 +119,7 @@ def start(chain, files, out, cfg, allow_dirty):
     git = B.git_state(ENTRY)
     B.check_dirty(git, False, allow_dirty, STEP)
     ranges = file_list(files)
-    j2, salt = visit_files(chain, ranges, git)
+    j2, salt = visit_files(chain, ranges, git, cfg)
     P.lock(out, settings(cfg), create=True)
     return git, ranges, j2, salt
 
@@ -139,12 +170,12 @@ def fetch_range(first, last, manifest, cfg, tries=3):
     return d
 
 
-def drop_closed(d, salt):
-    """(rows of open development cells, counts)."""
+def drop_closed(d, salt, parts=("dev",)):
+    """(rows of open cells of these parts of the split, counts)."""
     held = holdout.is_held_out(d.source_id.to_numpy())
     cell, inv = np.unique(d.source_id.to_numpy() >> 43, return_inverse=True)
     val = VP.cell_partition(cell, salt).astype(bool)[inv] & ~held
-    keep = d[~held & ~val].sort_values("source_id").reset_index(drop=True)
+    keep = d[~held & (np.isin("dev", parts) & ~val | np.isin("val", parts) & val)].sort_values("source_id").reset_index(drop=True)
     return keep, {"rows": len(d), "held_out": int(held.sum()), "validation": int(val.sum()), "kept": len(keep)}
 
 
@@ -155,7 +186,7 @@ def catalogue(ranges, salt, out, cfg, log=print):
         path = folder / f"{stem}.parquet"
         if path.is_file():
             continue
-        d, counts = drop_closed(fetch_range(a, b, manifest, cfg), salt)
+        d, counts = drop_closed(fetch_range(a, b, manifest, cfg), salt, cfg.get("parts", ["dev"]))
         J.write_json_atomic(folder / f"{stem}.json", counts)
         tmp = B.tmp_path(path)
         d.to_parquet(tmp)
@@ -196,33 +227,67 @@ def join(d, h, v, model, tcfg, cfg):
         {"in the visit file": int(keep.sum()), **counts}
 
 
-def stars(chain, ranges, j2, salt, out, cfg, log=print):
+def check_part(sid, salt, part):
+    """Refuse held-out cells and cells of the other part."""
+    if part == "dev":
+        return P.check_dev(sid, salt)
+    VP.assert_open(sid)
+    if not VP.cell_partition(np.unique(sid >> 43), salt).all():
+        raise B.ChainError("a source of a development cell in a validation file")
+
+
+def each(fn, jobs, workers=1):
+    """fn(job) of every job, in this process or in several (each job is one file)."""
+    if workers <= 1:
+        yield from map(fn, jobs)
+        return
+    with ProcessPoolExecutor(workers, multiprocessing.get_context("spawn"), J.low_priority) as ex:
+        yield from ex.map(fn, jobs)
+
+
+def stars_of(job):
+    """The population stars of one file; False if they are there already."""
+    import pandas as pd
     import pyarrow as pa
-    folder, model, tcfg = Path(out) / "stars", X.model(), Q.load_config()
-    folder.mkdir(exist_ok=True)
+    chain, out, stem, files, salt, cfg = job
+    folder = Path(out) / "stars"
+    path = folder / f"{stem}.parquet"
+    if path.is_file() or (folder / f"{stem}.json").is_file() and EMPTY in sample.doc(folder / f"{stem}.json"):
+        return False
+    d = sample.table(Path(out) / "catalogue" / f"{stem}.parquet").to_pandas()
+    model, tcfg, rows, lens, sers, counts, seen = X.model(), Q.load_config(), [], [], [], {}, 0
+    for part in cfg.get("parts", ["dev"]):
+        h, v = B.read_v_verified(Path(chain) / "j2", stem, part, files)
+        check_part(h["source_id"].astype(np.int64), salt, part)
+        seen += len(h["source_id"])
+        if np.isin(h["source_id"], d.source_id.to_numpy()).any():
+            r, n, ser, c = join(d, h, v, model, tcfg, cfg)
+            rows.append(r)
+            lens.append(n)
+            sers.append(ser)
+            counts = {k: counts.get(k, 0) + c[k] for k in c}
+    if not rows:
+        # a file without a whole cell of the population (cells cut by its ends are left out of the visit files)
+        if seen > MANY:
+            raise B.ChainError(f"no star with a parallax in {stem}")
+        J.write_json_atomic(folder / f"{stem}.json", {EMPTY: 1})
+        return True
+    o = pa.array(np.r_[0, np.cumsum(np.concatenate(lens))].astype(np.int32))
+    tab = pa.Table.from_pandas(pd.concat(rows, ignore_index=True), preserve_index=False)
+    for k in X.SERIES:
+        tab = tab.append_column(f"v_{k}", pa.ListArray.from_arrays(o, pa.array(np.concatenate([s[k] for s in sers]))))
+    J.write_json_atomic(folder / f"{stem}.json", counts)
+    X.write_parquet(tab, path)
+    return True
+
+
+def stars(chain, ranges, j2, salt, out, cfg, log=print, workers=1):
+    (Path(out) / "stars").mkdir(exist_ok=True)
     t0, new = time.perf_counter(), 0
-    for i, stem in enumerate(ranges):
-        path = folder / f"{stem}.parquet"
-        if path.is_file():
-            continue
-        d = sample.table(Path(out) / "catalogue" / f"{stem}.parquet").to_pandas()
-        h, v = B.read_v_verified(Path(chain) / "j2", stem, "dev", j2[stem]["files"])
-        P.check_dev(h["source_id"].astype(np.int64), salt)
-        if not np.isin(h["source_id"], d.source_id.to_numpy()).any():
-            # a file without a whole development cell (cells cut by its ends are left out of the visit files)
-            if len(h["source_id"]) > MANY:
-                raise B.ChainError(f"no star with a parallax in {stem}")
-            J.write_json_atomic(folder / f"{stem}.json", {EMPTY: 1})
-            continue
-        r, n, ser, counts = join(d, h, v, model, tcfg, cfg)
-        o = pa.array(np.r_[0, np.cumsum(n)].astype(np.int32))
-        tab = pa.Table.from_pandas(r, preserve_index=False)
-        for k in X.SERIES:
-            tab = tab.append_column(f"v_{k}", pa.ListArray.from_arrays(o, pa.array(ser[k])))
-        J.write_json_atomic(folder / f"{stem}.json", counts)
-        X.write_parquet(tab, path)
-        new += 1
-        if new == 5 or new % 40 == 0:
+    jobs = [(str(chain), str(out), stem, j2[stem]["files"], salt, cfg) for stem in ranges]
+    for i, done in enumerate(each(stars_of, jobs, workers)):
+        new += done
+        if done and (new == 5 or new % 40 == 0):
             log(f"[{i + 1}/{len(ranges)}] {(time.perf_counter() - t0) / new:.1f} s per file")
     log("stars complete")
 
@@ -267,6 +332,7 @@ def main(argv=None):
     ap.add_argument("--config", type=Path, default=CONFIG)
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--result", type=Path, help="table: JSON file for the counts")
+    ap.add_argument("--workers", type=int, default=1, help="stars: number of processes")
     a = ap.parse_args(argv)
     if a.cmd == "table" and a.result is None:
         ap.error("table needs --result")
@@ -279,7 +345,7 @@ def main(argv=None):
         if a.cmd == "catalogue":
             catalogue(ranges, salt, a.out, cfg, log)
         elif a.cmd == "stars":
-            stars(a.chain, ranges, j2, salt, a.out, cfg, log)
+            stars(a.chain, ranges, j2, salt, a.out, cfg, log, a.workers)
         else:
             table(ranges, a.out, a.result, git, cfg, log)
     except (ValueError, KeyError, TypeError, OSError, RuntimeError, B.ChainError, J.DirtyTreeError) as exc:

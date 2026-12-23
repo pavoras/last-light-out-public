@@ -1,0 +1,24 @@
+{
+ "experiment": "S5",
+ "description": "Open files of the extension: visit series, population table with neighbour cut, run statistic, number expected from random order",
+ "_notes": [
+  "population: as in T016 and T022. parts: both parts of the sky split; the split into development and validation cells has a role in S1 only.",
+  "m1_sha256: content hash of the frozen settings of S1 (M1 of run 3 of T005). cut_cells_sha256: list of cells cut by the ends of the files, written by the draw T010.",
+  "limits: the look-ups stop before they send more requests or have received more bytes than this, those of earlier starts included (one count for the catalogue values, one for the neighbours).",
+  "neighbours: as in T018; near_arcsec: any source; far_arcsec: a source brighter than the star's G plus delta_mag; a neighbour without G counts with g_missing; any source within far_arcsec is the flag for the comparison subset.",
+  "search: a star is selected at this level with at most max_faint_out faint visits outside the run.",
+  "orders: every star with at least few faint visits by either count gets each orders; share of the others, drawn by hash, gets each_other. blocks and min_flux as in T022.",
+  "comparable: colour range after correction for dust (cases of T017, V extinction per kpc), largest robust scatter outside the run, no neighbour within far_arcsec."
+ ],
+ "population": {"min_visits": 32, "min_snr": 10.0, "max_ruwe": 1.4},
+ "parts": ["dev", "val"],
+ "m1_sha256": "04dfec55b184695b018911821d4c030283d0b2382788c9cce89c42e9f67e4adc",
+ "cut_cells_sha256": "034bc0dae0fad0123efc19e498c4c8d557be9649ff981f4103b9caf2e221a2d6",
+ "limits": {"requests": 12000, "bytes": 3000000000},
+ "neighbours": {"near_arcsec": 2.5, "far_arcsec": 5.0, "delta_mag": 1.0, "g_missing": 21.0},
+ "search": {"k_min": 4, "level": 5.0, "max_faint_out": 1},
+ "orders": {"seed": "LLO-S5-2026-12-23", "few": 2, "each": 2000, "share_others": 0.2, "each_other": 20, "block_gap_d": 30.0,
+            "min_flux": 0.01, "batch": 20000, "bootstrap": 2000, "confidence": 0.95},
+ "comparable": {"bp_rp": [0.5, 1.5], "reddening_per_av": 0.42, "max_scatter_mag": 0.021714,
+                "av_per_kpc": {"observed": 0.0, "dust_0.4": 0.4, "dust_0.7": 0.7, "dust_1.0": 1.0}}
+}
