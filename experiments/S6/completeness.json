@@ -1,0 +1,112 @@
+{
+ "experiment": "S6",
+ "description": "Completeness of the search on random population stars of the open files, later of the test files",
+ "_notes": [],
+ "seed": "LLO-S6-2026-12-23",
+ "n_hosts": 4000,
+ "shapes": [
+  "box",
+  "fast_fall",
+  "gaussian"
+ ],
+ "headline_dims": 64,
+ "depths_mag": [
+  0.2,
+  0.3,
+  0.5
+ ],
+ "durations_d": [
+  200.0,
+  300.0,
+  600.0,
+  1200.0
+ ],
+ "starts": 24,
+ "wide": {
+  "shapes": [
+   "box",
+   "fast_fall"
+  ],
+  "dims": 64,
+  "depth_edges_mag": [
+   0.08,
+   0.12,
+   0.2,
+   0.3,
+   0.4,
+   0.5,
+   0.6
+  ],
+  "duration_edges_d": [
+   80.0,
+   150.0,
+   300.0,
+   600.0,
+   1200.0,
+   1500.0
+  ]
+ },
+ "flux": {
+  "shapes": [
+   "box",
+   "fast_fall"
+  ],
+  "starts": 8,
+  "depths": [
+   0.1,
+   0.15,
+   0.17,
+   0.2,
+   0.25,
+   0.3,
+   0.37,
+   0.5
+  ],
+  "durations_d": [
+   80.0,
+   100.0,
+   200.0,
+   300.0,
+   400.0,
+   600.0,
+   900.0,
+   1200.0
+  ]
+ },
+ "data_window_d": [
+  1666.0,
+  3671.0
+ ],
+ "right_bin": {
+  "depth_mag": [
+   0.2,
+   0.5
+  ],
+  "duration_d": [
+   300.0,
+   1200.0
+  ]
+ },
+ "outlier_widths": 5.0,
+ "min_hosts": 20,
+ "hosts_per_part": 50,
+ "bootstrap": 2000,
+ "confidence": 0.95,
+ "half_width": 0.015,
+ "end_point": {
+  "depth_mag": 0.3,
+  "duration_d": 300.0,
+  "convention": "all_starts",
+  "shapes": [
+   "box",
+   "fast_fall"
+  ],
+  "least": 0.5
+ },
+ "error_curve": {
+  "g_max": 20.0,
+  "step": 0.5,
+  "every": 6,
+  "share": 0.05
+ }
+}

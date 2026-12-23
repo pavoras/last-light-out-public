@@ -1,0 +1,105 @@
+{
+ "experiment": "S6 check",
+ "description": "Hosts, dims and error curve of T016, to be repeated by the code of step 6",
+ "seed": "LLO-T016-2026-12-22",
+ "n_hosts": 950,
+ "shapes": [
+  "box",
+  "fast_fall",
+  "gaussian"
+ ],
+ "headline_dims": 192,
+ "depths_mag": [
+  0.1,
+  0.15,
+  0.2,
+  0.25,
+  0.3,
+  0.4,
+  0.5,
+  0.6
+ ],
+ "durations_d": [
+  100.0,
+  200.0,
+  300.0,
+  450.0,
+  600.0,
+  900.0,
+  1200.0,
+  1500.0
+ ],
+ "starts": 24,
+ "wide": {
+  "shapes": [],
+  "dims": 0,
+  "depth_edges_mag": [
+   0.08,
+   0.6
+  ],
+  "duration_edges_d": [
+   80,
+   1500
+  ]
+ },
+ "flux": {
+  "shapes": [],
+  "starts": 1,
+  "depths": [],
+  "durations_d": []
+ },
+ "data_window_d": [
+  1666.0,
+  3671.0
+ ],
+ "right_bin": {
+  "depth_mag": [
+   0.2,
+   0.5
+  ],
+  "duration_d": [
+   300.0,
+   1200.0
+  ]
+ },
+ "outlier_widths": 5.0,
+ "min_hosts": 20,
+ "hosts_per_part": 50,
+ "bootstrap": 2000,
+ "confidence": 0.95,
+ "half_width": 0.015,
+ "end_point": {
+  "depth_mag": 0.3,
+  "duration_d": 300.0,
+  "convention": "all_starts",
+  "shapes": [
+   "box",
+   "fast_fall"
+  ],
+  "least": 0.5
+ },
+ "error_curve": {
+  "g": [
+   14.755172729492188,
+   15.250839233398438,
+   15.758132934570312,
+   16.284881591796875,
+   16.7681884765625,
+   17.26667022705078,
+   17.782806396484375,
+   18.265823364257812,
+   18.75568389892578
+  ],
+  "mag": [
+   0.0013561127607798987,
+   0.0017085950133376446,
+   0.0021526948230495093,
+   0.002873502843671996,
+   0.0037280264182397147,
+   0.004832636480930273,
+   0.00645079577546175,
+   0.008610779292198039,
+   0.01149401137468798
+  ]
+ }
+}
