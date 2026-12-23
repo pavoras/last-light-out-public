@@ -311,6 +311,8 @@ def main(argv=None):
     if a.cmd == "losses" and a.role != "open":
         ap.error("losses: for open files, all others have them in the results")
 
+    J.low_priority()
+
     def log(s):
         print(s, flush=True)
     try:
