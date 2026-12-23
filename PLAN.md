@@ -1,5 +1,5 @@
 # Last Light Out: research plan
-Version 1.2, 2026-12-23. Scope of decisions D012 to D015; D014 and D015 were taken before any open extension file was searched. **[E]** marks estimates; all other numbers name their source and include the corrections of the review of T014-T016.
+Version 1.3, 2026-12-23. Scope of decisions D012 to D016; D014 to D016 were taken before any open extension file was searched. **[E]** marks estimates; all other numbers name their source and include the corrections of the review of T014-T016.
 
 **Headline range:** true dims of **0.2-0.5 mag lasting 300-1,200 d**. 0.2 mag is the lowest tested depth at which both shapes are recovered in more than 60 % of cases at every tested duration in the range (L >= 5, fully inside the data). At 0.15 mag and 300 d the fast fall drops to 49 %, at 0.1 mag to 3 % (T016).
 
@@ -63,7 +63,7 @@ For a pair (first, last visit), level b (median) and scatter factor s >= 1 come 
 
 ## 5. Labels of the survivors
 Labels split the count; they do not change the limit. All that apply are given.
-- *Explained:* active (scatter factor outside the run above 2, or a rotation period); eclipsing by class or period search; young; cataclysmic, Be or long-period variable; shared epochs; jump in G alone by colour; scan-angle effect.
+- *Explained:* active (scatter factor outside the run above 2, or a rotation period), but only if the scatter outside the run is at least one third of the depth, otherwise the label is shown and explains nothing (D016); eclipsing by class or period search; young; cataclysmic, Be or long-period variable; shared epochs; jump in G alone by colour; scan-angle effect.
 - *Undecidable:* no colour in the run, or angle not covered. *Unexplained:* none of the explained labels. **Undecidable stars without an explained label count as unexplained at the end points.**
 
 ## 6. Completeness
