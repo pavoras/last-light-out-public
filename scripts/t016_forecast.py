@@ -248,12 +248,13 @@ def lookup(out, result, *, allow_dirty=False, log=print):
 
 
 # ------------------------------------------------------------------ inject
-def inject(out, result, *, allow_dirty=False, log=print):
+def load_hosts(out, result, cfg):
+    """Hosts of the planted dims (population members, missing RUWE allowed) after a check of all files:
+    dict with doc (sample.json), look (lookup.json), rows, first (RUWE given), off, series, curve, table, rule."""
     import numpy as np
     import pandas as pd
     from lastlightout import t016 as W
-    out, cfg, tcfg = Path(out), load_config(), Q.load_config()
-    _, lineage = start(out, allow_dirty)
+    out = Path(out)
     doc, tab = read_sample(out)
     look = json.loads((Path(result) / "lookup.json").read_text(encoding="utf-8"))
     if look["sample_sha256"] != doc["sample_sha256"] or look["lookup_sha256"] != sha(out / "lookup.parquet") or \
@@ -262,7 +263,6 @@ def inject(out, result, *, allow_dirty=False, log=print):
     d = pd.read_parquet(out / "lookup.parquet")
     if not np.array_equal(d.source_id, tab.column("source_id").to_numpy()):
         raise B.ChainError("look-up of another sample")
-    table, rule = model()
 
     def lists(t):
         c = {k: t.column(f"v_{k}").combine_chunks() for k in SERIES}
@@ -270,17 +270,29 @@ def inject(out, result, *, allow_dirty=False, log=print):
                 {k: a.flatten().to_numpy() for k, a in c.items()})
     off, ser = lists(tab)
     e1 = np.array([np.median(ser["eg"][a:b] * np.sqrt(ser["ntr"][a:b])) for a, b in zip(off, off[1:])])
-    g = d.g.to_numpy()
-    curve = W.error_curve(g, e1, cfg["error_curve_step"])
+    curve = W.error_curve(d.g.to_numpy(), e1, cfg["error_curve_step"])
     one, two = W.members(d, cfg["population"])
     if not one.any():
         raise B.ChainError("no population member in the sample")
     off, ser = lists(tab.filter(two))
+    table, rule = model()
+    return {"doc": doc, "look": look, "rows": d[two].reset_index(drop=True), "first": one[two], "off": off, "series": ser,
+            "curve": curve, "table": table, "rule": rule}
+
+
+def inject(out, result, *, allow_dirty=False, log=print):
+    import numpy as np
+    from lastlightout import t016 as W
+    out, cfg, tcfg = Path(out), load_config(), Q.load_config()
+    _, lineage = start(out, allow_dirty)
+    H = load_hosts(out, result, cfg)
+    doc, look, d, curve = H["doc"], H["look"], H["rows"], H["curve"]
+    g, nh = d.g.to_numpy(), len(d)
     t0 = time.perf_counter()
-    C = W.inject(off, ser, g[two], d.source_id.to_numpy()[two], curve, table, cfg, tcfg, rule)
-    sets = {"ruwe_below": one[two], "ruwe_below_or_missing": np.ones(int(two.sum()), bool)}
-    weights = W.resample(len(d), int(two.sum()), cfg["bootstrap"], cfg["seed"])
-    rows = W.completeness(C, sets, W.host_groups(g[two], d.visits.to_numpy()[two], R15.load_config()), weights, cfg)
+    C = W.inject(H["off"], H["series"], g, d.source_id.to_numpy(), curve, H["table"], cfg, tcfg, H["rule"])
+    sets = {"ruwe_below": H["first"], "ruwe_below_or_missing": np.ones(nh, bool)}
+    weights = W.resample(doc["sources"], nh, cfg["bootstrap"], cfg["seed"])
+    rows = W.completeness(C, sets, W.host_groups(g, d.visits.to_numpy(), R15.load_config()), weights, cfg)
     tmp = B.tmp_path(out / "host_counts.npz")
     with open(tmp, "wb") as f:
         np.savez_compressed(f, first=sets["ruwe_below"], **C)

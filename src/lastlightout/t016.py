@@ -200,16 +200,26 @@ def plant(off, t, g, eg, ntr, med, table, edges, host, start, dur, depth, shape,
     return o, T2, G2, E2, N2
 
 
-def runs(off, t, g, eg, ntr, table, tcfg, rule, k_min):
-    """(L, first, last faint visit, depth, duration) of the described run, as in T015 (NaN
-    without a run), and the median G of the series."""
+def described(off, t, g, eg, ntr, table, tcfg, rule, k_min):
+    """(values of the described run by name, as in T015, with duration and the median G of the
+    series; merged series (offsets, t, x, p) the run statistic was given)."""
     med, _, dm, _ = T.visit_widths(off, g, eg, ntr, table, EDGES, tcfg["min_visits"])
     p = V.visit_errors(off, dm, eg, ntr, med, table, EDGES)
-    F, _, status, _ = RS.run_statistic(*V.merge(off, t, g, p, np.arange(off.size - 1)), rule)
+    merged = V.merge(off, t, g, p, np.arange(off.size - 1))
+    F, I, status, _ = RS.run_statistic(*merged, rule)
     if not np.isin(status, V.SCORED).all():
         raise ValueError("a host is not scored")
-    a = dict(zip(RS.F_NAMES, F[:, rule.k_min.tolist().index(k_min)].T))
-    return a["L"], a["t_first"], a["t_last"], a["depth"], (a["t_last"] - a["t_first"] + a["t_after"] - a["t_before"]) / 2, med
+    k = rule.k_min.tolist().index(k_min)
+    a = {**dict(zip(RS.F_NAMES, F[:, k].T)), **dict(zip(RS.I_NAMES, I[:, k].T)), "median": med}
+    a["duration"] = (a["t_last"] - a["t_first"] + a["t_after"] - a["t_before"]) / 2
+    return a, merged
+
+
+def runs(*args):
+    """(L, first, last faint visit, depth, duration) of the described run, as in T015 (NaN
+    without a run), and the median G of the series."""
+    a = described(*args)[0]
+    return tuple(a[k] for k in ("L", "t_first", "t_last", "depth", "duration", "median"))
 
 
 def starts(seed, sid, durations, n, window):
@@ -253,49 +263,61 @@ def cells(cfg):
     return out
 
 
-def inject(off, vis, med, sid, curve, table, cfg, tcfg, rule):
-    """Per host: ``dims`` (host, cell, convention) number of dims, ``trials`` the sum of their
-    weights, ``hits`` (host, cell, convention, level, kind) that of the recovered ones; ``before``
-    (host, level): selected without a planted dim, no dim of the host is recovered then."""
+def planted(off, vis, med, sid, curve, table, cfg, tcfg, rule, pick=None):
+    """Batches of planted dims of the cells ``pick`` (default all): dict with the cell c and per
+    dim host, start, duration, weight, ``use`` (convention, dim), run and series of
+    ``described``, ``found`` (dim, level): the run reaches the level and overlaps the dim, and
+    ``seen``: the new median G is in the range of the search. Dims do not depend on ``pick``."""
     t, g, eg, ntr = (vis[k] for k in ("t", "g", "eg", "ntr"))
-    lev, win, meta = np.array(cfg["levels"]), cfg["data_window_d"], cells(cfg)
+    win, lev, n = cfg["data_window_d"], np.array(cfg["levels"]), cfg["starts"]
     if t.min() < win[0] - 2 or t.max() > win[1] + 2:       # the last visit can end after the window
         raise ValueError("visits outside the data window")
-    nh, n, rb = off.size - 1, cfg["starts"], cfg["right_bin"]
-    before = runs(off, t, g, eg, ntr, table, tcfg, rule, cfg["k_min"])[0][:, None] >= lev
+    nh = off.size - 1
     S, H = starts(cfg["seed"], sid, cfg["durations_d"], n, win), headline_draws(cfg["seed"], sid, cfg)
-    C = {"dims": np.zeros((nh, len(meta), 2), np.int64), "trials": np.zeros((nh, len(meta), 2)),
-         "hits": np.zeros((nh, len(meta), 2, lev.size, len(KINDS))), "before": before}
 
-    def count(c, host, m, d, s, w, use):
+    def batches(c, shape, host, m, d, s, w, use):
         for a in range(0, host.size, BATCH):
             q = slice(a, a + BATCH)
-            h = host[q]
-            L, first, last, depth, dur, new = runs(*plant(
-                off, t, g, eg, ntr, med, table, EDGES, h, s[q], d[q], m[q], SHAPES.index(meta[c]["shape"]), *curve,
-                cfg["outlier_widths"]), table, tcfg, rule, cfg["k_min"])
-            seen = (new >= tcfg["g_min"]) & (new < tcfg["g_max"])
-            right = (depth >= rb["depth_mag"][0]) & (depth < rb["depth_mag"][1]) & \
-                (dur >= rb["duration_d"][0]) & (dur < rb["duration_d"][1])
-            ok = (L[:, None] >= lev) & ((first <= s[q] + d[q]) & (last >= s[q]))[:, None] & ~before[h]
-            hit = ok[:, :, None] & np.stack([seen, seen & right, ~seen], -1)[:, None]
-            for x in range(2):
-                u = use[x][q]
-                np.add.at(C["dims"], (h[u], c, x), 1)
-                np.add.at(C["trials"], (h[u], c, x), w[q][u])
-                np.add.at(C["hits"], (h[u], c, x), hit[u] * w[q][u][:, None, None])
-    for c, cell in enumerate(meta):
+            run, series = described(*plant(off, t, g, eg, ntr, med, table, EDGES, host[q], s[q], d[q], m[q],
+                                           SHAPES.index(shape), *curve, cfg["outlier_widths"]), table, tcfg, rule, cfg["k_min"])
+            yield {"c": c, "host": host[q], "start": s[q], "duration": d[q], "weight": w[q], "use": use[:, q],
+                   "run": run, "series": series,
+                   "found": (run["L"][:, None] >= lev) & ((run["t_first"] <= s[q] + d[q]) & (run["t_last"] >= s[q]))[:, None],
+                   "seen": (run["median"] >= tcfg["g_min"]) & (run["median"] < tcfg["g_max"])}
+    for c, cell in enumerate(cells(cfg)):
+        if pick is not None and c not in pick:
+            continue
         if cell["cell"] == "headline":
             for x in range(2):
                 m, d, s = H[x].reshape(3, -1)
                 w = (win[1] - win[0] + d) / YEAR if x == 0 else np.ones(d.size)
-                count(c, np.repeat(np.arange(nh), cfg["headline_dims"]), m, d, s, w, np.arange(2)[:, None] == np.full(d.size, x))
+                yield from batches(c, cell["shape"], np.repeat(np.arange(nh), cfg["headline_dims"]), m, d, s, w,
+                                   np.arange(2)[:, None] == np.full(d.size, x))
         else:
             d = cell["duration_d"]
             s = S[:, cfg["durations_d"].index(d)].ravel()
             one = np.ones(s.size)
-            count(c, np.repeat(np.arange(nh), n), cell["depth_mag"] * one, d * one, s, one,
-                  np.stack([one > 0, (s >= win[0]) & (s + d <= win[1])]))
+            yield from batches(c, cell["shape"], np.repeat(np.arange(nh), n), cell["depth_mag"] * one, d * one, s, one,
+                               np.stack([one > 0, (s >= win[0]) & (s + d <= win[1])]))
+
+
+def inject(off, vis, med, sid, curve, table, cfg, tcfg, rule):
+    """Per host: ``dims`` (host, cell, convention) number of dims, ``trials`` the sum of their
+    weights, ``hits`` (host, cell, convention, level, kind) that of the recovered ones; ``before``
+    (host, level): selected without a planted dim, no dim of the host is recovered then."""
+    lev, nh, nc, rb = np.array(cfg["levels"]), off.size - 1, len(cells(cfg)), cfg["right_bin"]
+    before = runs(off, *(vis[k] for k in ("t", "g", "eg", "ntr")), table, tcfg, rule, cfg["k_min"])[0][:, None] >= lev
+    C = {"dims": np.zeros((nh, nc, 2), np.int64), "trials": np.zeros((nh, nc, 2)),
+         "hits": np.zeros((nh, nc, 2, lev.size, len(KINDS))), "before": before}
+    for b in planted(off, vis, med, sid, curve, table, cfg, tcfg, rule):
+        c, h, w, run, seen = (b[k] for k in ("c", "host", "weight", "run", "seen"))
+        right = (run["depth"] >= rb["depth_mag"][0]) & (run["depth"] < rb["depth_mag"][1]) & \
+            (run["duration"] >= rb["duration_d"][0]) & (run["duration"] < rb["duration_d"][1])
+        hit = (b["found"] & ~before[h])[:, :, None] & np.stack([seen, seen & right, ~seen], -1)[:, None]
+        for x, u in enumerate(b["use"]):
+            np.add.at(C["dims"], (h[u], c, x), 1)
+            np.add.at(C["trials"], (h[u], c, x), w[u])
+            np.add.at(C["hits"], (h[u], c, x), hit[u] * w[u][:, None, None])
     return C
 
 

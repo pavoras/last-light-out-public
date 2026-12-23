@@ -1,0 +1,17 @@
+{
+  "experiment": "T019",
+  "description": "Share of recovered planted dims lost by two rules on the described run, and selected development stars left by them (design only)",
+  "_notes": [
+    "Hosts, planted dims, seeds and run statistic are those of T016.",
+    "max_faint_out: largest allowed number of faint visits outside the run (n_faint_out of the run statistic: informative, faint_mag or more and l_min or more against level and scatter of the described run). One rule per value; max_faint_out_main is the one combined with the gap rule.",
+    "max_gap_d: longest allowed time between consecutive faint visits of the described run (max_gap of the run statistic). Faint visits only: other or ignored visits in between do not end a gap.",
+    "Cells of T016: this depth and these durations, and the headline range.",
+    "host_top: number of faint visits of a host without a dim from which the counts are put together."
+  ],
+  "max_faint_out": [0, 1, 2, 3],
+  "max_faint_out_main": 1,
+  "max_gap_d": 400.0,
+  "depth_mag": 0.3,
+  "durations_d": [200.0, 300.0, 600.0, 1200.0],
+  "host_top": 3
+}
