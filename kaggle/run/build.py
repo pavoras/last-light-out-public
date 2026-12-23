@@ -5,6 +5,7 @@
                                   [--only STEM ...] [--after KERNEL ...]
     py kaggle/run/build.py chain  --name s5b --commit COMMIT --manifest FILE.csv --m1 DIR --cut-cells FILE --commands FILE.json
                                   --after KERNEL ... [--add NAME=PATH ...]
+    py kaggle/run/build.py tests  --name t1 --commit COMMIT [--tests test_s9.py ...] [--jobs 4]
 
 run.bin is a tar with the repository (git bundle with the history up to COMMIT), the inputs and a list of their
 sha256; its own sha256 stands in the kernel. The folders go to ``--dist`` (default kaggle/run/dist/NAME). The
@@ -136,7 +137,9 @@ def main(argv=None) -> int:
     m = sub.add_parser("manifest")
     m.add_argument("--queue", type=Path, required=True)
     m.add_argument("--out", type=Path, required=True)
-    s, c = sub.add_parser("series"), sub.add_parser("chain")
+    s, c, t = (sub.add_parser(n) for n in ("series", "chain", "tests"))
+    t.add_argument("--tests", nargs="*", default=[], help="files of tests/; default all")
+    t.add_argument("--jobs", type=int, default=4)
     s.add_argument("--shards", type=int, default=2)
     s.add_argument("--workers", type=int, default=4)
     s.add_argument("--batch", type=int, default=8)
@@ -152,13 +155,17 @@ def main(argv=None) -> int:
         p.add_argument("--cut-cells", type=Path, default=CUTS)
         p.add_argument("--role", default="open")
         p.add_argument("--only", nargs="*", default=[])
+        p.add_argument("--after", nargs="*", default=[])
+    for p in (s, c, t):
         p.add_argument("--name", required=True)
         p.add_argument("--commit", default="HEAD")
-        p.add_argument("--after", nargs="*", default=[])
         p.add_argument("--dist", type=Path)
     a = ap.parse_args(argv)
     if a.cmd == "manifest":
         return manifest(a.queue, a.out)
+    if a.cmd == "tests":
+        folders(a.dist, a.name, {}, a.commit, {"": {"tests": a.tests, "jobs": a.jobs}}, "tests", [])
+        return 0
     import series as S
     S.read_manifest(a.manifest, a.role)
     with open(a.manifest, newline="", encoding="utf-8") as f:
