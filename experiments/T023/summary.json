@@ -1,7 +1,8 @@
 {
- "code_sha256": "5f1161ea0a3e90e69fd535062e5eed78ac950aee4d673416b471498c2b1fbdfb",
+ "code_sha256": "f1a44a5457d5cf8bff18a66620b029a99a4e1bfcf8eefcb655b855a9edd4fd44",
  "conditions": {
   "colour_label_explains_a_star": "no",
+  "colour_label_with_review_formula": "yes",
   "colour_on_grey_and_dust": {
    "cells": 36,
    "failing": [
@@ -113,6 +114,38 @@
     "recovered": 10646,
     "shape": "fast_fall",
     "share": 0.9730415179410107
+   }
+  },
+  "review_formula_on_grey_and_dust": {
+   "cells": 36,
+   "failing": [],
+   "limit": 0.01,
+   "met": "yes",
+   "worst": {
+    "depth_mag": 0.2,
+    "duration_d": 300.0,
+    "high": 0.010191584998921232,
+    "label": "colour_typical_dust",
+    "low": 0.00603285367023213,
+    "recovered": 10646,
+    "shape": "fast_fall",
+    "share": 0.007984219425136201
+   }
+  },
+  "review_formula_on_jumps": {
+   "cells": 18,
+   "failing": [],
+   "limit": 0.9,
+   "met": "yes",
+   "worst": {
+    "depth_mag": 0.2,
+    "duration_d": 300.0,
+    "high": 0.974478589297167,
+    "label": "colour_typical_jump",
+    "low": 0.9609998176731248,
+    "recovered": 10646,
+    "shape": "fast_fall",
+    "share": 0.9677813263197445
    }
   },
   "shared_epochs": {
