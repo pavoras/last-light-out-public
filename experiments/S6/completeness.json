@@ -3,11 +3,11 @@
  "description": "Completeness of the search on random population stars of the open files, later of the test files",
  "_notes": [
   "Hosts: the n_hosts population stars with RUWE with the smallest sha256(seed:source_id) after the neighbour cut, and the stars without RUWE among them in this order, for the count with missing RUWE allowed. Selection: experiments/S5/config.json.",
-  "Dims: headline_dims per star, shape and convention with depth and duration log-uniform in right_bin; fixed cells depths_mag x durations_d with starts per star over all starts; wide: dims per star, shape and convention over the whole range tested, counted in bins; flux: depth as a share of the flux, starts per star, fully inside the data only. Gaussian: duration = full width at half maximum.",
+  "Dims: headline_dims per star, shape and convention with depth and duration log-uniform in right_bin; fixed cells depths_mag x durations_d with starts per star over all starts; wide: dims per star, shape and convention over the whole range tested, counted in bins; flux: depth as a share of the flux, starts per star, fully inside the data only. Gaussian in flux: gaussian, duration = full width at half depth; gaussian_total, duration = twice that width.",
   "data_window_d and outlier_widths as in T016. Starts refer to the window of the mission, not to the first and last visit of the star, which gives the lower value.",
   "error_curve: median error of one transit per bin of G for a share of all sources of every sixth S1 file (development cells), whatever their parallax, down to G 20; written by the command curve. A star of G 19 with the deepest dim (half of the flux) reaches G 19.75.",
-  "What could make the completeness too high, and what is done. (1) Dims that lift a star over other conditions of the selection: the function of the search is applied, its column selected is reproduced for all stars before the run. (2) Runs that the star has anyway: such stars recover nothing. (3) Runs elsewhere in the light curve: the run must touch the dim; for a Gaussian its full width. (4) Median G out of range with the dim: lost. (5) Errors too small at the lower brightness: curve measured to G 20; it is one curve for all densities, and the errors of the hosts are compared with it. (6) Faint outliers made deeper by the dim: they keep their relative depth only. (7) Level and scatter from the undimmed star: computed again. (8) Hosts too quiet: drawn at random from all population stars, variable ones included. (9) Shape: the weaker of box and fast fall is quoted, the Gaussian beside it. (10) Few files: files are resampled, then their stars.",
-  "Not in the completeness: a dim that removes the RUWE or lifts it above the limit (outside the statement of the result); a dim that lowers the parallax over its error below the limit (estimated in parallax_below_limit); a dim whose visits are missing in the archive.",
+  "What could make the completeness too high, and what is done. (1) Dims that lift a star over other conditions of the selection: the function of the search is applied, its column selected is reproduced for all stars before the run. (2) Runs that the star has anyway: such stars recover nothing. (3) Runs elsewhere in the light curve: the run must touch the dim; for a Gaussian the duration as named. (4) Median G out of range with the dim: lost. (5) Errors too small at the lower brightness: curve measured to G 20; it is one curve for all densities, and the errors of the hosts are compared with it. (6) Faint outliers made deeper by the dim: they keep their relative depth only. (7) Level and scatter from the undimmed star: computed again. (8) Hosts too quiet: drawn at random from all population stars, variable ones included. (9) Shape: the weaker of box and fast fall is quoted, the Gaussian beside it. (10) Few files: files are resampled, then their stars.",
+  "Not in the completeness: a dim that removes the RUWE or lifts it above the limit (outside the statement of the result); a dim that lowers the parallax over its error below the limit (estimated in parallax_below_limit; the headline averages are also given with these dims counted as lost); a dim whose visits are missing in the archive.",
   "half_width: largest half width wanted for the interval of the headline averages. end_point: recovery needed for box and fast fall at end point 2."
  ],
  "seed": "LLO-S6-2026-12-23",
@@ -15,7 +15,8 @@
  "shapes": [
   "box",
   "fast_fall",
-  "gaussian"
+  "gaussian",
+  "gaussian_total"
  ],
  "headline_dims": 64,
  "depths_mag": [

@@ -1,5 +1,8 @@
 """Tests of the completeness of step 6 (src/lastlightout/s6.py, scripts/s6_completeness.py), synthetic data only."""
 import json
+import os
+import subprocess
+import sys
 
 import numpy as np
 import pandas as pd
@@ -8,9 +11,10 @@ import pytest
 import test_step5 as T5
 from test_step5 import table  # noqa: F401  (fixture)
 
+import compiled
 import run_search as R
 import s6_completeness as C
-from lastlightout import s6 as S, testlock
+from lastlightout import s6 as S, s9, t016 as W, testlock
 
 CFG = json.loads(C.CONFIG.read_text(encoding="utf-8"))
 SMALL = {**CFG, "n_hosts": 60, "hosts_per_part": 25, "headline_dims": 4, "starts": 4, "bootstrap": 100, "min_hosts": 20,
@@ -105,8 +109,100 @@ def test_open_run(ready, capsys):
     # a stopped run goes on and gives the same
     (out / "parts" / "part_0001.npz").unlink()
     assert C.main(args(folder, config, out)) == 0 and r.read_bytes() == first
-    # the split stays closed before the settings of step 6 name the results
-    assert C.main(args(folder, config, out, cmd="losses")) == 2 and r.read_bytes() == first
+    # what the limit reads
+    head = {(h["hosts_set"], h["shape"], h["convention"]): h for h in d["headline"]}
+    for k in (*SMALL["shapes"], *s9.SYMMETRIC):
+        h = head["ruwe_given", k, s9.SHARE]
+        assert h["recovered_without_parallax_below_limit"] == pytest.approx(h["recovered"] - h["parallax_below_limit"]) and 0 <= h["recovered"] <= 1
+    cfg = json.loads((C.ROOT / "experiments" / "S9" / "config.json").read_text(encoding="utf-8"))
+    n = {"RUWE given": 1000, "missing RUWE allowed": 1100}
+    stars = {"applied": True, "files": 1, "population": n, "population_sha256": d["population_sha256"]}
+    sel = {"role": "open", "population_sha256": d["population_sha256"], "search_sha256": d["search_sha256"], "selected": dict.fromkeys(n, 0)}
+    b = b.where(b > 0, .5)                                                 # few dims: a cell may have none recovered
+    assert s9.group("open", 1, stars, sel, d, b, {**cfg, "bootstrap": 100})["stars"]["ruwe_given"] == 1000
+
+
+@pytest.mark.parametrize("role", ["open", "test"])
+def test_own_runs_are_told_after_the_opening_only(ready, capsys, monkeypatch, role):
+    folder, _, config, git, out = ready
+    git("add", "."), git("commit", "-m", "x")
+    if role == "test":                                                     # stand-in: the files of this table count as test files
+        monkeypatch.setattr(C.testlock, "role", lambda f: "test")
+    monkeypatch.setattr(C.R, "checked", lambda t: None)
+    assert C.main(args(folder, config, out, role)) == 0
+    r = out.parent / "r.json"
+    text = capsys.readouterr().out + r.read_text() + r.with_suffix(".csv").read_text()
+    assert "lost_own_run" not in text and C.CLOSED in r.read_text() and C.CLOSED in r.with_suffix(".csv").read_text()
+    split = [*args(folder, config, out, role, "losses")[:-1], str(out.parent / "l.csv")]
+    line = {k: C.X.sha(folder / f"{k}.parquet") for k in ("search", "population")}
+    for log in (None, {**line, "search": "of another search"}):
+        if log:
+            (folder / "revealed.jsonl").write_text(json.dumps({"sha256": log}) + "\n")
+        assert C.main(split) == 2 and "not opened" in capsys.readouterr().err and not (out.parent / "l.csv").exists()
+    (folder / "revealed.jsonl").write_text(json.dumps({"sha256": line}) + "\n")
+    other = ["open" if x == "test" else "test" if x == "open" else x for x in split]
+    assert C.main(other) == 2 and "another role" in capsys.readouterr().err
+    assert C.main(split) == 0 and "lost_own_run" in (out.parent / "l.csv").read_text()
+
+
+def test_total_length_of_a_gaussian():
+    """Deepest in the middle, half of the depth in flux a quarter of the duration from either end, a sixteenth at the ends."""
+    t, n = np.linspace(2000, 2400, 401), 401
+    s, d = S.planted("gaussian_total", np.array([2000.]), np.array([400.]))
+    new = W.plant(np.array([0, n]), t, np.full(n, 17.), np.full(n, .004), np.full(n, 2), np.array([17.]), T5.Q.TABLE, W.EDGES,
+                  np.array([0]), s, d, np.array([.5]), W.GAUSSIAN, np.array([14., 21.]), np.array([-3., -1.5]), 5.0)
+    lost = 1 - 10 ** (-.4 * (new[2] - 17))
+    full = 1 - 10 ** (-.4 * .5)
+    assert np.allclose(lost[[200, 100, 300, 0, 400]] / full, [1, .5, .5, 1 / 16, 1 / 16])
+    assert S.planted("gaussian", 1., 2.) == (1., 2.)
+
+
+# ------------------------------------------------------------------ compiled functions
+def test_folder_of_compiled_functions(tmp_path):
+    for d in ("src/lastlightout", "scripts"):
+        (tmp_path / d).mkdir(parents=True)
+    kernel = tmp_path / "src" / "lastlightout" / "a.py"
+    kernel.write_text("x = 1")
+    (tmp_path / "scripts" / "b.py").write_text("y = 1")
+    one = compiled.code(tmp_path)
+    kernel.write_text("x = 2")
+    assert compiled.code(tmp_path) != one
+
+    def run(code, **env):
+        base = {k: v for k, v in os.environ.items() if k != compiled.VARIABLE}
+        code = f"import os, sys; sys.path[:0] = {[str(C.ROOT / 'scripts'), str(C.ROOT / 'src')]!r}; import compiled; " + code
+        r = subprocess.run([sys.executable, "-c", code], env={**base, **env}, capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else r.stderr
+    show = f"compiled.start('x', caches={str(tmp_path / 'c')!r}); print(os.environ.get('NUMBA_CACHE_DIR'), 'numba' in sys.modules)"
+    assert run(show) == f"{tmp_path / 'c' / compiled.code()[:16]} False"
+    assert run(show, NUMBA_CACHE_DIR="mine") == "mine False"
+    assert "before its folder" in run("import numba; compiled.start('__main__')")
+
+
+def test_all_is_compiled_before_the_workers_start(tmp_path):
+    """With the folder filled by ``warm`` the search and the planting compile nothing more."""
+    env = {**os.environ, compiled.VARIABLE: str(tmp_path / "nb")}
+    code = f"""
+import sys; sys.path[:0] = {[str(C.ROOT / k) for k in ('scripts', 'src', 'tests')]!r}
+import compiled
+from pathlib import Path
+files = lambda: {{p.name: p.stat().st_mtime_ns for p in Path({str(tmp_path / 'nb')!r}).rglob('*.nb*')}}
+compiled.warm(); a = files()
+import json, numpy as np, pyarrow as pa
+import t016_forecast as X, t013 as Q, test_s6 as T
+from lastlightout import s6 as S, t016 as W, t022 as Z
+from test_t016 import stars
+off, v = stars(3)
+v = {{k: pa.array(x).to_numpy() for k, x in v.items()}}
+(table, rule), search = X.model(), {{'level': 5.0, 'k_min': 4, 'max_faint_out': 1}}
+c = np.array([T.CFG['error_curve']['g'], np.log10(T.CFG['error_curve']['mag'])])
+S.inject(off, v, np.full(3, 17.2), np.arange(3), np.zeros(3, bool), np.full(3, 50.), c, table, T.SMALL, search, Q.load_config(), rule, 10.)
+_, (o, t, x, p) = W.described(off, *(v[k] for k in ('t', 'g', 'eg', 'ntr')), table, Q.load_config(), rule, 4)
+Z.faint_visits(o, x, p, rule.l_min, rule.faint_mag, rule.s_min, rule.cn, rule.min_outside, rule.min_outside_frac)
+assert a and files() == a, set(files().items()) ^ set(a.items())
+"""
+    r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-1500:]
 
 
 def test_a_star_with_its_own_run_recovers_nothing(ready):

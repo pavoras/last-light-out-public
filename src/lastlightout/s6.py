@@ -3,7 +3,9 @@
 Planting, noise at the lower brightness, outlier rule and run statistic are those of ``t016``; the dim is planted
 before median, predicted errors, level and scatter are computed. The selection is ``selected``.
 
-Shapes: box, fast fall, Gaussian (duration = full width at half maximum, ``start`` = first half-depth time).
+Shapes: box, fast fall, and a Gaussian in flux in two readings of its duration: ``gaussian``, full width at half depth
+(``start`` = first half-depth time); ``gaussian_total``, twice that width, so that less than a sixteenth of the peak lies
+outside. That rest is planted too. Start, end and touching refer to the duration as named.
 
 Conventions, for the start s of a dim of duration d and the data window (a, b)::
 
@@ -31,7 +33,7 @@ import numpy as np
 
 from . import t016 as W
 
-SHAPES = {**{s: i for i, s in enumerate(W.SHAPES)}, "gaussian": W.GAUSSIAN}
+SHAPES = {**{s: i for i, s in enumerate(W.SHAPES)}, "gaussian": W.GAUSSIAN, "gaussian_total": W.GAUSSIAN}
 CONVENTIONS = ("all_starts", "centre_inside", "fully_inside")
 KINDS = ("own_run", "no_run", "run_beside_dim", "median_outside", "faint_outside", "recovered")
 OWN, NONE, BESIDE, MEDIAN, FAINT, FOUND = range(len(KINDS))
@@ -128,6 +130,11 @@ def dims(sid, cfg):
 
 
 # ------------------------------------------------------------------ planting
+def planted(shape, start, duration):
+    """(start, duration) as ``t016.plant`` takes them."""
+    return (start + duration / 4, duration / 2) if shape == "gaussian_total" else (start, duration)
+
+
 def outcome(run, own, start, duration, search, g_range):
     """Index in ``KINDS`` of every dim."""
     reach = run["L"] >= search["level"]
@@ -154,7 +161,7 @@ def inject(off, vis, med, sid, own, snr, curve, table, cfg, search, tcfg, rule, 
         for a in range(0, host.size, W.BATCH):
             q = slice(a, a + W.BATCH)
             h, c = host[q], cell[q]
-            new = W.plant(off, t, g, eg, ntr, med, table, W.EDGES, h, s[q], d[q], m[q], SHAPES[name], *curve, cfg["outlier_widths"])
+            new = W.plant(off, t, g, eg, ntr, med, table, W.EDGES, h, *planted(name, s[q], d[q]), m[q], SHAPES[name], *curve, cfg["outlier_widths"])
             run = W.described(*new, table, tcfg, rule, search["k_min"])[0]
             k = outcome(run, own[h], s[q], d[q], search, (tcfg["g_min"], tcfg["g_max"]))
             low = (k == FOUND) & (snr[h] * np.sqrt(precision(new[0], new[3]) / before[h]) <= min_snr)

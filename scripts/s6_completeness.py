@@ -2,7 +2,7 @@
 
     py scripts/s6_completeness.py curve    --chain DIR --result FILE
     py scripts/s6_completeness.py run      --table DIR --role open --out DIR --result FILE [--workers 4] [--lock FILE]
-    py scripts/s6_completeness.py losses   --table DIR --role open --out DIR --result FILE
+    py scripts/s6_completeness.py losses   --table DIR --role open --out DIR --result FILE [--lock FILE]
     py scripts/s6_completeness.py check-t016 --out DIR [--t016 DIR]
 
 ``--table``: folder of ``run_search.py`` after its step ``search``. ``--config``: settings, default
@@ -13,12 +13,12 @@ run         hosts: the ``n_hosts`` stars with RUWE of population.parquet with th
             the stars without RUWE among them in the order of the hash; all files must have the role ``--role``. Dims are
             planted part by part (``lastlightout.s6``); a stopped run goes on with the next part. Writes FILE, the same name
             with .csv (all cells) and _bootstrap.csv (values of the bootstrap of the averages and the least favourable cells)
-losses      open files only, after the list of selected stars may be opened (``run_search.checked``): the loss by stars with a
-            run of their own, which ``run`` leaves joined to the dims without a run
+losses      open and test files, after the list of selected stars was opened (``run_search.py reveal``): the loss by stars with
+            a run of their own, which ``run`` leaves joined to the dims without a run
 check-t016  a run with the settings experiments/S6/check_t016.json on S1 must repeat the counts of T016 star by star
 
 Whether a star has a run without a dim is read from search.parquet, not computed again. ``s6.selected`` must give the column
-``selected`` of that file for every star, else the run is refused. For open files nothing about stars with a run of their own is
+``selected`` of that file for every star, else the run is refused. For open and test files nothing about stars with a run of their own is
 printed or written outside ``--out``. Test files are read with ``--lock`` only (``sample``).
 """
 from __future__ import annotations
@@ -35,6 +35,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
+import compiled; compiled.start(__name__)  # noqa: E402,E702
 import population_table as Y  # noqa: E402
 import run_search as R  # noqa: E402
 import s2_batch as B  # noqa: E402
@@ -47,9 +48,11 @@ from lastlightout import s6 as C6, sample, t013 as U, t016 as W, testlock  # noq
 FORMAT = "llo-completeness/1"
 CONFIG = ROOT / "experiments" / "S6" / "completeness.json"
 CHECK = ROOT / "experiments" / "S6" / "check_t016.json"
-ENTRY = B.entry_of("s6_completeness.py", *(Path(p).name for p in R.ENTRY))
+ENTRY = B.entry_of("s6_completeness.py", "compiled.py", *(Path(p).name for p in R.ENTRY))
 HOST = ["source_id", "file", "g", "density", "visits", "snr", "ruwe_given"]
 CLOSED = "the loss by stars with a run of their own is part of lost_no_run_or_own_run until the list of selected stars is opened"
+SIDE = ("recovered_without_parallax_below_limit: side value, the recovered share if dims that would lower the parallax over its error below the "
+        "limit count as lost; the completeness itself is for stars with these values in the catalogue")
 
 
 def curve_of(cfg):
@@ -188,7 +191,7 @@ def results(out, cfg, lock=None):
 def summary(rows, keep, cfg):
     """Numbers of the headline: averages, least favourable cells, precision, condition of end point 2."""
     main = [r for r in rows if r["group"] == "all" and "set" in r]
-    head = [r for r in main if r["set"] == "headline"]
+    head = [{**r, "recovered_without_parallax_below_limit": r["recovered"] - r["parallax_below_limit"]} for r in main if r["set"] == "headline"]
     e, first = cfg["end_point"], [r for r in main if r["hosts_set"] == "ruwe_given"]
     cell = {r["shape"]: r for r in first if r["set"] == "fixed" and r["convention"] == e["convention"]
             and r["depth_mag"] == e["depth_mag"] and r["duration_d"] == e["duration_d"]}
@@ -228,17 +231,17 @@ def run(table, role, out, result, config=CONFIG, *, workers=1, lock=None, allow_
         if done and (new in (1, 5) or new % 20 == 0):
             log(f"[{i + 1}/{n}] {time.perf_counter() - t0:.0f} s")
     d, off, vis, rows, keep = results(out, cfg, lock)
-    if role == "open":
+    if role != "s1":
         rows = C6.hide_own(rows)
     given = d.ruwe_given.to_numpy(bool)
     doc = {**made, "hosts": {"ruwe_given": int(given.sum()), "missing_ruwe_allowed": len(d)}, "files_with_hosts": int(d.file.nunique()),
            "conventions": list(C6.CONVENTIONS), **summary(rows, keep, cfg),
            "error_of_hosts_over_curve": C6.curve_check(curve_of(cfg), d.g.to_numpy(), off, vis, cfg["min_hosts"]),
-           "_note": [CLOSED] if role == "open" else []}
+           "_note": [SIDE, *([CLOSED] if role != "s1" else [])]}
     notes = (f"role {role}; recovered: selected by the search, touching the dim, median G in range, star without a run of its own; low, high: "
              f"{100 * cfg['confidence']:g} % from resampling files and hosts", "lost_*: shares of all dims, in the order in which they are "
              "tested; with recovered they add up to 1", "parallax_below_limit: estimate, part of the recovered dims (see lastlightout.s6)",
-             *([CLOSED] if role == "open" else []))
+             *([CLOSED] if role != "s1" else []))
     X.write_csv(rows, result.with_suffix(".csv"), notes)
     X.write_csv([dict(zip((" ".join(k) for k in keep), v)) for v in np.stack(list(keep.values()), 1).tolist()],
                 result.with_name(result.stem + "_bootstrap.csv"), ("one row per draw of files and hosts; column: set of hosts, shape, convention, cell",))
@@ -248,20 +251,34 @@ def run(table, role, out, result, config=CONFIG, *, workers=1, lock=None, allow_
     log(f"done, {time.perf_counter() - t0:.0f} s")
     for r in [*doc["headline"], *doc["least_favourable"]]:
         if r["hosts_set"] == "ruwe_given":
-            log("{set} {shape} {convention} {depth_mag} {duration_d}: {recovered:.4f} ({low:.4f}-{high:.4f})".format(**r))
+            side = r.get("recovered_without_parallax_below_limit")
+            log(("{set} {shape} {convention} {depth_mag} {duration_d}: {recovered:.4f} ({low:.4f}-{high:.4f})".format(**r)) + (f"; without parallax below the limit {side:.4f}" if side is not None else ""))
     log(json.dumps(doc["end_point_2"]))
     return doc
 
 
-def losses(table, out, result, config=CONFIG, log=print):
-    """Shares lost by stars with a run of their own, open files; refused until the list may be opened."""
-    R.checked(table)
+def opened(table):
+    """Refuse unless the list of selected stars of this population table and this search was opened."""
+    path, table = Path(table) / "revealed.jsonl", Path(table)
+    have = {"search": X.sha(table / "search.parquet"), "population": X.sha(table / "population.parquet")}
+    lines = bytes(sample.read(path, total=True)).decode().splitlines() if path.is_file() else []
+    if not any(all(json.loads(x)["sha256"].get(k) == v for k, v in have.items()) for x in lines):
+        raise testlock.LockError("the list of selected stars of this search was not opened")
+
+
+def losses(table, role, out, result, config=CONFIG, lock=None, log=print):
+    """Shares lost by stars with a run of their own; refused until the list of selected stars of the same files was opened."""
+    opened(table)
+    if role == "open":
+        R.checked(table)
     out, cfg = Path(out), Y.load_config(config)
     made = sample.doc(out / P.LOCK, total=True)
+    if made["role"] != role:
+        raise B.ChainError("completeness of files of another role")
     if made["completeness_settings"] != hashlib.sha256(B.canonical(cfg)).hexdigest() or \
             made["search_sha256"] != X.sha(Path(table) / "search.parquet"):
         raise B.ChainError("completeness with other settings or of another search")
-    rows = [r for r in results(out, cfg)[3] if r["group"] == "all" and r.get("set") in ("headline", "fixed")]
+    rows = [r for r in results(out, cfg, lock)[3] if r["group"] == "all" and r.get("set") in ("headline", "fixed")]
     X.write_csv(rows, result, ("lost_own_run: dims in stars with a run at the level of the search without a dim",))
     log(f"{len(rows)} rows")
 
@@ -313,8 +330,8 @@ def main(argv=None):
             "check-t016": ("out",)}[a.cmd]
     if any(getattr(a, k) is None for k in need):
         ap.error("needed: " + ", ".join(f"--{k}" for k in need))
-    if a.cmd == "losses" and a.role != "open":
-        ap.error("losses: for open files, all others have them in the results")
+    if a.cmd == "losses" and a.role == "s1":
+        ap.error("losses: S1 files have them in the results")
 
     J.low_priority()
 
@@ -326,7 +343,7 @@ def main(argv=None):
         elif a.cmd == "run":
             run(a.table, a.role, a.out, a.result, a.config, workers=a.workers, lock=a.lock, log=log)
         elif a.cmd == "losses":
-            losses(a.table, a.out, a.result, a.config, log)
+            losses(a.table, a.role, a.out, a.result, a.config, a.lock, log)
         else:
             check_t016(a.out, a.t016, log)
     except (ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
