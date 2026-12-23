@@ -49,6 +49,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
+import compiled; compiled.start(__name__)  # noqa: E402,E702
 import neighbour_cut as N  # noqa: E402
 import population_table as Y  # noqa: E402
 import s2_batch as B  # noqa: E402
@@ -69,7 +70,7 @@ COMPLETE = {"test": "experiments/S9/completeness_test.json", "rehearsal": "exper
 ONCE = "experiments/S9/revealed.jsonl"
 KEYS = ("format", "search_sha256", "s5_config_sha256", "deciding_case", *COMPLETENESS,
         *(f"{k}_sha256" for k in COMPLETENESS), "expected_sha256")
-ENTRY = B.entry_of("run_search.py", "neighbour_cut.py", *(Path(p).name for p in Y.ENTRY))
+ENTRY = B.entry_of("run_search.py", "compiled.py", "neighbour_cut.py", *(Path(p).name for p in Y.ENTRY))
 OWN = ("search", "orders", "comparable")
 NEEDED = ["source_id", "faint_all", "faint_others", "scatter_out"]
 FLAGS = ["source_id", "ruwe_given", "cut_neighbour", "any_5arcsec"]
@@ -336,10 +337,11 @@ def opening(path, commit, shas, once=False):
 
 def reveal(table, log=print, files="open", held=None):
     (cfg, commit, shas), path = checked(table, files, held), Path(table) / "search.parquet"
-    record = testlock.ROOT / ONCE if files == "test" else Path(table) / "revealed.jsonl"
+    here = Path(table) / "revealed.jsonl"
+    records = [testlock.ROOT / ONCE, here] if files == "test" else [here]
     if held is None:
-        opening(record, commit, shas)
-    elif record.exists():
+        opening(here, commit, shas)
+    elif any(p.exists() for p in records):
         raise testlock.LockError("the list was opened before; it is opened once, see survivors.parquet")
     d = sample.table(path, total=True, lock=held).to_pandas()
     d = d.merge(population(table, ["source_id", "file", *PLACE], held), "left", "source_id", validate="one_to_one")
@@ -354,7 +356,8 @@ def reveal(table, log=print, files="open", held=None):
     try:
         shown.to_parquet(tmp)
         if held is not None:        # everything is computed and written: only the renaming can still fail
-            opening(record, commit, shas, once=True)
+            for p in records:
+                opening(p, commit, shas, once=True)
         tmp.replace(Path(table) / "survivors.parquet")
     finally:
         tmp.unlink(missing_ok=True)

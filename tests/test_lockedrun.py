@@ -318,6 +318,9 @@ def test_rehearsal_and_test_files(repo):
     cases = json.loads((repo.root / LR.CONFIG).read_text())["comparable"]["av_per_kpc"]
     assert list(s.columns[:3]) == ["source_id", "file", "ruwe_given"] and set(cases) <= set(s.columns)
     row, = [json.loads(x) for x in (repo.root / R.ONCE).read_text().splitlines()]
+    # the same line beside the table, with the keys that the losses by own runs are bound to
+    assert (t / "revealed.jsonl").read_bytes() == (repo.root / R.ONCE).read_bytes()
+    assert {k: row["sha256"][k] for k in ("search", "population")} == {k: sha((t / f"{k}.parquet").read_bytes()) for k in ("search", "population")}
     assert row["sha256"]["lock_sha256"] == st["record"]["lock_sha256"] and "source_id" not in json.dumps(row)
     (t / "survivors.parquet").unlink()
     repo.refused("opened before", *show)
