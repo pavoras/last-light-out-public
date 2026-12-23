@@ -45,7 +45,8 @@ CONFIG = ROOT / "experiments" / "T022" / "config.json"
 FILES = ROOT / "experiments" / "S1" / "files.txt"
 DEFAULT_OUT = Path("F:/LastLightOut/runs/T022")
 ENTRY = B.entry_of("population_table.py", *(Path(p).name for p in X.ENTRY))
-COLUMNS = "parallax_error, " + L.GAIA
+# parallax_error is parallax / snr, the galactic latitude follows from the position: not asked for, to save bytes
+COLUMNS = "parallax_over_error AS snr, parallax, phot_g_mean_mag AS g_cat, bp_rp, ruwe, logg, ra, dec"
 NAMES = ["source_id", *(c.split(" AS ")[-1].strip() for c in COLUMNS.split(","))]
 NUMBERS = NAMES[1:]
 
@@ -130,6 +131,7 @@ def fetch_range(first, last, manifest, cfg, tries=3):
         raise B.ChainError(f"{len(d)} rows received, {n} counted")
     d["source_id"] = d.source_id.astype(np.int64)
     d[NUMBERS] = d[NUMBERS].astype(np.float64)
+    d["parallax_error"] = d.parallax / d.snr
     if n and (d.source_id.duplicated().any() or d.source_id.min() < first or d.source_id.max() > last or not
               (d.snr > cfg["population"]["min_snr"]).all()):
         raise B.ChainError("a reply with other sources")

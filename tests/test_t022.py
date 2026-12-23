@@ -177,7 +177,8 @@ def test_a_reply_that_was_cut_off_is_asked_again(tmp_path, monkeypatch):
     for cut, calls in ((0, 2), (2, 4)):
         a = Archive(d, cut)
         monkeypatch.setattr(archive, "tap_sync", a)
-        assert Y.fetch_range(10, 20, man, CFG).source_id.tolist() == [11, 12, 13] and a.n == calls
+        got = Y.fetch_range(10, 20, man, CFG)
+        assert got.source_id.tolist() == [11, 12, 13] and a.n == calls and (got.parallax_error == 1 / 20).all()
     monkeypatch.setattr(archive, "tap_sync", Archive(d, 9))
     with pytest.raises(B.ChainError):
         Y.fetch_range(10, 20, man, CFG)
