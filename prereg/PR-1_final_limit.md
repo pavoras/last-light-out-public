@@ -37,7 +37,7 @@ No light curve of a star in a test file was looked at. No threshold was set on t
 |---|---|
 | `experiments/S5/config.json`, `neighbours.json`, `expected.json` | [ ] [ ] [ ] |
 | `experiments/S6/settings.json`; completeness settings, results and bootstrap values of the open files | [ ] [ ] [ ] [ ] |
-| `experiments/S7/labels.json`, `inspection.json`, `selected_open.json`, `inspection_open.json` (absent if no star was selected) | [ ] [ ] [ ] [ ] |
+| `experiments/S7/labels.json`, `inspection.json`, `selected_open.json`, `inspection_open.json` (the last one absent if no star was selected) | [ ] [ ] [ ] [ ] |
 | `experiments/S9/config.json`, `ending.json`; `left_out.json` (only if a file cannot be read) | [ ] [ ] [ ] |
 | settings of T013 and T015, noise model and rule of the run statistic, as the chain names them | [ ] |
 
