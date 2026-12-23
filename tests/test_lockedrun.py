@@ -460,11 +460,15 @@ def test_test_files(repo):
             repo.refused("opened before", *show)
         once.write_bytes(keep)
         assert "completion of an opening" in repo.ok(*show)
-        first, second = read(once)
+        first, second, last = read(once)
+        assert last["finished"] is True and last["sha256"] == first["sha256"]
         assert "completion" not in first and second["completion"] is True and first["sha256"] == second["sha256"]
         assert read(t / "revealed.jsonl")[-1] == {**second, "time": read(t / "revealed.jsonl")[-1]["time"]}
         assert set(pd.read_parquet(t / "survivors.parquet").source_id) == set(found.source_id[found.selected])
         repo.refused("opened before", *show)
+        (t / "survivors.parquet").unlink()
+        repo.refused("opened before, and written", *show)
+        (t / "survivors.parquet").write_bytes(b"")
         for p in (once, t / "revealed.jsonl", t / "survivors.parquet"):
             p.unlink()
 
@@ -474,7 +478,8 @@ def test_test_files(repo):
     assert set(s.source_id) == set(found.source_id[found.selected]) and all(str(i) in out for i in s.source_id)
     cases = json.loads((repo.root / LR.CONFIG).read_text())["comparable"]["av_per_kpc"]
     assert list(s.columns[:3]) == ["source_id", "file", "ruwe_given"] and set(cases) <= set(s.columns)
-    (row,), (beside,) = read(once), read(t / "revealed.jsonl")
+    (row, last), (beside,) = read(once), read(t / "revealed.jsonl")
+    assert last == {**row, "time": last["time"], "finished": True}
     # the same line beside the table, with the keys that the losses by own runs are bound to
     assert {**beside, "time": row["time"]} == row and "completion" not in row
     assert {k: row["sha256"][k] for k in ("search", "population")} == {k: sha((t / f"{k}.parquet").read_bytes()) for k in ("search", "population")}
@@ -654,6 +659,12 @@ def test_record_in_the_history(monkeypatch, tmp_path):
         else:
             with pytest.raises(L.LockError, match="opened before"):
                 R.interrupted(tmp_path, records, shas, past)
+    done = json.dumps({**json.loads(line), "finished": True})
+    for text, versions, why in ((f"{line}\n{done}\n", past, "and written"), (f"{line}\n", [[line, done]], "and written"),
+                                (f"{line}\n{done[:20]}", past, "damaged"), (line[:9], [], "damaged")):
+        write(text)
+        with pytest.raises(L.LockError, match=why):
+            R.interrupted(tmp_path, records, shas, versions)
     write(line + "\n")
     (tmp_path / "survivors.parquet").write_bytes(b"")
     with pytest.raises(L.LockError, match="opened before"):

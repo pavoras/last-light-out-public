@@ -356,20 +356,29 @@ def history():
 
 def interrupted(table, records, shas, past):
     """False if the list was never opened, True if an opening with the same lock and files stopped before the list was
-    there; all else is refused. ``past``: versions of the first record in the history of the repository."""
+    there; all else is refused. ``past``: versions of the first record in the history of the repository. A record of
+    the test files whose list was written has a line with ``finished``, so that another table folder does not help."""
     known, there = any(p.exists() for p in records), (Path(table) / "survivors.parquet").exists()
     if not known and not past and not there:
         return False
     if there or not records[0].exists():
         raise testlock.LockError("the list was opened before. It is opened once; see survivors.parquet and revealed.jsonl")
     lines = {p: p.read_text(encoding="utf-8").splitlines() for p in records if p.exists()}
-    if any(json.loads(x)["sha256"] != shas for v in lines.values() for x in v) or any(not set(v) <= set(lines[records[0]]) for v in past):
+    try:
+        rows = {p: [json.loads(x) for x in v] for p, v in [*lines.items(), *((f"history {i}", v) for i, v in enumerate(past))]}
+    except ValueError:
+        raise testlock.LockError("a record of the opening is damaged, its last line perhaps cut off; how to go on needs a decision "
+                                 "that is written down") from None
+    if any(x.get("finished") for v in rows.values() for x in v):
+        raise testlock.LockError("the list was opened before, and written. It is opened once")
+    if any(x["sha256"] != shas for p in lines for x in rows[p]) or any(not set(v) <= set(lines[records[0]]) for v in past):
         raise testlock.LockError("the list was opened before with another lock, other files or code")
     return True
 
 
-def opening(path, commit, shas, first=False, completion=False):
-    """Write down an opening of the list; refused if it was opened before with other files or code. ``first``: or at all."""
+def opening(path, commit, shas, first=False, **more):
+    """Write down an opening of the list; refused if it was opened before with other files or code. ``first``: or at all.
+    ``more``: further keys of the line, ``completion`` or ``finished``."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_file() and any(json.loads(x)["sha256"] != shas for x in path.read_text(encoding="utf-8").splitlines()):
         raise testlock.LockError("the list was opened before with other files or code")
@@ -377,7 +386,7 @@ def opening(path, commit, shas, first=False, completion=False):
         path.touch(exist_ok=False)          # of two at the same time only one goes on
     row = {"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "commit": commit, "sha256": shas}
     with open(path, "a", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps({**row, "completion": True} if completion else row) + "\n")
+        f.write(json.dumps({**row, **more}) + "\n")
         f.flush()
         os.fsync(f.fileno())
 
@@ -401,7 +410,7 @@ def reveal(table, log=print, files="open", held=None):
     s = d[d.selected]
     shown = s[["source_id", "file", "ruwe_given", *same, "L", "depth", "duration", "t_first", "t_last", "median"]].reset_index(drop=True)
     for p in records:               # before anything of the list is written or printed
-        opening(p, commit, shas, held is not None and not again, again)
+        opening(p, commit, shas, held is not None and not again, **({"completion": True} if again else {}))
     if again:
         log("completion of an opening that was interrupted; recorded as such")
     tmp = B.tmp_path(Path(table) / "survivors.parquet")
@@ -410,6 +419,8 @@ def reveal(table, log=print, files="open", held=None):
         tmp.replace(Path(table) / "survivors.parquet")
     finally:
         tmp.unlink(missing_ok=True)
+    if files == "test":
+        opening(records[0], commit, shas, finished=True)
     c, left = cfg["search"], ~d.cut_neighbour
     log(json.dumps({f"deciding: selected, comparable, {first}": int(s[first].sum()),
                     "selected": int(s.ruwe_given.sum()), "selected, missing RUWE allowed": len(s),
