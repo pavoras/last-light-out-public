@@ -1,0 +1,275 @@
+{
+ "_note": "design only: the rules were chosen after a look at the selected development stars; vetoes not applied",
+ "code_sha256": "5a8166f58a6b89386b1dbb9173542ea1767d76aa644e99302ff5cacf757d61e6",
+ "config_sha256": "2338878b6626ea1af40aa9039340dbaec3e42ccf0fdca5fb05133f662ab2c812",
+ "faint_visits_of_hosts_without_dim": {
+  "0": {
+   "high": 0.9777229044769046,
+   "hosts": 919,
+   "low": 0.9540000707152,
+   "share": 0.9673684210526315
+  },
+  "1": {
+   "high": 0.04354818706551283,
+   "hosts": 29,
+   "low": 0.02053728158189786,
+   "share": 0.030526315789473683
+  },
+  "2": {
+   "high": 0.005850795553332671,
+   "hosts": 1,
+   "low": 2.6649969077254212e-05,
+   "share": 0.0010526315789473684
+  },
+  ">=3": {
+   "high": 0.005850795553332671,
+   "hosts": 1,
+   "low": 2.6649969077254212e-05,
+   "share": 0.0010526315789473684
+  }
+ },
+ "hosts": 950,
+ "sample_sha256": "e550628462bd5a150280a1a24356fff81dc886f5b84f955f01eb5feb4f8ee47c",
+ "selected_development_stars": {
+  "L>=3, any depth and duration": {
+   "R1_max0": {
+    "by_class": {
+     "ECL": 1,
+     "SOLARLIKE": 5,
+     "YSO": 1,
+     "no class": 3
+    },
+    "stars": 10
+   },
+   "R1_max1": {
+    "by_class": {
+     "ECL": 2,
+     "SOLARLIKE": 7,
+     "YSO": 1,
+     "no class": 3
+    },
+    "stars": 13
+   },
+   "R1_max1+R2": {
+    "by_class": {
+     "ECL": 2,
+     "SOLARLIKE": 7,
+     "YSO": 1,
+     "no class": 3
+    },
+    "stars": 13
+   },
+   "R1_max2": {
+    "by_class": {
+     "ECL": 2,
+     "SOLARLIKE": 9,
+     "YSO": 2,
+     "no class": 3
+    },
+    "stars": 16
+   },
+   "R1_max3": {
+    "by_class": {
+     "ECL": 2,
+     "SOLARLIKE": 9,
+     "YSO": 2,
+     "no class": 4
+    },
+    "stars": 17
+   },
+   "R2": {
+    "by_class": {
+     "ECL": 13,
+     "SOLARLIKE": 9,
+     "YSO": 2,
+     "no class": 7
+    },
+    "stars": 31
+   },
+   "no_rule": {
+    "by_class": {
+     "ECL": 13,
+     "SOLARLIKE": 9,
+     "YSO": 2,
+     "no class": 7
+    },
+    "stars": 31
+   }
+  },
+  "L>=3, measured in the headline bin": {
+   "R1_max0": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max1": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max1+R2": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max2": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max3": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R2": {
+    "by_class": {},
+    "stars": 0
+   },
+   "no_rule": {
+    "by_class": {},
+    "stars": 0
+   }
+  },
+  "L>=4, any depth and duration": {
+   "R1_max0": {
+    "by_class": {
+     "no class": 1
+    },
+    "stars": 1
+   },
+   "R1_max1": {
+    "by_class": {
+     "no class": 1
+    },
+    "stars": 1
+   },
+   "R1_max1+R2": {
+    "by_class": {
+     "no class": 1
+    },
+    "stars": 1
+   },
+   "R1_max2": {
+    "by_class": {
+     "no class": 1
+    },
+    "stars": 1
+   },
+   "R1_max3": {
+    "by_class": {
+     "no class": 2
+    },
+    "stars": 2
+   },
+   "R2": {
+    "by_class": {
+     "ECL": 7,
+     "no class": 4
+    },
+    "stars": 11
+   },
+   "no_rule": {
+    "by_class": {
+     "ECL": 7,
+     "no class": 4
+    },
+    "stars": 11
+   }
+  },
+  "L>=4, measured in the headline bin": {
+   "R1_max0": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max1": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max1+R2": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max2": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max3": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R2": {
+    "by_class": {},
+    "stars": 0
+   },
+   "no_rule": {
+    "by_class": {},
+    "stars": 0
+   }
+  },
+  "L>=5, any depth and duration": {
+   "R1_max0": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max1": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max1+R2": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max2": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max3": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R2": {
+    "by_class": {
+     "ECL": 3,
+     "no class": 1
+    },
+    "stars": 4
+   },
+   "no_rule": {
+    "by_class": {
+     "ECL": 3,
+     "no class": 1
+    },
+    "stars": 4
+   }
+  },
+  "L>=5, measured in the headline bin": {
+   "R1_max0": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max1": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max1+R2": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max2": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R1_max3": {
+    "by_class": {},
+    "stars": 0
+   },
+   "R2": {
+    "by_class": {},
+    "stars": 0
+   },
+   "no_rule": {
+    "by_class": {},
+    "stars": 0
+   }
+  }
+ },
+ "t015_lookup_sha256": "b2b68040ba992cc72d6ab125d5da1d55fc44293e9b89c7845706ebe68a637caf",
+ "t016_config_sha256": "c6246d0b8211235307e40f7506cc798332e2d5e5568178b41dd5517a0812825c",
+ "values_equal_to_t016": 60
+}
