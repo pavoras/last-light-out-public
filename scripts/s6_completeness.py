@@ -285,8 +285,8 @@ def check_t016(out, t016, log=print):
     hits = C["hits"][:, b][:, :, conv]
     for name, x, y in (("dims", C["dims"][:, b][:, :, conv], old["dims"][:, a]),
                        ("weights", C["trials"][:, b][:, :, conv], old["trials"][:, a]),
-                       ("recovered without the rule", hits[..., C6.FOUND] + hits[..., C6.FAINT], old["hits"][:, a, :, level, 0]),
-                       ("median outside", hits[..., C6.MEDIAN], old["hits"][:, a, :, level, 2])):
+                       ("recovered without the rule", hits[..., C6.FOUND] + hits[..., C6.FAINT], old["hits"][..., level, 0][:, a]),
+                       ("median outside", hits[..., C6.MEDIAN], old["hits"][..., level, 2][:, a])):
         bad = int((np.abs(x - y) > 1e-6).sum())
         log(f"{name}: {x.size} counts compared, {bad} differ")
         n += bad
