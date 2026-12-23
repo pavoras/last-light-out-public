@@ -6,6 +6,8 @@ there says whether every file ended with return code 0 (5, no test collected, co
 """
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 import sys
 import time
@@ -21,8 +23,10 @@ FORMAT, PYTEST = "llo-kaggle-tests/1", "pytest==9.2.0"
 
 
 def main(cfg) -> int:
-    subprocess.run([sys.executable, "-m", "ensurepip", "-q"], check=False)
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q", PYTEST], check=True)
+    uv = shutil.which("uv")                 # an environment made by kernel.py has no pip
+    subprocess.run([uv, "pip", "install", "-q", "--python", sys.executable, PYTEST] if uv else
+                   [sys.executable, "-m", "pip", "install", "-q", PYTEST], check=True)
+    who = {f"GIT_{a}_{b}": v for a in ("AUTHOR", "COMMITTER") for b, v in (("NAME", "tests"), ("EMAIL", "tests@localhost"))}
     out = Path(cfg["output"]) / "tests"
     out.mkdir()
     names = cfg.get("tests") or sorted(p.name for p in (C.ROOT / "tests").glob("test_*.py"))
@@ -31,7 +35,7 @@ def main(cfg) -> int:
         t0 = time.time()
         with open(out / f"{name}.txt", "w", encoding="utf-8") as f:
             r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rs", "--durations=5", "-p", "no:cacheprovider", f"tests/{name}"],
-                               cwd=C.ROOT, stdout=f, stderr=subprocess.STDOUT)
+                               cwd=C.ROOT, stdout=f, stderr=subprocess.STDOUT, env={**os.environ, **who})
         last = (out / f"{name}.txt").read_text(encoding="utf-8").strip().splitlines()[-1:]
         C.say(f"{name}: code {r.returncode}, {time.time() - t0:.0f} s, {' '.join(last)}")
         return {"code": r.returncode, "seconds": round(time.time() - t0, 1), "last_line": " ".join(last)}
