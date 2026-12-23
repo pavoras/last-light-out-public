@@ -37,7 +37,7 @@
    "selected": "experiments/S9/selected_test.json"
   }
  },
- "simulation": {"share_per_million": [0.3, 10.0], "steps": 400, "stars": [1200000, 1300000, 1400000], "completeness": [0.6, 0.75, 0.9],
+ "simulation": {"share_per_million": [0.3, 10.0], "steps": 400, "stars": [1000000, 1200000, 1400000, 1600000, 1800000], "completeness": [0.6, 0.75, 0.9],
   "completeness_error": [0.0, 0.0075, 0.03], "measured": 2000, "k_max": 60},
  "ztf": {
   "candidates": 81,
