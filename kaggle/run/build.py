@@ -11,7 +11,8 @@ run.bin is a tar with the repository (git bundle with the history up to COMMIT),
 sha256; its own sha256 stands in the kernel. The folders go to ``--dist`` (default kaggle/run/dist/NAME). The
 commands to upload them are printed; nothing is sent from here. ``--after``: kernels whose finished output is
 attached; ``series`` leaves out the files they have done, ``chain`` works on them. The file of ``--commands`` is a
-list of lists (script and arguments, see chain.py); ``--add`` puts a further file or folder into run.bin as {run}/NAME.
+list of lists (script and arguments, see chain.py); ``--add`` puts a further file or folder into run.bin as {run}/NAME; the folder NAME ``table`` goes
+into {table}, beside what an attached earlier chain run left there.
 """
 from __future__ import annotations
 

@@ -2,7 +2,8 @@
 
 Started by kernel.py. The attached outputs of stage ``series`` must hold every file of the list; they are unpacked
 into the folder {chain} (m1, j2). At most one output of an earlier run of this stage may be attached: its folders
-{table} and {results} are taken over, and the commands go on where they stopped. Each command is a list of a
+{table} and {results} are taken over, and the commands go on where they stopped. A folder ``table`` among the
+inputs (made elsewhere: values of the archive) is put into {table} as well; it must not replace a file. Each command is a list of a
 script and its arguments, in which {chain}, {table}, {results} and {run} (the inputs in run.bin) are replaced. A
 command with ``--workers`` above 1 must come after one of the same program and step without it that writes into
 {warm}, a folder that is thrown away: there one process compiles the functions, for a single file. The
@@ -57,6 +58,19 @@ def check_commands(commands) -> None:
             raise ValueError(f"{' '.join(step)}: no command with one process and {{warm}} before it")
         if not several and any("{warm}" in w for w in c):
             warm.add(step)
+
+
+def take_table(given, table) -> int:
+    """Copy the files of an input folder to {table}; one that is there already is refused. Number of files."""
+    files = [p for p in Path(given).rglob("*") if p.is_file()] if Path(given).is_dir() else []
+    there = [p for p in files if (table / p.relative_to(given)).exists()]
+    if there:
+        raise SystemExit(f"{len(there)} files of the input are in the table already, first {there[0].name}")
+    for p in files:
+        to = table / p.relative_to(given)
+        to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, to)
+    return len(files)
 
 
 def take_series(cfg, chain) -> None:
@@ -115,6 +129,9 @@ def main(cfg) -> int:
         for name, info in doc["tars"].items():
             C.unpack(folder / name, info, scratch)
         C.say(f"folders of the earlier run at commit {doc['commit'][:12]}")
+    n = take_table(Path(cfg["run"]) / "table", places["table"])
+    if n:
+        C.say(f"{n} files put into the table")
     take_series(cfg, places["chain"])
     report = {"format": FORMAT, "commit": cfg["commit"], "bin": cfg["bin"], "bin_sha256": cfg["bin_sha256"], "tars": {},
               "machine": C.machine(), "commands": [], "failed": {}, "crashed": [], "stopped": None, "complete": False}

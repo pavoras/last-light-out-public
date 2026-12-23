@@ -216,3 +216,17 @@ def test_no_compiled_code_in_the_snapshot(tmp_path):
     (tmp_path / "in" / "f.nbi").write_bytes(b"")
     with pytest.raises(ValueError, match="compiled"):
         build.make_bin(tmp_path / "run.bin", "HEAD", {"in": tmp_path / "in"})
+
+
+def test_table_of_the_input_is_added_and_replaces_nothing(tmp_path):
+    import chain as H
+    given, table = tmp_path / "given", tmp_path / "table"
+    (given / "catalogue").mkdir(parents=True)
+    table.mkdir()
+    assert H.take_table(tmp_path / "none", table) == 0
+    (given / "catalogue/a.parquet").write_bytes(b"a")
+    assert H.take_table(given, table) == 1 and (table / "catalogue/a.parquet").read_bytes() == b"a"
+    (given / "catalogue/b.parquet").write_bytes(b"b")
+    with pytest.raises(SystemExit):
+        H.take_table(given, table)
+    assert not (table / "catalogue/b.parquet").exists()
