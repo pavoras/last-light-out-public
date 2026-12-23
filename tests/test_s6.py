@@ -196,7 +196,7 @@ off, v = stars(3)
 v = {{k: pa.array(x).to_numpy() for k, x in v.items()}}
 (table, rule), search = X.model(), {{'level': 5.0, 'k_min': 4, 'max_faint_out': 1}}
 c = np.array([T.CFG['error_curve']['g'], np.log10(T.CFG['error_curve']['mag'])])
-S.inject(off, v, pd.DataFrame({'g': np.full(3, 17.2)}).g.to_numpy(), np.arange(3), np.zeros(3, bool), np.full(3, 50.), c, table, T.SMALL, search, Q.load_config(), rule, 10.)
+S.inject(off, v, pd.DataFrame({{'g': np.full(3, 17.2)}}).g.to_numpy(), np.arange(3), np.zeros(3, bool), np.full(3, 50.), c, table, T.SMALL, search, Q.load_config(), rule, 10.)
 _, (o, t, x, p) = W.described(off, *(v[k] for k in ('t', 'g', 'eg', 'ntr')), table, Q.load_config(), rule, 4)
 Z.faint_visits(o, x, p, rule.l_min, rule.faint_mag, rule.s_min, rule.cn, rule.min_outside, rule.min_outside_frac)
 assert a and files() == a, set(files().items()) ^ set(a.items())
