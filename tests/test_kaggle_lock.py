@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -127,7 +128,7 @@ def test_openings_are_saved_after_a_failure_and_checked(tmp_path, monkeypatch, c
     with pytest.raises(SystemExit, match="differs"):
         pull.check(out)
     (out / "session.json").unlink()
-    with pytest.raises(SystemExit, match="without session.json"):
+    with pytest.raises(SystemExit, match="no session.json"):
         pull.check(out)
     assert K.run_stage([sys.executable, "-c", "import time; time.sleep(60)"], 1) == -1
 
@@ -141,6 +142,152 @@ def test_messages_do_not_reach_the_log(tmp_path, capsys):
     assert C.names(cfg, ["NAME"]) == "1 files" and C.names({}, ["NAME"]) == "NAME"
     with pytest.raises(ValueError):
         C.guarded(stage, {})
+
+
+def test_openings_are_saved_while_the_stage_runs(tmp_path, monkeypatch):
+    calls = []
+
+    def save():
+        calls.append(1)
+        raise OSError("disk full")
+    monkeypatch.setattr(K, "SAVE_S", 0.3)
+    assert K.run_stage([sys.executable, "-c", "import time; time.sleep(2); raise SystemExit(5)"], 60, save) == 5 and calls
+    assert K.run_stage([sys.executable, "-c", "import time; time.sleep(60)"], 1, save) == -1
+    monkeypatch.setattr(K, "OUTPUT", str(tmp_path))
+    log = tmp_path / "r" / K.OPENINGS
+    log.parent.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path / "r", check=True)
+    log.write_text(L.LOG_HEADER + "t,a,l,s\n", newline="")
+    K.save_openings(str(tmp_path / "r"), ended=False)
+    assert (tmp_path / "openings_new.csv").read_text() == L.LOG_HEADER + "t,a,l,s\n" and not (tmp_path / "session.json").exists()
+    with pytest.raises(SystemExit, match="opening of all files"):
+        pull.check(tmp_path)
+
+
+# ------------------------------------------------------------------ earlier runs, inputs and lock of a run
+SEARCH = [["scripts/run_search.py", "search", "--table", "{table}", "--files", "test", "--lock", LOCK]]
+
+
+@pytest.fixture
+def chain_run(tmp_path, monkeypatch):
+    """Runs the stage ``chain`` with an attached earlier report; series and programs are left out."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(H, "take_series", lambda *a: None)
+    monkeypatch.setattr(H, "run_command", lambda *a: 0)
+    n = iter(range(99))
+
+    def run(**doc):
+        root = tmp_path / str(next(n))
+        for d in ("in/a", "out", "scratch", "run"):
+            (root / d).mkdir(parents=True)
+        C.write_json(root / "in/a" / C.REPORT, {"format": H.FORMAT, "commit": "c", "lock_sha256": "k", "tars": {}, "complete": True, "failed": {},
+                                                "asked": [["x"]], "commands": [{"command": ["x"], "code": 0}], **doc})
+        H.main({"scratch": root / "scratch", "output": root / "out", "input": root / "in", "run": root / "run", "commands": SEARCH, "role": "test",
+                "lock": LOCK, "lock_sha256": "k", "commit": "d", "bin": {}, "bin_sha256": "b", "started": time.time(), "stop_h": 1})
+        return C.read_json(root / "out" / C.REPORT)
+    return run
+
+
+def test_an_earlier_chain_of_another_lock_is_refused(chain_run):
+    for key in ("other", None):
+        with pytest.raises(SystemExit, match="another lock"):
+            chain_run(lock_sha256=key)
+
+
+def test_an_incomplete_earlier_chain_is_only_continued(chain_run):
+    for doc in ({"complete": False}, {"failed": {"x": 1}}, {"complete": False, "asked": None}):
+        with pytest.raises(SystemExit, match="not complete"):
+            chain_run(**doc)
+    first = {"commit": "a", "commands": [{"command": ["w"], "code": 0}], "complete": True}
+    got = chain_run(earlier=[first])
+    assert got["complete"] and got["earlier"] == [first, {"commit": "c", "commands": [{"command": ["x"], "code": 0}], "complete": True}]
+    got = chain_run(complete=False, failed={"x": 1}, asked=SEARCH, commands=[{"command": SEARCH[0], "code": 1}])
+    assert got["complete"] and got["asked"] == SEARCH and got["earlier"][0]["commands"][0]["code"] == 1
+
+
+def test_with_a_lock_the_table_takes_fetched_values_only(tmp_path):
+    given = tmp_path / "given"
+    for name in H.FETCHED:
+        (given / name if "." not in name else given).mkdir(parents=True, exist_ok=True)
+        (given / name / "a" if "." not in name else given / name).write_text("")
+    assert H.take_table(given, tmp_path / "t0", LOCK) == 4
+    for name in ("stars", "search", "run.lock", "population.parquet"):
+        (given / name).write_text("")
+        with pytest.raises(SystemExit, match=f"not {name}"):
+            H.take_table(given, tmp_path / name, LOCK)
+        assert not (tmp_path / name).exists()
+        (given / name).unlink()
+
+
+@pytest.mark.parametrize("change", [{"lock_sha256": "other"}, {"lock_sha256": None}, {"code_sha256": "other"}, {"bin": {"m1": "other"}}, {}])
+def test_an_earlier_series_run_has_the_same_lock_code_and_settings(tmp_path, monkeypatch, change):
+    def reached(run):
+        raise KeyError("self-check")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(S.B, "git_state", lambda e: {"dirty": False, "commit": "c", "code_sha256": "s"})
+    monkeypatch.setattr(S, "read_manifest", lambda *a: [])
+    monkeypatch.setattr(S, "self_check", reached)
+    (tmp_path / "in").mkdir()
+    C.write_json(tmp_path / "in" / C.REPORT, {"format": S.FORMAT, "code_sha256": "s", "bin": {"m1": "m"}, "lock_sha256": "k", "files": {}, **change})
+    cfg = {"scratch": tmp_path, "output": tmp_path, "input": tmp_path / "in", "run": tmp_path, "role": "test", "lock": LOCK, "lock_sha256": "k", "commit": "c",
+           "bin": {"m1": "m"}, "bin_sha256": "b", "shard": [0, 1], "only": [], "workers": 1, "memory_bytes": 1, "started": 0}
+    with pytest.raises(SystemExit if change else KeyError, match="other code, settings or another lock" if change else "self-check"):
+        S.main(cfg)
+
+
+def test_a_lock_that_does_not_fit_the_commit_is_not_built(tmp_path, monkeypatch):
+    def run(*a):
+        return subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x", *a], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(**files):
+        for name, text in files.items():
+            p = tmp_path / {"code": "scripts/a.py", "module": "src/b/c.py", "data": "experiments/in.json", "lock": LOCK, "limit": LR.LIMIT}[name]
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text, newline="")
+        run("add", ".")
+        run("commit", "-qm", "x", "--allow-empty")
+        return run("rev-parse", "HEAD")
+    monkeypatch.setattr(C, "ROOT", tmp_path)
+    run("init", "-q")
+    first = commit(code="1", module="1", data="1", limit=json.dumps({"lock": LOCK}))
+    lock = lambda c, **more: json.dumps({"commit": c, "inputs": {"experiments/in.json": sha(b"1"), **more}})
+    good = commit(lock=lock(first))
+    assert build.lock_settings(good, LOCK, "test") == {"lock": LOCK, "lock_sha256": sha(lock(first).encode())}
+    for change, word in (({"code": "2"}, "is not that of the lock"), ({"module": "2"}, "is not that of the lock"), ({"data": "2"}, "not as in the lock"),
+                         ({"lock": lock(first, **{"experiments/none.json": "0"})}, "is not committed")):
+        run("checkout", "-q", good)
+        with pytest.raises(SystemExit, match=word):
+            build.lock_settings(commit(**change), LOCK, "test")
+    run("checkout", "-q", first)            # the same code, but on a side branch
+    (tmp_path / "note.txt").write_text("x")
+    side = commit()
+    run("checkout", "-q", good)
+    with pytest.raises(SystemExit, match="is not that of the lock"):
+        build.lock_settings(commit(lock=lock(side)), LOCK, "test")
+
+
+def test_series_of_s1_are_complete_and_unchanged(tmp_path, monkeypatch):
+    monkeypatch.setattr(L, "roles", lambda: {n: (f"x/{n}.parquet", "s1") for n in ("a", "b")})
+
+    def take(name, change=lambda j2: None):
+        run, chain = tmp_path / name / "run", tmp_path / name / "chain"
+        (run / "j2").mkdir(parents=True)
+        (run / "m1").mkdir()
+        chain.mkdir()
+        for s in ("a", "b"):
+            (run / "j2" / f"{s}.npz").write_bytes(b"1")
+            st = {"format": S.B.STAMP_FORMAT, "complete": True, "files": {f"{s}.npz": sha(b"1")}}
+            C.write_json(run / "j2" / S.B.stamp_name(s, "J2"), {**st, "content_sha256": S.B.content_sha256(st)})
+        change(run / "j2")
+        H.take_s1({"run": run}, chain)
+        return chain
+    assert (take("good") / "j2/b.npz").is_file()
+    with pytest.raises(SystemExit, match="1 files of S1 without series"):
+        take("missing", lambda j: (j / S.B.stamp_name("b", "J2")).unlink())
+    with pytest.raises(S.B.ChainError, match="differs from its stamp"):
+        take("changed", lambda j: (j / "b.npz").write_bytes(b"2"))
+    with pytest.raises(S.B.ChainError, match="does not verify"):
+        take("stamp", lambda j: (j / S.B.stamp_name("b", "J2")).write_text((j / S.B.stamp_name("b", "J2")).read_text().replace(sha(b"1"), sha(b"2"))))
 
 
 # ------------------------------------------------------------------ both stages

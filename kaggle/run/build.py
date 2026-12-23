@@ -231,6 +231,11 @@ def main(argv=None) -> int:
         add = dict(x.split("=", 1) for x in a.add)
         if set(add) & set(inputs) or not (a.after or a.role == "s1"):
             raise SystemExit("--add takes new names, --after the kernels with the series")
+        if lock:
+            if set(add) - {"table"}:
+                raise SystemExit("with a lock --add takes the table only")
+            if add:
+                H.check_table(add["table"])
         folders(a.dist, a.name, inputs | {n: Path(p) for n, p in add.items()}, a.commit,
                 {"": {"role": a.role, **lock, "only": a.only, "commands": commands, "stop_h": a.stop_h}}, "chain", a.after)
         return 0

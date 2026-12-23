@@ -21,6 +21,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common as C  # noqa: E402
 
 
+NO_END = ("If the session had a lock, it did not end in order: record it as an opening of all files that it was given "
+          "(docs/TEST_FILES.md)")
+
+
 def openings(out) -> int | None:
     """Return code of the stage of a run with a lock, after a check of its lines for the record; None for other runs."""
     if not (Path(out) / "session.json").is_file():
@@ -41,11 +45,13 @@ def check(out, unpack=None) -> int:
         print(f"STAGE FAILED, code {code}: see {C.DETAILS} and the log", file=sys.stderr)
         if not (Path(out) / C.REPORT).is_file():
             return 4
+    if not (Path(out) / C.REPORT).is_file():
+        raise SystemExit("no report.json. " + NO_END)
     doc = C.read_json(Path(out) / C.REPORT)
     if not str(doc.get("format", "")).startswith("llo-kaggle-"):
         raise SystemExit("no report of a run")
     if doc.get("lock") and code is None:
-        raise SystemExit("a run with a lock without session.json: its openings are not known")
+        raise SystemExit("no session.json. " + NO_END)
     for name, info in doc["tars"].items():
         path = Path(out) / name
         if not path.is_file() or path.stat().st_size != info["bytes"] or C.sha256(path) != info["sha256"]:

@@ -2,8 +2,10 @@
 
 Started by kernel.py. The attached outputs of stage ``series`` must hold every file of the list; they are unpacked
 into the folder {chain} (m1, j2). At most one output of an earlier run of this stage may be attached: its folders
-{table} and {results} are taken over, and the commands go on where they stopped. A folder ``table`` among the
-inputs (made elsewhere: values of the archive) is put into {table} as well; it must not replace a file. Each command is a list of a
+{table} and {results} are taken over. It must be complete, or have had the same commands, which then go on where they
+stopped; its commands and their return codes stand in the new report under ``earlier``. A folder ``table`` among the
+inputs (made elsewhere: values of the archive) is put into {table} as well; it must not replace a file, and with
+a lock it may hold only what the steps that ask the archive write (``FETCHED``). Each command is a list of a
 script and its arguments, in which {chain}, {table}, {results} and {run} (the inputs in run.bin) are replaced. A
 command with ``--workers`` above 1 must come after one of the same program and step without it that writes into
 {warm}, a folder that is thrown away: there one process compiles the functions, for a single file. The
@@ -43,6 +45,11 @@ STEPS = {"scripts/population_table.py": (("catalogue", "stars", "table"), "--fil
          "scripts/neighbour_cut.py": (("fetch", "table"), "--files"),
          "scripts/run_search.py": (("search", "expected"), "--files"),
          "scripts/s6_completeness.py": (("run",), "--role")}
+
+
+# folders and files of a table that are made outside the session. Each folder has a run.lock of its own; the other parts of
+# a table are bound to the lock by a file that would not be seen to be missing
+FETCHED = ("catalogue", "catalogue_manifest.tsv", "neighbours", "neighbours_manifest.tsv")
 
 
 def step_of(command) -> tuple[str, str]:
@@ -101,8 +108,17 @@ def check_commands(commands, role="open", lock=None) -> None:
             warm.add(step)
 
 
-def take_table(given, table) -> int:
+def check_table(given) -> None:
+    """With a lock an input folder for {table} holds nothing but the fetched values."""
+    other = sorted(p.name for p in Path(given).iterdir() if p.name not in FETCHED) if Path(given).is_dir() else []
+    if other:
+        raise SystemExit(f"with a lock the table takes only {', '.join(FETCHED)}, not {', '.join(other)}")
+
+
+def take_table(given, table, lock=None) -> int:
     """Copy the files of an input folder to {table}; one that is there already is refused. Number of files."""
+    if lock:
+        check_table(given)
     files = [p for p in Path(given).rglob("*") if p.is_file()] if Path(given).is_dir() else []
     there = [p for p in files if (table / p.relative_to(given)).exists()]
     if there:
@@ -173,6 +189,14 @@ def run_command(args, seconds, log=None) -> int:
         return -1
 
 
+def check_earlier(doc, cfg) -> None:
+    """An earlier run is taken over with the same lock only, and incomplete only to go on with the same commands."""
+    if doc.get("lock_sha256") != cfg.get("lock_sha256"):
+        raise SystemExit("the earlier run had another lock, or none")
+    if (doc["complete"] is not True or doc["failed"]) and doc.get("asked") != cfg["commands"]:
+        raise SystemExit("the earlier run is not complete, and had other commands")
+
+
 def main(cfg) -> int:
     os.chdir(cfg["scratch"])
     scratch, out = Path(cfg["scratch"]), Path(cfg["output"])
@@ -185,18 +209,19 @@ def main(cfg) -> int:
     for k in ("chain", "warm", *KEPT):
         places[k].mkdir()
     for folder, doc in before:
-        if doc.get("lock_sha256") != cfg.get("lock_sha256"):
-            raise SystemExit("the earlier run had another lock, or none")
+        check_earlier(doc, cfg)
         for name, info in doc["tars"].items():
             C.unpack(folder / name, info, scratch)
         C.say(f"folders of the earlier run at commit {doc['commit'][:12]}")
-    n = take_table(Path(cfg["run"]) / "table", places["table"])
+    n = take_table(Path(cfg["run"]) / "table", places["table"], cfg.get("lock"))
     if n:
         C.say(f"{n} files put into the table")
     (take_s1 if cfg["role"] == "s1" else take_series)(cfg, places["chain"])
     report = {"format": FORMAT, "commit": cfg["commit"], "bin": cfg["bin"], "bin_sha256": cfg["bin_sha256"], "tars": {}, "role": cfg["role"],
               **{k: cfg[k] for k in ("lock", "lock_sha256") if cfg.get("lock")},
-              "machine": C.machine(), "commands": [], "failed": {}, "crashed": [], "stopped": None, "complete": False}
+              "machine": C.machine(), "asked": cfg["commands"], "commands": [],
+              "earlier": [x for _, d in before for x in (*d.get("earlier", []), {k: d[k] for k in ("commit", "commands", "complete")})],
+              "failed": {}, "crashed": [], "stopped": None, "complete": False}
     for given, args in zip(cfg["commands"], commands):
         left = cfg["started"] + cfg["stop_h"] * 3600 - time.time()
         if left < 60:

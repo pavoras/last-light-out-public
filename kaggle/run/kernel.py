@@ -6,7 +6,8 @@ The versions of the image are used only if they are the pinned ones; otherwise a
 With a lock every program that opens a test file writes a line to experiments/S1X/openings.csv of the clone. Its new
 lines are saved as openings_new.csv in the output whatever the stage did (failure, or the end of its time), with
 session.json: return code of the stage, number of lines and sha256. The return code is then 0, so that the output of
-a failed stage is kept; pull.py refuses it.
+a failed stage is kept; pull.py refuses it. openings_new.csv is also renewed every minute while the stage runs, without
+session.json: a session without that file did not end in order, and what it opened is not known (docs/TEST_FILES.md).
 LLO_ROOT replaces the root folder ``/`` for a test elsewhere.
 """
 import hashlib
@@ -21,6 +22,7 @@ import time
 
 CONFIG = {}
 END_H = 11.75                # a stage still running then is ended; the session is at most 12 hours
+SAVE_S = 60                  # the openings are saved so often while the stage runs
 OPENINGS = "experiments/S1X/openings.csv"
 ROOT = os.environ.get("LLO_ROOT", "/")
 INPUT, OUTPUT, SCRATCH = (os.path.join(ROOT, *p) for p in (("kaggle", "input"), ("kaggle", "working"), ("tmp", "llo")))
@@ -104,11 +106,20 @@ def descendants(pid):
     return out
 
 
-def run_stage(args, seconds, **kw):
-    """Return code of the stage; -1 if it was ended after ``seconds``."""
+def run_stage(args, seconds, save=None, **kw):
+    """Return code of the stage; -1 if it was ended after ``seconds``. ``save`` is called every SAVE_S seconds."""
+    end = time.time() + max(1.0, seconds)
     p = subprocess.Popen(args, start_new_session=os.name != "nt", **kw)
     try:
-        return p.wait(timeout=max(1.0, seconds))
+        while save and end - time.time() > SAVE_S:
+            try:
+                return p.wait(timeout=SAVE_S)
+            except subprocess.TimeoutExpired:
+                try:
+                    save()
+                except OSError as exc:           # a full disk; the stage goes on, the last save will fail aloud
+                    say(f"openings not saved: {type(exc).__name__}")
+        return p.wait(timeout=max(1.0, end - time.time()))
     except subprocess.TimeoutExpired:
         for pid in [] if os.name == "nt" else descendants(p.pid):     # the stage gives its programs groups of their own
             try:
@@ -121,8 +132,8 @@ def run_stage(args, seconds, **kw):
         return -1
 
 
-def save_openings(repo, code):
-    """The new lines of the record of openings, with its header, and session.json. No name is shown."""
+def save_openings(repo, code=None, ended=True):
+    """The new lines of the record of openings, with its header, and at the end session.json. No name is shown."""
     r = subprocess.run(["git", "show", f"HEAD:{OPENINGS}"], cwd=repo, capture_output=True)
     path = os.path.join(repo, *OPENINGS.split("/"))
     data = b""
@@ -132,8 +143,12 @@ def save_openings(repo, code):
     old = r.stdout if r.returncode == 0 else data[:data.find(b"\n") + 1]
     grown = data.startswith(old)
     new = data[len(old):] if grown else data     # changed, not only longer: all of it
-    with open(os.path.join(OUTPUT, "openings_new.csv"), "wb") as f:
+    out = os.path.join(OUTPUT, "openings_new.csv")
+    with open(out + ".tmp", "wb") as f:
         f.write(old[:old.find(b"\n") + 1] + new if grown else data)
+    os.replace(out + ".tmp", out)
+    if not ended:
+        return
     with open(os.path.join(OUTPUT, "openings_new.csv"), "rb") as f:
         sha = hashlib.file_digest(f, "sha256").hexdigest()
     doc = {"stage": CONFIG["stage"], "commit": CONFIG["commit"], "lock_sha256": CONFIG["lock_sha256"], "code": code,
@@ -168,7 +183,8 @@ def main():
     code = None
     try:
         code = run_stage([py, os.path.join(repo, "kaggle", "run", CONFIG["stage"] + ".py"),
-                          os.path.join(SCRATCH, "config.json")], started + END_H * 3600 - time.time(), cwd=SCRATCH, env=env)
+                          os.path.join(SCRATCH, "config.json")], started + END_H * 3600 - time.time(), cwd=SCRATCH, env=env,
+                         save=(lambda: save_openings(repo, ended=False)) if CONFIG.get("lock") else None)
     finally:
         if CONFIG.get("lock"):
             save_openings(repo, code)
