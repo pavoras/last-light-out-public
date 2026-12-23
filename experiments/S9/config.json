@@ -3,8 +3,9 @@
  "description": "Final limit on the share of stars with a dim, and the comparison with the dips found in ZTF",
  "_notes": [
   "headline, data_window_d and bootstrap as in experiments/S6/completeness.json; time in JD - 2455197.5.",
-  "shapes: those whose weaker limit is quoted; the Gaussian of the completeness is a check only.",
-  "files: number of files of each role (docs/TEST_FILES.md); a file without a population star counts, a missing one does not.",
+  "shapes: those whose weaker limit is quoted. The Gaussian of the completeness is a check only, in two readings: gaussian, duration = full width at half depth; gaussian_total, duration = twice that width, outside of which less than a sixteenth of the peak is left.",
+  "files: number of files of each role (docs/TEST_FILES.md); a file without a population star counts, a missing one does not. left_out: present only if a test file cannot be read, {path: reason}; it must be an input of the lock.",
+  "end_point_per_million: end point 2 ends the project from the smallest whole number of unexplained stars above this share (stars with RUWE after the neighbour cut).",
   "inputs: results of neighbour_cut.py table (stars), run_search.py expected, s6_completeness.py run (completeness, bootstrap).",
   "selected: written by s9_limit.py selected; purity: written by s7_inspect.py evaluate, needed only if a star was selected in the open files.",
   "simulation: true shares, numbers of stars, completeness and its standard error; measured: number of measured values of the completeness per case.",
@@ -17,6 +18,9 @@
  "headline": {"depth_mag": [0.2, 0.5], "duration_d": [300.0, 1200.0]},
  "shapes": ["box", "fast_fall"],
  "files": {"open": 1818, "test": 1116},
+ "lock": "experiments/S9/lock.json",
+ "left_out": "experiments/S9/left_out.json",
+ "end_point_per_million": 5,
  "inputs": {
   "open": {
    "stars": "experiments/S5/neighbours.json",

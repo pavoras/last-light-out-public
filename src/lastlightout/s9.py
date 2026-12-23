@@ -25,6 +25,7 @@ from . import t016 as W
 SETS = {"ruwe_given": "RUWE given", "missing_ruwe_allowed": "missing RUWE allowed"}     # completeness: counts of stars
 CELLS = ("headline", "least_favourable")
 SHARE, YEARS = "fully_inside", "all_starts"
+SYMMETRIC = ("gaussian", "gaussian_total")      # duration = full width at half depth; duration = twice that width
 MILLION = 1e6
 
 
@@ -79,15 +80,16 @@ def star_years(cell, duration, cfg):
 
 
 # ------------------------------------------------------------------ inputs of one group of files
-def group(role, stars, selected, completeness, values, cfg):
+def group(role, files, stars, selected, completeness, values, cfg):
     """One group of files, checked: numbers by set, bootstrap values and exposure by (set, shape, convention, cell).
 
+    ``files``: number of files that must have been searched.
     ``stars``: result of ``neighbour_cut.py table`` (applied, files, population, population_sha256).
     ``selected``: result of ``s9_limit.py selected`` (role, population_sha256, search_sha256, selected {"RUWE given", "missing RUWE allowed"}).
     ``completeness``: result of ``s6_completeness.py`` (role, population_sha256, search_sha256, search_settings,
     completeness_settings, code_sha256, least_favourable). ``values``: its bootstrap table, one column per
     "set shape convention cell"."""
-    if not stars["applied"] or stars["files"] != cfg["files"][role]:
+    if not stars["applied"] or stars["files"] != files:
         raise ValueError(f"{role}: not the stars of all files after the neighbour cut")
     if {selected["role"], completeness["role"]} != {role}:
         raise ValueError(f"{role}: selected stars or completeness of other files")
@@ -111,12 +113,6 @@ def group(role, stars, selected, completeness, values, cfg):
                     c[key] = x
                     e[key] = n[s] * x * (star_years(cell, least[s, shape, conv][1], cfg) if conv == YEARS else 1)
     return {"stars": n, "selected": k, "completeness": c, "exposure": e, "least": least}
-
-
-def together(a, b):
-    """Two groups as one: numbers and exposures added."""
-    return {"stars": {s: a["stars"][s] + b["stars"][s] for s in SETS}, "selected": {s: a["selected"][s] + b["selected"][s] for s in SETS},
-            "exposure": {k: a["exposure"][k] + b["exposure"][k] for k in a["exposure"]}, "least": a["least"]}
 
 
 # ------------------------------------------------------------------ result
@@ -149,35 +145,62 @@ def above_order(k, high, conf=0.95):
     return bool(k > 0 and stats.poisson.sf(k - 1, high) < 1 - conf)
 
 
-def sentences(g, worst, expected, rate_=None):
-    """The result in words. ``expected``: (value, low, high) for stars with RUWE from random order."""
+def judged_by_order(selected, orders, conf=0.95):
+    """{set: more selected than random order explains, by the number of the same set}; None if a set with selected stars has no such
+    number. ``orders``: (value, low, high) by set, or None."""
+    return {s: False if k == 0 else None if orders[s] is None else above_order(k, orders[s][2], conf) for s, k in selected.items()}
+
+
+def ending_number(stars, per_million):
+    """Smallest whole number above ``per_million`` for this number of stars."""
+    return stars * per_million // 1_000_000 + 1
+
+
+def sentences(g, worst, orders, above, gauss, rate_=None, blind=True, left_out=()):
+    """The result in words. ``orders``, ``above``: see ``judged_by_order``. ``gauss``: recovery of the shapes ``SYMMETRIC``."""
     (n, k), (n2, k2) = ((g["stars"][s], g["selected"][s]) for s in SETS)
     share, years = worst["share of stars"], worst["per star-year"]
     a, b = (up(share[c]["limit_per_million"]) for c in CELLS)
     count = "none was" if k == 0 else "one was" if k == 1 else f"{k} were"
-    out = [f"Of {n / MILLION:.2f} million main-sequence stars (median G 14.5-19, parallax over error above 10 and RUWE below 1.4 in the "
-           f"catalogue, at least 32 visits, no disturbing neighbour) {count} selected; random order of the measurements alone "
-           f"gives {expected[0]:.1f} ({expected[1]:.1f}-{expected[2]:.1f}). With the stars that have no RUWE in the catalogue it is {k2} of "
-           f"{n2 / MILLION:.2f} million.",
-           f"With 95 % confidence fewer than {a} in a million such stars had a single smooth dim with a peak depth of 0.2-0.5 mag and a total "
-           "duration of 300-1,200 d that began and ended within the 5.5 years of data (July 2014 to January 2020), if depths and durations are "
-           f"spread evenly in their logarithms, and fewer than {b} in a million if all dims had the least favourable depth and duration tested. "
-           "Both are the weaker limits of two shapes, and of the counts with and without stars that have no RUWE.",
-           f"Per time covered this is fewer than {up(years['headline']['limit_per_million'])} dims per million star-years "
-           f"({up(years['least_favourable']['limit_per_million'])} in the least favourable case)."]
+    chance = [f"{o[0]:.1f} ({o[1]:.1f}-{o[2]:.1f})" if o else "not computed" for o in (orders[s] for s in SETS)]
+    c = {x: g["completeness"]["ruwe_given", x, SHARE, "headline"].mean() for x in ("box", "fast_fall")}
+    out = [] if blind else ["This result is not blind: it comes from the open files, which decide whether the test files are opened."]
+    out += [f"Of {n / MILLION:.2f} million main-sequence stars (median G 14.5-19, parallax over error above 10 and RUWE below 1.4 in the "
+            f"catalogue, at least 32 visits, no disturbing neighbour) {count} selected; expected from random order of the measurements alone: "
+            f"{chance[0]}. With the stars that have no RUWE in the catalogue it is {k2} of {n2 / MILLION:.2f} million; expected from random "
+            f"order: {chance[1]}.",
+            f"With 95 % confidence fewer than {a} in a million stars with these values in the catalogue had a single dim of 0.2-0.5 mag lasting "
+            "300-1,200 d that began and ended within the 5.5 years of data (July 2014 to January 2020), if depths and durations are "
+            f"spread evenly in their logarithms, and fewer than {b} in a million if all dims had the least favourable depth and duration tested.",
+            "Both limits hold for dims of two shapes: the star falls to its full depth at once, stays there and returns at once; or it falls "
+            "during the first tenth of the duration and returns during the rest, both evenly in magnitude. The depth is the loss in G magnitude "
+            "at the faintest moment, the duration the time from the first to the last moment below the normal level. The weaker limit of the "
+            "two shapes, and of the counts with and without stars that have no RUWE, is given. The confidence covers chance in the number "
+            "of selected stars and in the measured completeness, not errors in the way dims are planted.",
+            f"A symmetric dim (Gaussian in flux) is recovered in {100 * gauss['gaussian']:.0f} % of cases if its width at half depth is "
+            f"300-1,200 d, and in {100 * gauss['gaussian_total']:.0f} % if its total length is, taken as twice that width; the two shapes above "
+            f"in {100 * c['box']:.0f} and {100 * c['fast_fall']:.0f} %. The limits are not computed for it.",
+            f"Per time covered the limit is {up(years['headline']['limit_per_million'])} dims per million star-years "
+            f"({up(years['least_favourable']['limit_per_million'])} in the least favourable case)."]
     if k2 == 0:
         out.append("No such star was found; this excludes a larger share, not the existence of such stars.")
-    elif not above_order(k, expected[2]):
-        out.append("The number is no larger than random order allows. None of the selected stars is claimed as a dim; all are listed.")
+    elif any(above.values()):
+        which = " and ".join({"ruwe_given": "with a RUWE", "missing_ruwe_allowed": "with a missing RUWE allowed"}[s] for s in SETS if above[s])
+        out.append(f"The number of stars {which} is larger than random order allows. The limit is then set by the selected stars and holds "
+                   "whatever they are; what they are is said by their labels and the inspection, not by this number.")
+    elif None in above.values():
+        out.append("The number expected from random order is missing for " + " and for ".join(f"the count \"{SETS[s]}\"" for s in SETS if above[s] is None)
+                   + "; whether more stars were selected there than random order allows is not known. None of them is claimed as a dim; all are listed.")
     else:
-        out.append("The number is larger than random order allows. The limit is then set by the selected stars and holds whatever they are; "
-                   "what they are is said by their labels and the inspection, not by this number.")
+        out.append("The number is no larger than random order allows. None of the selected stars is claimed as a dim; all are listed.")
     if rate_:
         out.append(f"If the share of real changes among the judged stars of the open files holds here, {MILLION * rate_['value']:.2g} "
                    f"({MILLION * rate_['low']:.2g}-{MILLION * rate_['high']:.2g}) in a million stars had a dim; dims outside the range of depth and "
-                   "duration that the search also selects are counted with them.")
+                   "duration that the search also selects are counted with them, and errors of the judgement itself are not in the interval.")
     else:
         out.append("No rate is given.")
+    if left_out:
+        out.append(f"{len(left_out)} of the files could not be read and are left out of all numbers: {', '.join(left_out)}.")
     return out
 
 

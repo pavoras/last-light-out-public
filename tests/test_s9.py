@@ -16,6 +16,7 @@ import s9_compare_ztf as Z  # noqa: E402
 import s9_limit as L  # noqa: E402
 from lastlightout import s9  # noqa: E402
 
+ORDER = {"expected": 0.9, "low": 0.3, "high": 1.5, "others_high": 0.1}
 CFG = {**json.loads((ROOT / "experiments" / "S9" / "config.json").read_text(encoding="utf-8")), "bootstrap": 200}
 
 
@@ -34,8 +35,9 @@ def inputs(role="open", k=(0, 0), n=(1_300_000, 1_390_000), c=0.75, sd=0.01, see
     docs = {"stars": {"applied": True, "files": CFG["files"][role], "population": {"RUWE given": n[0], "missing RUWE allowed": n[1]}, **lin},
             "selected": {"role": role, **lin, "selected": {"RUWE given": k[0], "missing RUWE allowed": k[1]}},
             "completeness": {"role": role, **lin, "least_favourable": least, "bootstrap_sha256": hashlib.sha256(text).hexdigest(),
-                             "search_settings": {"level": 5}, "completeness_settings": "x", "code_sha256": "y"},
-            "expected": {**lin, "sets": {"all": {"expected": 0.9, "low": 0.3, "high": 1.5, "others_high": 0.1}}}}
+                             "headline": [{"hosts_set": "ruwe_given", "shape": a, "convention": "fully_inside", "recovered": x}
+                                          for a, x in (("box", 0.84), ("fast_fall", 0.83), ("gaussian", 0.37), ("gaussian_total", 0.83))]},
+            "expected": {**lin, "sets": {"all": ORDER, "missing RUWE allowed": {**ORDER, "high": 1.9}}}}
     return {**{p[a]: json.dumps(d).encode() for a, d in docs.items()}, p["bootstrap"]: text}
 
 
@@ -51,9 +53,28 @@ def reader(files, judged=(0, 0), undecidable=0):
     return read
 
 
-def changed(files, role, name, **new):
+def changed(files, role, name, /, **new):
     p = CFG["inputs"][role][name]
     return {**files, p: json.dumps({**json.loads(files[p]), **new}).encode()}
+
+
+def locked(files, left_out=None, drop=(), marks=("stars", "expected", "selected")):
+    """The files with a lock on all but the results on the test files, which carry its hash."""
+    test = set(CFG["inputs"]["test"].values())
+    if left_out is not None:
+        files = {**files, CFG["left_out"]: json.dumps(left_out).encode()}
+    held = {**{k: hashlib.sha256(v).hexdigest() for k, v in files.items() if k not in test}, "experiments/S9/config.json": "cfg"}
+    files = {**files, CFG["lock"]: json.dumps({"inputs": {k: v for k, v in held.items() if k not in drop}}).encode()}
+    for name in marks:
+        files = changed(files, "test", name, lock_sha256=hashlib.sha256(files[CFG["lock"]]).hexdigest())
+    return files
+
+
+def final(k=(0, 0), k_open=(0, 0), judged=(0, 0), undecidable=0, cfg=CFG, change=lambda f: f, **kw):
+    files = {**inputs("open", k_open, n=(2_300_000, 2_400_000)), **change(inputs("test", k))}
+    if sum(judged) + undecidable:
+        files[CFG["inputs"]["purity"]] = reader(files, judged, undecidable)(ROOT / CFG["inputs"]["purity"], "")[0]
+    return L.result(cfg, "test", reader(locked(files, **kw)), "cfg")
 
 
 # ------------------------------------------------------------------ formula
@@ -125,13 +146,50 @@ def test_per_star_year_uses_all_starts():
     assert b["exposure"] == pytest.approx(1.3e6 * b["completeness"] * 2305 / 365.25)
 
 
+def text_of(r):
+    return " ".join(r["sentences"])
+
+
 @pytest.mark.parametrize("k,judged,words", [
     ((0, 0), (0, 0), ["none was selected", "No such star was found", "No rate is given"]),
     ((1, 1), (1, 0), ["one was selected", "no larger than random order", "No rate is given"]),
-    ((9, 9), (9, 0), ["9 were selected", "larger than random order", "in a million stars had a dim"])])
+    ((9, 9), (9, 0), ["9 were selected", "with a RUWE and with a missing RUWE allowed is larger than random order", "in a million stars had a dim"])])
 def test_sentences(k, judged, words):
-    text = " ".join(L.result(CFG, "open", reader(inputs(k=k), judged))["sentences"])
-    assert all(w in text for w in words) and "Of 1.30 million" in text
+    text = text_of(L.result(CFG, "open", reader(inputs(k=k), judged)))
+    assert all(w in text for w in words) and "Of 1.30 million" in text and text.startswith("This result is not blind")
+
+
+def test_sentences_say_what_was_measured():
+    text = text_of(L.result(CFG, "open", reader(inputs())))
+    for w in ("in the catalogue", "falls to its full depth at once", "first tenth of the duration", "loss in G magnitude at the faintest moment",
+              "first to the last moment below the normal level", "recovered in 37 % of cases if its width at half depth", "in 83 % if its total length"):
+        assert w in text
+    f = inputs()
+    head = json.loads(f[CFG["inputs"]["open"]["completeness"]])["headline"]
+    for bad in (head[:3], [*head[:3], {**head[3], "recovered": float("nan")}]):
+        with pytest.raises((KeyError, ValueError)):
+            L.result(CFG, "open", reader(changed(f, "open", "completeness", headline=bad)))
+
+
+def test_no_rate_when_random_order_explains_the_number():
+    f = {"all": {**ORDER, "high": 1.7}, "missing RUWE allowed": {**ORDER, "high": 1.7}}
+    r = final((3, 3), (8, 8), (8, 0), change=lambda d: changed(d, "test", "expected", sets=f))
+    assert r["expected_from_order"]["ruwe_given"]["high"] == pytest.approx(1.8) and r["purity_open_files"]["low"] > 0.5
+    assert r["rate"] is None and "no larger than random order" in text_of(r) and "No rate is given" in text_of(r)
+    assert final((7, 7), (8, 8), (8, 0))["rate"] is not None
+
+
+@pytest.mark.parametrize("k,sets,words,no_words", [
+    ((0, 1), ("all", "missing RUWE allowed"), ["no larger than random order"], ["No such star was found"]),
+    ((1, 9), ("all", "missing RUWE allowed"), ["with a missing RUWE allowed is larger"], ["no larger", "with a RUWE and"]),
+    ((1, 2), ("all",), ['missing for the count "missing RUWE allowed"', "not computed"], ["no larger", "is larger"]),
+    ((9, 9), ("all",), ["The number of stars with a RUWE is larger"], ["no larger"]),
+    ((2, 2), ("missing RUWE allowed",), ['missing for the count "RUWE given"', "No rate is given"], ["no larger"]),
+    ((0, 0), (), ["No such star was found"], ["no larger"])])
+def test_both_counts_are_judged(k, sets, words, no_words):
+    f = changed(inputs(k=k), "open", "expected", sets={s: ORDER for s in sets})
+    text = text_of(L.result(CFG, "open", reader(f, (k[1], 0))))
+    assert all(w in text for w in words) and not any(w in text for w in no_words)
 
 
 @pytest.mark.parametrize("x,want", [(2.301, "2.4"), (2.3, "2.3"), (12.01, "13"), (0.411, "0.42"), (99.5, "100")])
@@ -139,14 +197,41 @@ def test_printed_limit_is_rounded_up(x, want):
     assert s9.up(x) == want
 
 
-def test_open_and_test_together():
-    files = {**inputs("open", (1, 1), n=(2_300_000, 2_400_000)), **inputs("test")}
-    r = L.result(CFG, "test", reader(files, undecidable=1))
-    both = r["open_and_test_together"]
-    assert r["blind"] and not both["blind"] and both["stars"]["ruwe_given"] == 3_600_000 and both["selected"]["ruwe_given"] == 1
-    assert both["weakest"]["share of stars"]["headline"]["limit_per_million"] < r["weakest"]["share of stars"]["headline"]["limit_per_million"]
-    other = changed(files, "test", "completeness", search_settings={"level": 6})
-    assert "stars" not in L.result(CFG, "test", reader(other, undecidable=1))["open_and_test_together"]
+def test_final_result_is_blind_and_of_the_test_files_alone():
+    r = final(k_open=(1, 1), undecidable=1)
+    assert r["blind"] and r["files"] == 1116 and not r["files_left_out"] and r["stars"]["ruwe_given"] == 1_300_000
+    assert not [k for k in r if "together" in k] and "not blind" not in text_of(r)
+
+
+def test_files_left_out_are_named():
+    from lastlightout import testlock
+    a, b = [p for p, role in testlock.roles().values() if role == "test"][:2]
+    free = next(p for p, role in testlock.roles().values() if role == "open")
+    fewer = lambda n: lambda d: changed(d, "test", "stars", files=1116 - n)     # noqa: E731
+    r = final(left_out={a: "checksum differs at the source"}, change=fewer(1))
+    assert r["files"] == 1115 and list(r["files_left_out"]) == [a] and a in text_of(r)
+    for bad, n in (({a: "x"}, 0), ({a: "x"}, 2), ({}, 0), ({free: "x"}, 1), ({a: ""}, 1), ({a: "x", Path(a).name: "x"}, 2)):
+        with pytest.raises(ValueError):
+            final(left_out=bad, change=fewer(n))
+    with pytest.raises(ValueError):                        # present, but not in the lock
+        final(left_out={b: "x"}, drop=(CFG["left_out"],), change=fewer(1))
+
+
+def test_everything_fixed_must_be_in_the_lock():
+    for path in ("experiments/S9/config.json", CFG["inputs"]["open"]["bootstrap"], CFG["inputs"]["open"]["selected"]):
+        with pytest.raises(ValueError, match=path):
+            final(drop=(path,))
+    for marks in (("stars", "expected"), ("expected", "selected"), ("stars", "selected")):
+        with pytest.raises(ValueError, match="another lock"):
+            final(marks=marks)
+
+
+@pytest.mark.parametrize("n,want", [(2_300_000, 12), (2_000_000, 11), (2_199_999, 11), (2_200_000, 12)])
+def test_ending_number(n, want):
+    r = L.ending(CFG, reader(inputs(n=(n, n))))
+    assert r["ends_at"] == want and r["ends_at"] > 5e-6 * n >= r["ends_at"] - 1
+    with pytest.raises(ValueError):
+        L.ending(CFG, reader(changed(inputs(), "open", "stars", files=1817)))
 
 
 @pytest.mark.parametrize("name,new", [
@@ -177,7 +262,8 @@ def test_every_selected_star_must_be_inspected(judged, undecidable):
 def test_random_order_at_its_upper_end():
     assert not s9.above_order(0, 0.1) and not s9.above_order(4, 1.5) and s9.above_order(5, 1.5)
     r = L.result(CFG, "open", reader(inputs()))
-    assert r["expected_from_order"] == {"value": 0.9, "low": 0.3, "high": 1.6}
+    assert r["expected_from_order"]["ruwe_given"] == {"value": 0.9, "low": 0.3, "high": 1.6}
+    assert r["expected_from_order"]["missing_ruwe_allowed"]["high"] == pytest.approx(2.0)
 
 
 def test_selected_stars_are_counted(tmp_path):
