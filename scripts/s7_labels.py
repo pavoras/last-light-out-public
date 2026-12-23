@@ -303,7 +303,8 @@ NAMES = (*s7.EXPLAINED, *s7.SILENT, *s7.UNDECIDABLE)
 
 
 def labels_of(v, sid, rows, angles, cfg, c25):
-    """(names of all labels that apply, values) of one star. ``rows``: {table: its rows of the archive}."""
+    """(names of all labels that apply, values) of one star. ``rows``: {table: its rows of the archive}.
+    ``cfg``: settings of the labels, with those of the search under "search"."""
     run, merged = series(v)
     if not np.isfinite(run["L"][0]):
         raise B.ChainError("a star without a run")
@@ -314,7 +315,9 @@ def labels_of(v, sid, rows, angles, cfg, c25):
     bands = tuple((v[m], v[e], v[k]) for m, e, k in Y21.BANDS.values())
     c, bound, visits = (float(a[0]) for a in V.colour(merged, run, bands, c25["min_other_visits"], rule.cn, c25["confidence"],
                                                       typical=cfg["colour"]["form"] == "typical"))
-    shared = int(V.shared_visits(merged, run, refs, rule, Q.load_config()["shared"]["shift_share"]).sum())
+    drop, search = V.shared_visits(merged, run, refs, rule, Q.load_config()["shared"]["shift_share"]), cfg["search"]
+    left, out = (float(a[0]) for a in Z.without(merged, drop, rule, search["k_min"]))
+    still = left >= search["level"] and out <= search["max_faint_out"]              # NaN without a run
     d = x - one["level"]
     far = s7.away(t, one["t_first"], one["t_last"], cfg["period"]["run_margin_d"])
     per = s7.period(t[far], d[far], one["s"] * p[far], sid, cfg["period"])
@@ -330,11 +333,12 @@ def labels_of(v, sid, rows, angles, cfg, c25):
     k["active"] = one["s"] > cfg["active"]["max_scatter"] or any(len(rows[t]) for t in cfg["active"]["tables"])
     if k["active"] and scatter < Fraction(cfg["active"]["min_scatter_share"]) * one["depth"]:
         k["active"], k["active_not_explaining"] = False, True
-    k["shared_epochs"], k["jump_in_g"], k["scan_angle"] = shared > 0, bound < c25["max_c"], ang["effect"]
+    k["shared_epochs"], k["shared_epochs_not_explaining"] = bool(drop.any() and not still), bool(drop.any() and still)
+    k["jump_in_g"], k["scan_angle"] = bound < c25["max_c"], ang["effect"]
     k["no_colour"], k["angle_not_covered"] = not np.isfinite(bound), not ang["covered"]
     values = {**{n: one[n] for n in (*RUN, "level", "s", "n_faint_in", "n_faint_out")}, "scatter_outside": scatter,
               "scatter_over_depth": scatter / one["depth"], "colour": c, "colour_bound": bound,
-              "band_visits_in_run": int(visits), "shared_visits": shared, "classes": ", ".join(names),
+              "band_visits_in_run": int(visits), "shared_visits": int(drop.sum()), "L_without_shared": left, "classes": ", ".join(names),
               "rotation_period_d": float(rot.best_rotation_period.iloc[0]) if len(rot) else None,
               **{f"period_{n}": (per or {}).get(n) for n in ("period_d", "score", "share")},
               **{f"angle_{n}": ang[n] for n in ("visits_in_run", "known_in_run", "known_outside", "share", "p")}}
@@ -342,22 +346,22 @@ def labels_of(v, sid, rows, angles, cfg, c25):
 
 
 def earlier(names):
-    """Verdict by the rule before D016: every star with the label active is explained."""
-    return s7.verdict({"active" if n in s7.SILENT else n for n in names})
+    """Verdict by the rules before D016 and D017: every star that is active or has a shared visit is explained."""
+    return s7.verdict({n.removesuffix(s7.NOT) for n in names})
 
 
 def counts(q):
     """Numbers of a table of labelled stars."""
     return {"stars": len(q), "published events": int((q.published != "").sum()), "verdicts": q.verdict.value_counts().to_dict(),
             "unexplained at the end points": int((q.verdict != "explained").sum()),
-            "unexplained at the end points, earlier rule for active": int((q.verdict_earlier_rule != "explained").sum()),
+            "unexplained at the end points, rules before D016": int((q.verdict_earlier_rule != "explained").sum()),
             "labels, all that apply": {n: int(q.labels.str.split(", ").apply(lambda s: n in s).sum()) for n in NAMES}}
 
 
 def label(out, role, lock=None, result=None):
     import pandas as pd
     import pyarrow as pa
-    out, cfg = Path(out), load_config(lock=lock)
+    out, cfg = Path(out), {**load_config(lock=lock), "search": load_config(S5, lock)["search"]}
     c25 = load_config(ROOT / cfg["colour"]["config"], lock)
     archive_rows = {t: frame(out / f"{t}.parquet", lock) for t in TABLES}
     ang, known, res = frame(out / "angles.parquet", lock), published(cfg, lock), []

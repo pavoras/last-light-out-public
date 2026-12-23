@@ -1,5 +1,5 @@
 # Last Light Out: research plan
-Version 1.3, 2026-12-23. Scope of decisions D012 to D016; D014 to D016 were taken before any open extension file was searched. **[E]** marks estimates; all other numbers name their source and include the corrections of the review of T014-T016.
+Version 1.4, 2026-12-23. Scope of decisions D012 to D017; D014 to D017 were taken before any open extension file was searched. **[E]** marks estimates; all other numbers name their source and include the corrections of the review of T014-T016.
 
 **Headline range:** true dims of **0.2-0.5 mag lasting 300-1,200 d**. 0.2 mag is the lowest tested depth at which both shapes are recovered in more than 60 % of cases at every tested duration in the range (L >= 5, fully inside the data). At 0.15 mag and 300 d the fast fall drops to 49 %, at 0.1 mag to 3 % (T016).
 
@@ -8,7 +8,7 @@ Version 1.3, 2026-12-23. Scope of decisions D012 to D016; D014 to D016 were take
 ## 1. Question
 *What share of ordinary main-sequence stars with a reliable parallax, 14.5 <= G < 19, becomes fainter by an amount and for a time in the headline range and recovers within the 5.5 years of Gaia DR4 epoch photometry, with measured completeness?*
 
-- The answer is an **upper limit on the share of stars**. A rate per star-year is given second. A share or rate of real events is quoted only if enough survivors can be judged.
+- The answer is an **upper limit on the share of stars**. The same limit per star-year is given second. No share or rate of real events is computed (D017).
 - Outside the question: dims touching the ends of the data, permanent steps, slow fades, dims of 100 d. At 200 d and 0.3 mag, 55 % (box) and 41 % (fast fall) are recovered over all starts (L >= 5, T016); this is tabulated, not claimed.
 - The data show that a star became fainter, not why. **Dims caused by star spots are included in the limit at every depth.** It is a limit on long dims, not on dust.
 - **The limit counts every selected population star**, whatever its measured depth and duration and whatever its label. Impurity makes such a limit weaker, not wrong, **provided that all rules and thresholds are frozen before the test files are read**. What can then still make it wrong is an unmeasured loss of real dims.
@@ -57,13 +57,13 @@ For a pair (first, last visit), level b (median) and scatter factor s >= 1 come 
 
 ## 4. Vetoes
 **There is none.** Colour and shared epochs were tested against conditions fixed in advance and failed (T021): colour cost 3-9 % of the recovered dims (3 % allowed), shared epochs removed none of the 13 stars at L >= 3. **None is added later.** Completeness is therefore that of T016 and T020.
-- *Colour label:* c = depth in BP and RP over depth in G, over the whole run; "jump in G alone" by the rule of T025. In its first form the label failed its condition (T023); the second form met it on newly drawn stars: at most 0.75 % of recovered grey or dust-like dims get the label, at least 97.5 % of planted jumps do (T025). *Shared-epoch label:* quiet reference stars of the same cell deviate at the faint visits; it met its condition narrowly (T023). **Both may explain a star.** Dust and spots both have c near 1 [E], so colour cannot separate them. No further work on labels.
+- *Colour label:* c = depth in BP and RP over depth in G, over the whole run; "jump in G alone" by the rule of T025. In its first form the label failed its condition (T023); the second form met it on newly drawn stars: at most 0.75 % of recovered grey or dust-like dims get the label, at least 97.5 % of planted jumps do (T025). *Shared-epoch label:* quiet reference stars of the same cell deviate at the faint visits; it met its condition narrowly (T023). **Both may explain a star**, shared epochs only if the star would no longer be selected without the shared visits (D017). Dust and spots both have c near 1 [E], so colour cannot separate them. No further work on labels.
 - *Scan angle:* a label for the survivors, derived from transit times or taken from epoch astrometry (contents to be confirmed).
 - A star without BP or RP visits in the run stays in the count.
 
 ## 5. Labels of the survivors
 Labels split the count; they do not change the limit. All that apply are given.
-- *Explained:* active (scatter factor outside the run above 2, or a rotation period), but only if the scatter outside the run is at least one third of the depth, otherwise the label is shown and explains nothing (D016); eclipsing by class or period search; young; cataclysmic, Be or long-period variable; shared epochs; jump in G alone by colour; scan-angle effect.
+- *Explained:* active (scatter factor outside the run above 2, or a rotation period), but only if the scatter outside the run is at least one third of the depth, otherwise the label is shown and explains nothing (D016); eclipsing by class or period search; young; cataclysmic, Be or long-period variable; shared epochs, but only if the star would no longer be selected without the shared visits, otherwise shown without effect (D017); jump in G alone by colour; scan-angle effect.
 - *Undecidable:* no colour in the run, or angle not covered. *Unexplained:* none of the explained labels. **Undecidable stars without an explained label count as unexplained at the end points.**
 
 ## 6. Completeness
@@ -85,10 +85,10 @@ Labels split the count; they do not change the limit. All that apply are given.
 
 ## 8. The number
 - *Headline:* the largest share R of stars at which k or fewer are selected with a probability of 5 % or more, where the number selected has the mean R N C. N is the number of population stars after the neighbour cut, all of them scored; it is a count and has no uncertainty. C is the completeness for dims fully inside the data, **measured on the same files as k** (test files for the final number). The probability is averaged over the bootstrap values of C; this never gives a lower limit than the mean of C alone (`src/lastlightout/s9.py`). k are all selected stars, also those whose dim was measured outside the range. The sentence says: **a single dim of box or fast-fall shape that begins and ends within the 5.5 years of data, in stars with parallax over error > 10 and RUWE < 1.4 in the catalogue, averaged over a log-uniform mix of depths and durations in the headline range**; the limit for the least favourable cell stands in the same sentence. Duration is the time from the first to the last moment below the normal level, depth the loss in G magnitude at the faintest moment. The limit does not hold for a symmetric dim whose width at half depth is 300-1,200 d: 37 % of these are recovered, against 83 % if that is the total length (950 development stars, D015). Of the two shapes, and of the two counts with and without missing RUWE, each with its own N, k and C, the weaker limit is quoted.
+- *What the headline assumes, and two further limits (D017):* dims are as frequent among stars in which they are harder to find (faint, more variable) as among the others. Beside it stands the limit for all dims in the brightness class with the lowest recovery, with the lower end of the interval of that class. In the development cells fast falls are recovered in 83 % of cases over all stars and in 69 % at G 18-19 (T016). The headline is also given with the dims that lower parallax over error to 10 or less counted as lost.
 - *Second:* the same limit per star-year. It is not the headline divided by 5.5 years: it takes the completeness over all starts, and as time the 2,005 days of data plus the duration of the dim. The open files get a limit of their own, marked as **not blind**. No limit is computed from open and test files together (D015).
 - *Table of the survivors* of open and test files with labels and, where they exist, light curves of other surveys.
 - *Not in the 95 %:* systematic errors of planting and of judging.
-- *Rate:* only if more stars are selected than random order allows (probability below 5 % at the upper end of its interval) and the lower end of the two-sided 95 % interval of the purity exceeds one half. That takes at least six judged stars: with five of five it is 0.48.
 
 Forecast for the test files, 1.37 million stars after the neighbour cut (cautious count 1.18), L >= 5, weaker shape [E]:
 
@@ -133,8 +133,8 @@ The order within steps 6 and 7 is fixed, and nothing is changed after the surviv
 - **End point 2 (latest 20 January), on the decision sample:**
   - recovery below 50 % at 0.3 mag and 300 d **for either of the two shapes, over all starts**, where recovered means *selected at any depth and duration*; the measured value decides, not its interval;
   - more than 5 unexplained stars per million as a plain count, at any measured depth and duration: **12 or more in 2.3 million** (11 in 2.0). The number is the smallest whole one above 5 per million times the stars with RUWE after the neighbour cut, computed and committed before the survivors are opened (`s9_limit.py ending`); undecidable stars without an explained label count. At a true rate of 5.7 per million this ends the project with a chance of 66 %, at 2.8 with 3 %;
-  - from five judged stars on, more than half judged artefacts (jump or flat); undecidable ones are not counted as judged. The condition can decide at 5 to 11 judged stars only; from 12 unexplained stars on the count ends the project anyway.
-- **Which of these can happen:** recovery only if the completeness on the open files is clearly lower than in T016 (62 and 55 % at 0.3 mag and 300 d over all starts); purity only between 5 and 11 judged stars; the count of unexplained stars is the real test. Chance order alone practically never produces 12 stars [E].
+  - from five judged stars on, more than half judged artefacts (jump or flat); undecidable ones are not counted as judged. Judged are all selected stars that can be judged, those with an explaining label included; the condition can therefore decide at any number from five on, whatever the number of unexplained stars.
+- **Which of these can happen:** recovery only if the completeness on the open files is clearly lower than in T016 (62 and 55 % at 0.3 mag and 300 d over all starts); purity at any number of judged stars from five on; the count of unexplained stars is the main test. Chance order alone practically never produces 12 stars [E].
 - **Differences from D012:** recorded in D013 and D014. The 3 million include development and open files; the final number rests on 1.37 million (1.18) stars of the test files.
 - **31 January:** no complete draft. **At any time:** a calibrated rate for more than a million stars published by others.
 - After step 9 nothing is tuned. An error found later is corrected, both numbers are given, and the result is no longer called independent.

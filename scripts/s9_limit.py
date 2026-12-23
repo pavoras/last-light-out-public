@@ -53,23 +53,13 @@ def load(cfg, role, read, files=None):
     paths, shas, doc = cfg["inputs"][role], {}, {}
     for name, path in paths.items():
         data, shas[path] = read(ROOT / path, path)
-        doc[name] = data if name == "bootstrap" else json.loads(data)
-    if doc["completeness"]["bootstrap_sha256"] != shas[paths["bootstrap"]]:
-        raise ValueError(f"{role}: bootstrap values of another completeness")
+        doc[name] = json.loads(data) if path.endswith(".json") else pd.read_csv(io.BytesIO(data), comment="#")
+    if any(doc["completeness"][f"{k}_sha256"] != shas[paths[k]] for k in ("bootstrap", "table")):
+        raise ValueError(f"{role}: bootstrap values or table of another completeness")
     if doc["expected"]["population_sha256"] != doc["stars"]["population_sha256"]:
         raise ValueError(f"{role}: expected number of another population table")
-    values = pd.read_csv(io.BytesIO(doc["bootstrap"]), comment="#")
-    return s9.group(role, cfg["files"][role] if files is None else files, doc["stars"], doc["selected"], doc["completeness"], values, cfg), doc, shas
-
-
-def inspected(doc, selected):
-    """(smooth changes, artefacts) among the selected stars of the open files with RUWE, for which the rate is given.
-    All selected stars, those without RUWE included, must have been inspected."""
-    for group, n in (("survivor", selected["missing_ruwe_allowed"]), ("survivor_with_ruwe", selected["ruwe_given"])):
-        p = doc["share_of_smooth_changes"][group]
-        if doc["role"] != "open" or p["judged"] + p["undecidable"] != n or p["smooth"] + p["artefacts"] != p["judged"]:
-            raise ValueError("not the inspection of all selected stars of the open files")
-    return p["smooth"], p["artefacts"]
+    n = cfg["files"][role] if files is None else files
+    return s9.group(role, n, doc["stars"], doc["selected"], doc["completeness"], doc["bootstrap"], cfg), doc, shas
 
 
 def selected(table, role, lock=None):
@@ -96,14 +86,7 @@ def result(cfg, role, read, config_sha=None):
     held = {}
     files, left_out, lock = files_of(cfg, role, read, held)
     g, doc, shas = load(cfg, role, read, files)
-    first, before = g, {}
-    if role == "test":
-        first, _, before = load(cfg, "open", read)
-    judged = 0, 0
-    if first["selected"]["missing_ruwe_allowed"]:
-        path = cfg["inputs"]["purity"]
-        data, before[path] = read(ROOT / path, path)
-        judged = inspected(json.loads(data), first["selected"])
+    before = load(cfg, "open", read)[2] if role == "test" else {}
     if lock:
         fixed = {CONFIG.relative_to(ROOT).as_posix(): config_sha, **before, **{k: v for k, v in held.items() if k != cfg["lock"]}}
         if wrong := [k for k, v in fixed.items() if lock["inputs"].get(k) != v]:
@@ -113,19 +96,16 @@ def result(cfg, role, read, config_sha=None):
     rows, worst = s9.limits(g, cfg)
     orders = {"ruwe_given": order_of(doc["expected"], "all"), "missing_ruwe_allowed": order_of(doc["expected"], "missing RUWE allowed")}
     above = s9.judged_by_order(g["selected"], orders, cfg["confidence"])
-    w, rate = worst["share of stars"]["headline"], None
-    if above["ruwe_given"]:
-        rate = s9.rate(g["selected"]["ruwe_given"], g["exposure"]["ruwe_given", w["shape"], s9.SHARE, "headline"], *judged,
-                       cfg["least_purity"], cfg["confidence"])
+    further = s9.harder(g, doc["completeness"]["headline"], doc["table"].to_dict("records"), rows, cfg)
     head = {(r["hosts_set"], r["shape"], r["convention"]): r["recovered"] for r in doc["completeness"]["headline"]}
     gauss = {k: head["ruwe_given", k, s9.SHARE] for k in s9.SYMMETRIC}
     if not all(0 <= x <= 1 for x in gauss.values()):
         raise ValueError("no recovery of the symmetric dim")
-    return {"format": "llo-limit/2", "role": role, "blind": role == "test", "files": files, "files_left_out": left_out,
+    return {"format": "llo-limit/3", "role": role, "blind": role == "test", "files": files, "files_left_out": left_out,
             "stars": g["stars"], "selected": g["selected"],
             "expected_from_order": {k: o and dict(zip(("value", "low", "high"), o)) for k, o in orders.items()}, "more_than_order": above,
-            "purity_open_files": s9.purity(*judged, cfg["confidence"]), "rate": rate, "recovery_symmetric": gauss, "weakest": worst,
-            "limits": rows, "sentences": s9.sentences(g, worst, orders, above, gauss, rate, role == "test", list(left_out)),
+            "recovery_symmetric": gauss, "weakest": worst, "further_limits": further,
+            "limits": rows, "sentences": s9.sentences(g, worst, further, orders, above, gauss, role == "test", list(left_out)),
             "inputs_sha256": {**held, **before, **shas}}
 
 

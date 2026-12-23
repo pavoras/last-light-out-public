@@ -36,8 +36,8 @@ No light curve of a star in a test file was looked at. No threshold was set on t
 | File | sha256 |
 |---|---|
 | `experiments/S5/config.json`, `neighbours.json`, `expected.json` | [ ] [ ] [ ] |
-| `experiments/S6/settings.json`; completeness settings, results and bootstrap values of the open files | [ ] [ ] [ ] [ ] |
-| `experiments/S7/labels.json`, `inspection.json`, `selected_open.json`, `inspection_open.json` (the last one absent if no star was selected) | [ ] [ ] [ ] [ ] |
+| `experiments/S6/settings.json`; completeness settings, results, table by brightness and bootstrap values of the open files | [ ] [ ] [ ] [ ] [ ] |
+| `experiments/S7/labels.json`, `inspection.json`, `selected_open.json`; `inspection_open.json` as the evidence of end point 2, not read by the limit (absent if no star was selected) | [ ] [ ] [ ] [ ] |
 | `experiments/S9/config.json`, `ending.json`; `left_out.json` (only if a file cannot be read) | [ ] [ ] [ ] |
 | settings of T013 and T015, noise model and rule of the run statistic, as the chain names them | [ ] |
 
@@ -54,15 +54,20 @@ The lock is made only after steps 1 and 3 have run unchanged on the validation c
 mean over b of P(Poisson(R N C_b) <= k) = 0.05.
 
 - N is a count without uncertainty. k holds all selected stars; nothing is subtracted for chance; hosts with a run of their own count as not recovered. This can only raise the limit.
-- P is convex in the mean above k, where the limit lies, so it is never below the limit at the mean of C. For 1.2-1.4 million stars, true shares of 0.3-10 per million and C of 0.6-0.9 measured to 0-0.03 it covers the true share in at least 95.0 % of simulated cases (`experiments/S9/coverage.json`).
-- *Not in the 95 %:* systematic errors of planting (shape, noise at lower brightness) and of judging.
+- P is convex in the mean above k, where the limit lies, so it is never below the limit at the mean of C. That alone does not prove a coverage of 95 %. In simulated cases, 1.2-1.4 million stars, true shares of 0.3-10 per million and C of 0.6-0.9 measured to 0-0.03, it covers the true share in at least 95.0 % (`experiments/S9/coverage.json`). Coverage is claimed for these cases only. They assume that the measured C has a normal error with mean zero and known relative size. An error common to all hosts, for example in the noise model, is not in them.
+- *Not in the 95 %:* systematic errors of planting (shape, noise at lower brightness) and the assumptions below.
 - Four limits are computed: both shapes, with and without stars that lack a RUWE, each with its own N, k and C. The highest is the headline. The same for the least favourable cell of the grid.
+- *Brightness:* the limit once more for all dims in the brightness class with the lowest recovery (G 14.5-16, 16-17, 17-18, 18-19; a class with fewer than 20 hosts has no value and is named). N and k stay those of all stars; for C stands the lower end of the 95 % interval of the class, because bootstrap values are kept for all hosts together only. The highest of both shapes and both counts is given.
+- *Parallax:* the headline limit once more with the dims that lower parallax over error to 10 or less counted as lost: each of the four limits times C over C without these dims (`recovered_without_parallax_below_limit`), the highest of them.
 - *Per star-year:* N C T, C over all starts, T = 2,005 d plus the duration (mean of the mix 649 d).
-- *Rate:* k P / (N C) for stars with RUWE, P the purity of the open files, only if k is above random order (below) and the lower end of the two-sided 95 % interval (Clopper-Pearson) of P exceeds 0.5, which takes six judged stars or more. Its interval multiplies the ends of the 97.5 % intervals of k / (N C) and P.
 
-**Reported in any case:** N, k and the number expected from random order for both counts; completeness of both shapes; that of a symmetric dim (Gaussian in flux) of 300-1,200 d, once as width at half depth and once as total length (twice that width); all limits; the selected stars with labels. The sentences are written by `s9.sentences`. The main one:
+**Assumptions**
+- Dims are as frequent among stars in which they are harder to find (faint, more variable) as among the others. C is an average over all stars searched. In the development cells fast falls are recovered in 83 % of cases over all stars and in 69 % at G 18-19 (T016). If all dims sit in the faintest class, the headline is too low; the limit by brightness shows by how much. No such limit is given for the more variable stars.
+- Stars that had a dim and still pass the cuts resemble the stars in which dims are planted. Parallax, RUWE, colour, neighbours and the visits kept in the archive are those of the star as it was observed; the planted dim does not change them.
 
-> With 95 % confidence fewer than [ ] in a million stars with these values in the catalogue had a single dim of 0.2-0.5 mag lasting 300-1,200 d that began and ended within the 5.5 years of data (July 2014 to January 2020), if depths and durations are spread evenly in their logarithms, and fewer than [ ] in a million if all dims had the least favourable depth and duration tested. Both limits hold for dims of two shapes: [as above].
+**Reported in any case:** N, k and the number expected from random order for both counts; completeness of both shapes; that of a symmetric dim (Gaussian in flux) of 300-1,200 d, once as width at half depth and once as total length (twice that width); all limits, those by brightness and with the losses in parallax included; the selected stars with labels. The sentences are written by `s9.sentences`. The main one:
+
+> With 95 % confidence fewer than [ ] in a million stars with these values in the catalogue had a single dim of 0.2-0.5 mag lasting 300-1,200 d that began and ended within the 5.5 years of data (July 2014 to January 2020), if depths and durations are spread evenly in their logarithms, and fewer than [ ] in a million if all dims had the least favourable depth and duration tested. This holds if such dims are as frequent among the stars in which they are harder to find, the faint and the more variable ones, as among the others. If all of them were in stars of G [ ], the brightness class in which the fewest are found ([ ] %, at least [ ] %), the limit is [ ] in a million of all stars. If the dims that lower parallax over error to 10 or less count as not found, it is [ ] in a million. The limits hold for dims of two shapes: [as above].
 
 A count is *above random order* if its k or more have a probability below 5 % at the upper end of the interval of its own expected number.
 - *None in both counts:* "No such star was found; this excludes a larger share, not the existence of such stars."
@@ -79,5 +84,6 @@ A count is *above random order* if its k or more have a probability below 5 % at
 
 ## What is not done
 - No change of level, cuts, shapes, grid or formula after the opening, and no other threshold presented as a result. No limit from open and test files together: it would be too low, because the test files are opened only if the open files hold few stars (D015).
+- No rate or share of real dims (D017). Stars that cannot be judged drop out of the purity: six smooth changes and six undecidable stars give a purity of 1. Judged smooth changes include repeated dims and dims outside the range, and the test files are opened only if the purity of the open files is not low. The purity decides at end point 2 and nothing else.
 - Not covered by the limit: symmetric or other shapes; repeated dims; dims cut by the ends of the data; dims whose visits are missing in the archive; and dims that take their star out of the population, by raising or removing the RUWE, by lowering parallax over error to 10 or less (estimated for 3-5 % of recovered dims, `parallax_below_limit`), by shifting colour or absolute magnitude over the cuts, or by making the catalogue brightness so low that a neighbour counts as disturbing.
 - No use of the held-out sky.
