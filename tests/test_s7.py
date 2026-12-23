@@ -15,6 +15,7 @@ import s7_labels as L  # noqa: E402
 from lastlightout import s7  # noqa: E402
 
 CFG = L.load_config()
+SEARCH = L.load_config(L.S5)["search"]
 
 
 def times(rng, n=60):
@@ -74,13 +75,29 @@ def test_active_explains_only_with_scatter(noise, depth, share, name):
     import pandas as pd
     rows = {t: pd.DataFrame({"cls": []}) for t in L.TABLES}
     rows["vari_rotation_modulation"] = pd.DataFrame({"best_rotation_period": [3.0]})
-    cfg = {**CFG, "active": {**CFG["active"], "min_scatter_share": share}}
+    cfg = {**CFG, "active": {**CFG["active"], "min_scatter_share": share}, "search": SEARCH}
     v = visits_with_dim(noise, depth)
     names, values = L.labels_of(v, 1, rows, (v["t"], np.arange(50) * 37.0 % 360), cfg, L.load_config(ROOT / CFG["colour"]["config"]))
     assert name in names and len({"active", "active_not_explaining"} & set(names)) == 1
     assert L.earlier(names) == "explained"
     assert s7.verdict(["active_not_explaining"]) == "unexplained"
     assert s7.verdict(["active_not_explaining", "no_colour"]) == "undecidable"
+
+
+@pytest.mark.parametrize("shared,name", [(0, None), (1, "shared_epochs_not_explaining"), (99, "shared_epochs")])
+def test_shared_epochs_explain_only_if_the_star_is_lost_without_them(shared, name):
+    import pandas as pd
+    v = visits_with_dim(0.002, 0.3)
+    in_dim = np.flatnonzero(v["g"] > 16.1)
+    assert in_dim.size > SEARCH["k_min"] + 1
+    some = in_dim[1:1 + shared]
+    v["testable"][some], v["many"][some], v["shift"][some] = 1, 1, 0.3
+    names, values = L.labels_of(v, 1, {t: pd.DataFrame({"cls": []}) for t in (*L.TABLES, "vari_rotation_modulation")},
+                                (v["t"], np.arange(50) * 37.0 % 360), {**CFG, "search": SEARCH}, L.load_config(ROOT / CFG["colour"]["config"]))
+    assert [n for n in names if n.startswith("shared")] == ([name] if name else [])
+    assert values["shared_visits"] == some.size and (values["L_without_shared"] >= SEARCH["level"]) == (name != "shared_epochs")
+    assert (L.earlier(names) == "explained") == (shared > 0)
+    assert s7.verdict(["shared_epochs"]) == "explained" and s7.verdict(["shared_epochs_not_explaining"]) == "unexplained"
 
 
 def test_match_widens_and_groups_have_equal_numbers():
@@ -172,8 +189,6 @@ def test_evaluate(tmp_path):
     a = form("a.csv", [(n, of[s["group"]], "x") for n, s in stars.items()])
     d = I.evaluate(tmp_path, [a, a])
     assert d["end_point"]["judged"] == 5 and d["share_of_smooth_changes"]["survivor"]["judged"] == 6
-    from s9_limit import inspected
-    assert inspected({**d, "role": "open"}, {"ruwe_given": 5, "missing_ruwe_allowed": 6}) == (0, 5)
     assert d["end_point"]["more_than_half_artefacts"] and d["share_of_smooth_changes"]["planted"]["purity"] == 1
     for bad in ([(n, "", "x") for n in stars], [(n, "flat", "") for n in stars], [("s0", "flat", "x")]):
         with pytest.raises(RuntimeError):

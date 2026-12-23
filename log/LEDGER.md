@@ -266,6 +266,7 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Data: open extension files only (plan, step 5). No test file, no held-out cell. Neighbours from the main catalogue: id, position and G; sources in held-out cells are dropped.
 - **Split:** all uncut open cells of these files count. The division into development and validation cells (T010) is used in S1 only; what is reserved for the test are whole files (D011) and the held-out sky.
 - **Comparable stars:** as in T017, colour corrected with 0.7 mag of extinction per kpc. This case decides end point 2; no correction, 0.4 and 1.0 mag per kpc are given beside it and decide nothing.
+  - Note (2026-12-23, before the list was opened): replaced by D014. Comparable stars are side information; end point 2 is decided on all population stars with a RUWE after the neighbour cut (D015).
 - Order: the search writes its list and prints a hash only. The settings and results of the completeness and the number expected from random order are fixed and committed before the number of selected stars is read.
 - Reported: stars at each cut, noise widths by brightness, density and ecliptic latitude against S1, stars searched, expected number, then the survivors.
 - Already done when this was written: one file, the largest at hand, was turned into visit series as a test of the program; the search was not run on it.

@@ -1,5 +1,6 @@
 """Step 9: limit, its coverage, refusals, and the comparison with the dips found in ZTF. Synthetic inputs only."""
 import hashlib
+import io
 import json
 import math
 import sys
@@ -31,25 +32,21 @@ def inputs(role="open", k=(0, 0), n=(1_300_000, 1_390_000), c=0.75, sd=0.01, see
                 for cell, drop in zip(s9.CELLS, (0, 0.1)):
                     v[f"{s} {shape} {conv} {cell}"] = c - drop - 0.05 * i + sd * rng.standard_normal(CFG["bootstrap"])
                 least.append({"hosts_set": s, "shape": shape, "convention": conv, "depth_mag": 0.2, "duration_d": 300.0})
-    text = ("# note\n" + pd.DataFrame(v).to_csv(index=False)).encode()
+    head = [{"hosts_set": s, "shape": a, "convention": "fully_inside", "recovered": x, "recovered_without_parallax_below_limit": x - 0.04}
+            for s in s9.SETS for a, x in (("box", 0.84), ("fast_fall", 0.83), ("gaussian", 0.37), ("gaussian_total", 0.83))]
+    rows = [{"hosts_set": s, "group": q, "set": "headline", "shape": shape, "convention": conv, "recovered": x, "low": x - 0.02, "high": x + 0.02}
+            for s in s9.SETS for q, x in (("all", 0.8), ("G14.5-16", 0.9), ("G17-18", 0.8), ("G18-19", 0.7), ("n32-47", 0.3), ("density low", 0.2))
+            for shape in ("box", "fast_fall", "gaussian") for conv in ("all_starts", "fully_inside")]
+    text, table = (("# note\n" + pd.DataFrame(d).to_csv(index=False)).encode() for d in (v, rows))
     docs = {"stars": {"applied": True, "files": CFG["files"][role], "population": {"RUWE given": n[0], "missing RUWE allowed": n[1]}, **lin},
             "selected": {"role": role, **lin, "selected": {"RUWE given": k[0], "missing RUWE allowed": k[1]}},
-            "completeness": {"role": role, **lin, "least_favourable": least, "bootstrap_sha256": hashlib.sha256(text).hexdigest(),
-                             "headline": [{"hosts_set": "ruwe_given", "shape": a, "convention": "fully_inside", "recovered": x}
-                                          for a, x in (("box", 0.84), ("fast_fall", 0.83), ("gaussian", 0.37), ("gaussian_total", 0.83))]},
+            "completeness": {"role": role, **lin, "least_favourable": least, "headline": head,
+                             "bootstrap_sha256": hashlib.sha256(text).hexdigest(), "table_sha256": hashlib.sha256(table).hexdigest()},
             "expected": {**lin, "sets": {"all": ORDER, "missing RUWE allowed": {**ORDER, "high": 1.9}}}}
-    return {**{p[a]: json.dumps(d).encode() for a, d in docs.items()}, p["bootstrap"]: text}
+    return {**{p[a]: json.dumps(d).encode() for a, d in docs.items()}, p["bootstrap"]: text, p["table"]: table}
 
 
-def reader(files, judged=(0, 0), undecidable=0, without=(0, 0, 0)):
-    """``judged``, ``undecidable``: stars with RUWE; ``without``: (smooth, artefacts, undecidable) of further stars without RUWE."""
-    def count(a, b, u):
-        return {"judged": a + b, "undecidable": u, "smooth": a, "artefacts": b}
-    some = (*judged, undecidable)
-    p = {"survivor": count(*(x + y for x, y in zip(some, without))), "survivor_with_ruwe": count(*some)}
-    if sum(some) + sum(without):
-        files = {**files, CFG["inputs"]["purity"]: json.dumps({"role": "open", "share_of_smooth_changes": p}).encode()}
-
+def reader(files):
     def read(path, name):
         data = files[Path(path).relative_to(ROOT).as_posix()]
         return data, hashlib.sha256(data).hexdigest()
@@ -59,6 +56,13 @@ def reader(files, judged=(0, 0), undecidable=0, without=(0, 0, 0)):
 def changed(files, role, name, /, **new):
     p = CFG["inputs"][role][name]
     return {**files, p: json.dumps({**json.loads(files[p]), **new}).encode()}
+
+
+def table_of(files, role, change):
+    """The files with another table by brightness and its hash."""
+    p = CFG["inputs"][role]["table"]
+    data = change(pd.read_csv(io.BytesIO(files[p]), comment="#")).to_csv(index=False).encode()
+    return changed({**files, p: data}, role, "completeness", table_sha256=hashlib.sha256(data).hexdigest())
 
 
 def locked(files, left_out=None, drop=(), marks=("stars", "expected", "selected")):
@@ -73,10 +77,8 @@ def locked(files, left_out=None, drop=(), marks=("stars", "expected", "selected"
     return files
 
 
-def final(k=(0, 0), k_open=(0, 0), judged=(0, 0), undecidable=0, cfg=CFG, change=lambda f: f, **kw):
+def final(k=(0, 0), k_open=(0, 0), cfg=CFG, change=lambda f: f, **kw):
     files = {**inputs("open", k_open, n=(2_300_000, 2_400_000)), **change(inputs("test", k))}
-    if sum(judged) + undecidable:
-        files[CFG["inputs"]["purity"]] = reader(files, judged, undecidable)(ROOT / CFG["inputs"]["purity"], "")[0]
     return L.result(cfg, "test", reader(locked(files, **kw)), "cfg")
 
 
@@ -102,7 +104,6 @@ def test_two_sided_interval():
     lo, hi = s9.poisson_interval(9)
     assert (lo, hi) == (pytest.approx(4.115, abs=1e-3), pytest.approx(17.085, abs=1e-3))
     assert s9.poisson_interval(0) == (0.0, pytest.approx(-math.log(0.025)))
-    assert s9.lower(9, [1.0], 0.975) == pytest.approx(lo, rel=1e-6) and s9.lower(0, [1.0], 0.975) == 0
 
 
 def test_coverage():
@@ -120,17 +121,9 @@ def test_coverage_agrees_with_drawn_samples():
     assert np.mean(limit[k] >= share) == pytest.approx(want, abs=0.006)
 
 
-def test_rate_needs_the_lower_bound_of_the_purity():
-    e = 1e6 * np.ones(50)
-    assert s9.purity(0, 0)["value"] is None and s9.rate(3, e, 0, 0) is None
-    assert s9.rate(3, e, 5, 0) is None and s9.rate(0, e, 9, 0) is None
-    r = s9.rate(3, e, 6, 0)
-    assert r["value"] == pytest.approx(3e-6) and r["low"] < s9.poisson_interval(3)[0] / 1e6 and r["high"] > s9.poisson_interval(3)[1] / 1e6
-
-
 # ------------------------------------------------------------------ result
 def test_weaker_limit_is_quoted():
-    r = L.result(CFG, "open", reader(inputs(k=(0, 2)), without=(0, 0, 2)))
+    r = L.result(CFG, "open", reader(inputs(k=(0, 2))))
     w = r["weakest"]["share of stars"]
     assert (w["headline"]["set"], w["headline"]["shape"]) == ("missing_ruwe_allowed", "fast_fall")
     assert w["headline"]["limit_per_million"] == max(x["limit_per_million"] for x in r["limits"] if x["cell"] == "headline"
@@ -153,33 +146,25 @@ def text_of(r):
     return " ".join(r["sentences"])
 
 
-@pytest.mark.parametrize("k,judged,words", [
-    ((0, 0), (0, 0), ["none was selected", "No such star was found", "No rate is given"]),
-    ((1, 1), (1, 0), ["one was selected", "no larger than random order", "No rate is given"]),
-    ((9, 9), (9, 0), ["9 were selected", "with a RUWE and with a missing RUWE allowed is larger than random order", "in a million stars had a dim"])])
-def test_sentences(k, judged, words):
-    text = text_of(L.result(CFG, "open", reader(inputs(k=k), judged)))
+@pytest.mark.parametrize("k,words", [
+    ((0, 0), ["none was selected", "No such star was found"]),
+    ((1, 1), ["one was selected", "no larger than random order"]),
+    ((9, 9), ["9 were selected", "with a RUWE and with a missing RUWE allowed is larger than random order"])])
+def test_sentences(k, words):
+    text = text_of(L.result(CFG, "open", reader(inputs(k=k))))
     assert all(w in text for w in words) and "Of 1.30 million" in text and text.startswith("This result is not blind")
 
 
 def test_sentences_say_what_was_measured():
     text = text_of(L.result(CFG, "open", reader(inputs())))
     for w in ("in the catalogue", "falls to its full depth at once", "first tenth of the duration", "loss in G magnitude at the faintest moment",
-              "first to the last moment below the normal level", "recovered in 37 % of cases if its width at half depth", "in 83 % if its total length"):
+              "first to the last moment below the normal level", "recovered in 37 % of cases if its width at half depth", "in 83 % if its total length", "as frequent among the stars in which they are harder to find"):
         assert w in text
     f = inputs()
     head = json.loads(f[CFG["inputs"]["open"]["completeness"]])["headline"]
-    for bad in (head[:3], [*head[:3], {**head[3], "recovered": float("nan")}]):
+    for bad in (head[:3], [*head[:3], {**head[3], "recovered": float("nan")}, *head[4:]]):
         with pytest.raises((KeyError, ValueError)):
             L.result(CFG, "open", reader(changed(f, "open", "completeness", headline=bad)))
-
-
-def test_no_rate_when_random_order_explains_the_number():
-    f = {"all": {**ORDER, "high": 1.7}, "missing RUWE allowed": {**ORDER, "high": 1.7}}
-    r = final((3, 3), (8, 8), (8, 0), change=lambda d: changed(d, "test", "expected", sets=f))
-    assert r["expected_from_order"]["ruwe_given"]["high"] == pytest.approx(1.8) and r["purity_open_files"]["low"] > 0.5
-    assert r["rate"] is None and "no larger than random order" in text_of(r) and "No rate is given" in text_of(r)
-    assert final((7, 7), (8, 8), (8, 0))["rate"] is not None
 
 
 @pytest.mark.parametrize("k,sets,words,no_words", [
@@ -187,11 +172,11 @@ def test_no_rate_when_random_order_explains_the_number():
     ((1, 9), ("all", "missing RUWE allowed"), ["with a missing RUWE allowed is larger"], ["no larger", "with a RUWE and"]),
     ((1, 2), ("all",), ['missing for the count "missing RUWE allowed"', "not computed"], ["no larger", "is larger"]),
     ((9, 9), ("all",), ["The number of stars with a RUWE is larger"], ["no larger"]),
-    ((2, 2), ("missing RUWE allowed",), ['missing for the count "RUWE given"', "No rate is given"], ["no larger"]),
+    ((2, 2), ("missing RUWE allowed",), ['missing for the count "RUWE given"'], ["no larger"]),
     ((0, 0), (), ["No such star was found"], ["no larger"])])
 def test_both_counts_are_judged(k, sets, words, no_words):
     f = changed(inputs(k=k), "open", "expected", sets={s: ORDER for s in sets})
-    text = text_of(L.result(CFG, "open", reader(f, (k[0], 0), without=(k[1] - k[0], 0, 0))))
+    text = text_of(L.result(CFG, "open", reader(f)))
     assert all(w in text for w in words) and not any(w in text for w in no_words)
 
 
@@ -201,7 +186,7 @@ def test_printed_limit_is_rounded_up(x, want):
 
 
 def test_final_result_is_blind_and_of_the_test_files_alone():
-    r = final(k_open=(1, 1), undecidable=1)
+    r = final(k_open=(1, 1))
     assert r["blind"] and r["files"] == 1116 and not r["files_left_out"] and r["stars"]["ruwe_given"] == 1_300_000
     assert not [k for k in r if "together" in k] and "not blind" not in text_of(r)
 
@@ -221,7 +206,7 @@ def test_files_left_out_are_named():
 
 
 def test_everything_fixed_must_be_in_the_lock():
-    for path in ("experiments/S9/config.json", CFG["inputs"]["open"]["bootstrap"], CFG["inputs"]["open"]["selected"]):
+    for path in ("experiments/S9/config.json", *(CFG["inputs"]["open"][k] for k in ("bootstrap", "table", "selected"))):
         with pytest.raises(ValueError, match=path):
             final(drop=(path,))
     for marks in (("stars", "expected"), ("expected", "selected"), ("stars", "selected")):
@@ -242,7 +227,7 @@ def test_ending_number(n, want):
     ("stars", {"population": {"RUWE given": 0, "missing RUWE allowed": 0}}),
     ("selected", {"role": "test"}), ("selected", {"search_sha256": "other"}),
     ("selected", {"selected": {"RUWE given": 2, "missing RUWE allowed": 1}}), ("selected", {"selected": {"RUWE given": None, "missing RUWE allowed": 1}}),
-    ("completeness", {"role": "s1"}), ("completeness", {"bootstrap_sha256": "other"}), ("expected", {"population_sha256": "other"})])
+    ("completeness", {"role": "s1"}), ("completeness", {"bootstrap_sha256": "other"}), ("completeness", {"table_sha256": "other"}), ("expected", {"population_sha256": "other"})])
 def test_inputs_that_do_not_fit_are_refused(name, new):
     with pytest.raises((ValueError, TypeError)):
         L.result(CFG, "open", reader(changed(inputs(), "open", name, **new)))
@@ -256,17 +241,34 @@ def test_completeness_with_a_zero_or_a_missing_draw_is_refused():
         L.result(CFG, "open", reader(inputs(c=0.1, sd=0.1)))
 
 
-@pytest.mark.parametrize("judged,undecidable", [((1, 0), 0), ((2, 1), 0), ((0, 0), 0)])
-def test_every_selected_star_must_be_inspected(judged, undecidable):
-    with pytest.raises((ValueError, KeyError)):
-        L.result(CFG, "open", reader(inputs(k=(1, 2)), judged, undecidable))
+def test_all_dims_in_the_brightness_class_with_the_lowest_recovery():
+    f = table_of(inputs(k=(0, 2)), "open", lambda d: d.assign(low=np.where((d.group == "G18-19") & (d["shape"] == "box"), 0.6, d.low)))
+    r = L.result(CFG, "open", reader(f))
+    b = r["further_limits"]["brightness_class"]
+    assert (b["set"], b["shape"], b["class"], b["classes_with_too_few_hosts"]) == ("missing_ruwe_allowed", "box", "G18-19", [])
+    assert b["limit_per_million"] == pytest.approx(6.296 / 1.39 / 0.6, rel=1e-3)
+    assert "in stars of G 18-19" in text_of(r) and "(70 %, at least 60 %)" in text_of(r)
 
 
-def test_purity_is_that_of_the_stars_with_ruwe():
-    r = L.result(CFG, "open", reader(inputs(k=(8, 11)), (8, 0), without=(0, 3, 0)))
-    assert (r["purity_open_files"]["real"], r["purity_open_files"]["judged"]) == (8, 8)
-    with pytest.raises(ValueError):                                     # one of the three is with RUWE in the other file
-        L.result(CFG, "open", reader(inputs(k=(8, 11)), (8, 1), without=(0, 2, 0)))
+def test_a_brightness_class_without_a_value_is_named():
+    values = ["set", "shape", "convention", "recovered", "low", "high"]
+    r = L.result(CFG, "open", reader(table_of(inputs(), "open", lambda d: d.astype({"set": object}).mask(
+        d.columns.isin(values) & (d.group == "G14.5-16").to_numpy()[:, None]))))
+    assert r["further_limits"]["brightness_class"]["classes_with_too_few_hosts"] == ["G14.5-16"] and "for a value: G 14.5-16." in text_of(r)
+    for drop in (lambda d: d[~d.group.str.startswith("G")], lambda d: d.assign(low=0.0), lambda d: d.assign(low=np.nan)):
+        with pytest.raises(ValueError):
+            L.result(CFG, "open", reader(table_of(inputs(), "open", drop)))
+
+
+def test_losses_in_parallax_raise_the_limit_by_their_share():
+    r = L.result(CFG, "open", reader(inputs(k=(1, 1))))
+    p = r["further_limits"]["parallax_losses"]
+    first = {(x["set"], x["shape"]): x["limit_per_million"] for x in r["limits"] if (x["convention"], x["cell"]) == ("fully_inside", "headline")}
+    assert p["limit_per_million"] == pytest.approx(max(v * (0.84 / 0.80 if s == "box" else 0.83 / 0.79) for (_, s), v in first.items()))
+    head = json.loads(inputs()[CFG["inputs"]["open"]["completeness"]])["headline"]
+    for bad in ({**head[0], "recovered_without_parallax_below_limit": 0.9}, {k: v for k, v in head[0].items() if "without" not in k}):
+        with pytest.raises((KeyError, ValueError)):
+            L.result(CFG, "open", reader(changed(inputs(), "open", "completeness", headline=[bad, *head[1:]])))
 
 
 def test_random_order_at_its_upper_end():

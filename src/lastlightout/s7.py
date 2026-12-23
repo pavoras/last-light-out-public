@@ -12,7 +12,8 @@ from numba import njit
 from scipy import stats
 
 EXPLAINED = ("active", "eclipsing", "young", "cataclysmic", "be", "long_period", "shared_epochs", "jump_in_g", "scan_angle")
-SILENT = ("active_not_explaining",)            # listed, without a part in the verdict
+NOT = "_not_explaining"                       # an explaining label that applies but does not account for the run (D016, D017)
+SILENT = tuple(n + NOT for n in ("active", "shared_epochs"))        # listed, without a part in the verdict
 UNDECIDABLE = ("no_colour", "angle_not_covered")
 
 

@@ -9,7 +9,11 @@ by bootstrap values C_b, and the probability, not the limit, is averaged::
 
 P(Poisson(m) <= k) is a convex function of m for m > k, and at the limit every m is well above k. By Jensen's inequality
 the average is therefore never below the value at the mean of C, so that the limit is never lower than the one without an
-uncertainty. Whether it covers the true share when C itself was measured with that error is computed in ``coverage``.
+uncertainty. This says nothing about how often the limit covers the true share. ``coverage`` computes that for some cases, in
+which C is measured with a normal error of known relative size; an error common to all hosts is not in it.
+
+C is an average over the stars searched. The limit therefore holds if dims are as frequent among stars in which they are hard to
+find as among the others; ``harder`` gives it for all dims in the brightness class with the lowest recovery.
 
 Selected stars without such a dim (chance, other dims, artefacts) only raise k, and with it the limit.
 """
@@ -18,7 +22,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from scipy import optimize, stats
+from scipy import stats
 
 from . import t016 as W
 
@@ -41,36 +45,6 @@ def upper(k, exposure, conf=0.95):
     if k < 0 or int(k) != k or e.size == 0 or not (np.isfinite(e) & (e > 0)).all():
         raise ValueError("no number of stars, or a completeness that is not above 0")
     return W.upper_limit(int(k), e, conf)
-
-
-def lower(k, exposure, conf):
-    """R at which k or more are selected with probability 1 - conf, averaged in the same way."""
-    e = np.asarray(exposure, float)
-    if k == 0:
-        return 0.0
-    x = stats.gamma.ppf(1 - conf, k) / e.mean()
-    return float(optimize.brentq(lambda r: np.mean(stats.poisson.sf(k - 1, r * e)) - (1 - conf), x / 10, x * 10, xtol=1e-9 * x))
-
-
-def purity(real, artefact, conf=0.95):
-    """Share of the judged stars that changed smoothly; without a judged star there is none."""
-    n = real + artefact
-    lo, hi = W.binomial(real, n, conf) if n else (0.0, 1.0)
-    return {"judged": n, "real": real, "value": real / n if n else None, "low": lo, "high": hi}
-
-
-def rate(k, exposure, real, artefact, least=0.5, conf=0.95):
-    """Share of stars with a real dim, k x purity / (N C), or None if the lower bound of the purity is not above ``least``.
-
-    Number and purity come from different files and are independent. Both get an interval of confidence (1 + conf) / 2, and the
-    ends are multiplied: the product covers with at least ``conf``."""
-    p = purity(real, artefact, conf)
-    if k == 0 or p["low"] <= least:
-        return None
-    each, wide = (1 + conf) / 2, purity(real, artefact, (1 + conf) / 2)
-    side = (1 + each) / 2
-    return {"value": k * p["value"] / float(np.mean(exposure)), "low": lower(k, exposure, side) * wide["low"],
-            "high": upper(k, exposure, side) * wide["high"]}
 
 
 def star_years(cell, duration, cfg):
@@ -133,6 +107,37 @@ def limits(g, cfg):
     return rows, worst
 
 
+def harder(g, recovery, table, rows, cfg):
+    """Two further limits on the share of stars, each the weakest over shapes and sets, per million stars.
+
+    ``brightness_class``: all dims are in the stars of the brightness class with the lowest recovery. N and k stay those of all stars,
+    the completeness is the lower end of the interval of that class, since bootstrap values are kept for all hosts together only.
+    ``parallax_losses``: dims that lower parallax over error to the limit of the population or less count as not recovered. The
+    headline limit is divided by the share of the recovered dims that remains.
+    ``recovery``: rows "headline" of the completeness; ``table``: its table, one dict per row; ``rows``: result of ``limits``."""
+    first = {(r["set"], r["shape"]): r["limit_per_million"] for r in rows if (r["convention"], r["cell"]) == (SHARE, "headline")}
+    seen = {(r["hosts_set"], r["shape"], r["convention"]): r for r in recovery}
+    dark, lost, few = [], [], {}
+    for s in SETS:
+        mine = [r for r in table if r["hosts_set"] == s and str(r["group"]).startswith("G")]
+        have = [r for r in mine if (r["set"], r["convention"]) == ("headline", SHARE)]
+        few[s] = sorted({r["group"] for r in mine} - {r["group"] for r in have})
+        for shape in cfg["shapes"]:
+            of = [r for r in have if r["shape"] == shape]
+            if not of or not all(0 < r["low"] <= r["recovered"] <= 1 for r in of):
+                raise ValueError(f"no completeness by brightness for {s} {shape}")
+            r = min(of, key=lambda r: r["recovered"])
+            dark.append({"set": s, "shape": shape, "class": r["group"], "completeness": r["recovered"], "completeness_low": r["low"],
+                         "limit_per_million": MILLION * upper(g["selected"][s], [g["stars"][s] * r["low"]], cfg["confidence"])})
+            a, b = (seen[s, shape, SHARE][k] for k in ("recovered", "recovered_without_parallax_below_limit"))
+            if not 0 < b <= a <= 1:
+                raise ValueError(f"no recovery without the losses in parallax for {s} {shape}")
+            lost.append({"set": s, "shape": shape, "completeness": a, "completeness_without_losses": b, "limit_per_million": first[s, shape] * a / b})
+    out = {k: max(v, key=lambda r: r["limit_per_million"]) for k, v in (("brightness_class", dark), ("parallax_losses", lost))}
+    out["brightness_class"]["classes_with_too_few_hosts"] = few[out["brightness_class"]["set"]]
+    return out
+
+
 def up(x, digits=2):
     """Rounded upwards, so that the printed limit is never below the computed one."""
     q = 10.0 ** (math.floor(math.log10(x)) - digits + 1)
@@ -156,11 +161,13 @@ def ending_number(stars, per_million):
     return stars * per_million // 1_000_000 + 1
 
 
-def sentences(g, worst, orders, above, gauss, rate_=None, blind=True, left_out=()):
-    """The result in words. ``orders``, ``above``: see ``judged_by_order``. ``gauss``: recovery of the shapes ``SYMMETRIC``."""
+def sentences(g, worst, further, orders, above, gauss, blind=True, left_out=()):
+    """The result in words. ``further``: see ``harder``. ``orders``, ``above``: see ``judged_by_order``. ``gauss``: recovery of the
+    shapes ``SYMMETRIC``."""
     (n, k), (n2, k2) = ((g["stars"][s], g["selected"][s]) for s in SETS)
     share, years = worst["share of stars"], worst["per star-year"]
     a, b = (up(share[c]["limit_per_million"]) for c in CELLS)
+    dark, lost = further["brightness_class"], further["parallax_losses"]
     count = "none was" if k == 0 else "one was" if k == 1 else f"{k} were"
     chance = [f"{o[0]:.1f} ({o[1]:.1f}-{o[2]:.1f})" if o else "not computed" for o in (orders[s] for s in SETS)]
     c = {x: g["completeness"]["ruwe_given", x, SHARE, "headline"].mean() for x in ("box", "fast_fall")}
@@ -171,8 +178,15 @@ def sentences(g, worst, orders, above, gauss, rate_=None, blind=True, left_out=(
             f"order: {chance[1]}.",
             f"With 95 % confidence fewer than {a} in a million stars with these values in the catalogue had a single dim of 0.2-0.5 mag lasting "
             "300-1,200 d that began and ended within the 5.5 years of data (July 2014 to January 2020), if depths and durations are "
-            f"spread evenly in their logarithms, and fewer than {b} in a million if all dims had the least favourable depth and duration tested.",
-            "Both limits hold for dims of two shapes: the star falls to its full depth at once, stays there and returns at once; or it falls "
+            f"spread evenly in their logarithms, and fewer than {b} in a million if all dims had the least favourable depth and duration tested. "
+            "This holds if such dims are as frequent among the stars in which they are harder to find, the faint and the more variable ones, "
+            "as among the others.",
+            f"If all of them were in stars of G {dark['class'][1:]}, the brightness class in which the fewest are found "
+            f"({100 * dark['completeness']:.0f} %, at least {100 * dark['completeness_low']:.0f} %), the limit is {up(dark['limit_per_million'])} "
+            "in a million of all stars" + (f"; too few stars with planted dims for a value: G {', '.join(c[1:] for c in dark['classes_with_too_few_hosts'])}"
+                                           if dark["classes_with_too_few_hosts"] else "") + ". "
+            f"If the dims that lower parallax over error to 10 or less count as not found, it is {up(lost['limit_per_million'])} in a million.",
+            "The limits hold for dims of two shapes: the star falls to its full depth at once, stays there and returns at once; or it falls "
             "during the first tenth of the duration and returns during the rest, both evenly in magnitude. The depth is the loss in G magnitude "
             "at the faintest moment, the duration the time from the first to the last moment below the normal level. The weaker limit of the "
             "two shapes, and of the counts with and without stars that have no RUWE, is given. The confidence covers chance in the number "
@@ -193,12 +207,6 @@ def sentences(g, worst, orders, above, gauss, rate_=None, blind=True, left_out=(
                    + "; whether more stars were selected there than random order allows is not known. None of them is claimed as a dim; all are listed.")
     else:
         out.append("The number is no larger than random order allows. None of the selected stars is claimed as a dim; all are listed.")
-    if rate_:
-        out.append(f"If the share of real changes among the judged stars of the open files holds here, {MILLION * rate_['value']:.2g} "
-                   f"({MILLION * rate_['low']:.2g}-{MILLION * rate_['high']:.2g}) in a million stars had a dim; dims outside the range of depth and "
-                   "duration that the search also selects are counted with them, and errors of the judgement itself are not in the interval.")
-    else:
-        out.append("No rate is given.")
     if left_out:
         out.append(f"{len(left_out)} of the files could not be read and are left out of all numbers: {', '.join(left_out)}.")
     return out
@@ -208,7 +216,7 @@ def sentences(g, worst, orders, above, gauss, rate_=None, blind=True, left_out=(
 def coverage(share, n, c, sd, cfg, seed=0):
     """Probability that the limit lies at or above the true share, for each value of ``share``: (averaged limit, limit without the
     uncertainty). ``c``: true completeness; it is measured with the normal error ``sd``, and the bootstrap values
-    scatter around the measured value by the same relative amount. The selected stars are those with a dim only, the least favourable case.
+    scatter around the measured value by the same relative amount: the size of the error is known, its mean is zero. The selected stars are those with a dim only, the least favourable case.
     Computed from the binomial distribution for each measured value; nothing but these values is drawn."""
     rng, s = np.random.default_rng(seed), cfg["simulation"]
     seen = c + sd * rng.standard_normal(s["measured"])
