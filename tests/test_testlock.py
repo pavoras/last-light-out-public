@@ -692,6 +692,10 @@ ALLOW = {
         scripts/s7_labels.py:scan_angles read_csv
         scripts/s7_labels.py:ztf read_csv
         """,
+    "record of the openings of the list, and the lock that a folder belongs to": """
+        scripts/run_search.py:interrupted read_text
+        scripts/population_table.py:of_this_lock read_text
+        """,
 }
 
 

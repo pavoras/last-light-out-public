@@ -15,28 +15,32 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from lastlightout import archive, holdout, sample, testlock  # noqa: E402
+from lastlightout import archive, holdout, lockedarchive, sample, testlock  # noqa: E402
 
 CHUNK = 100
 GAIA = ("parallax_over_error AS snr, parallax, phot_g_mean_mag AS g_cat, bp_rp, ruwe, "
         "visibility_periods_used AS periods, logg, ra, dec, b")
 
 
-def query(columns, table, ids, manifest, complete):
+def query(columns, table, ids, manifest, complete, lock=None):
+    """``lock``: for sources of test files, needed for all tables but gaia_source."""
     if table != "gaia_source":              # the other tables are derived from light curves
-        testlock.require_open_ids(ids)
+        testlock.require_open_ids(ids, lock)
+
+    def ask(q, chunk, **kw):
+        kw.update(timeout=70, retries=4, backoff=15)
+        return archive.tap_sync(q, **kw) if lock is None else lockedarchive.tap_sync(q, chunk, lock, **kw)
     parts = []
     for i in range(0, len(ids), CHUNK):
         chunk = ids[i:i + CHUNK]
-        d, _, capped = archive.tap_sync(
-            f"SELECT source_id, {columns} FROM gaiadr4.{table} WHERE source_id IN ({','.join(map(str, chunk))})",
-            timeout=70, retries=4, backoff=15, manifest_path=str(manifest))
+        d, _, capped = ask(f"SELECT source_id, {columns} FROM gaiadr4.{table} WHERE source_id IN "
+                           f"({','.join(map(str, chunk))})", chunk, manifest_path=str(manifest))
         missing = sorted(set(chunk) - set(d.source_id))
         if capped:
             raise RuntimeError(f"{table}: reply at the row limit")
         if complete and missing:            # asked again alone: a reply cut off would now bring rows
-            again = archive.tap_sync(f"SELECT source_id FROM gaiadr4.{table} WHERE source_id IN "
-                                     f"({','.join(map(str, missing))})", timeout=70, retries=4, backoff=15)[0]
+            again = ask(f"SELECT source_id FROM gaiadr4.{table} WHERE source_id IN "
+                        f"({','.join(map(str, missing))})", missing)[0]
             if len(again):
                 raise RuntimeError(f"{table}: a reply was cut off")
         parts.append(d)

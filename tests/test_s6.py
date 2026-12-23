@@ -14,7 +14,7 @@ from test_step5 import table  # noqa: F401  (fixture)
 import compiled
 import run_search as R
 import s6_completeness as C
-from lastlightout import s6 as S, s9, t016 as W, testlock
+from lastlightout import s6 as S, s9, t016 as W
 
 CFG = json.loads(C.CONFIG.read_text(encoding="utf-8"))
 SMALL = {**CFG, "n_hosts": 60, "hosts_per_part": 25, "headline_dims": 4, "starts": 4, "bootstrap": 100, "min_hosts": 20,
@@ -122,26 +122,27 @@ def test_open_run(ready, capsys):
     assert s9.group("open", 1, stars, sel, d, b, {**cfg, "bootstrap": 100})["stars"]["ruwe_given"] == 1000
 
 
-@pytest.mark.parametrize("role", ["open", "test"])
-def test_own_runs_are_told_after_the_opening_only(ready, capsys, monkeypatch, role):
+def test_own_runs_are_told_after_the_opening_only(ready, capsys, monkeypatch):
+    """Open files; for test files and the rehearsal see test_lockedrun.py."""
     folder, _, config, git, out = ready
     git("add", "."), git("commit", "-m", "x")
-    if role == "test":                                                     # stand-in: the files of this table count as test files
-        monkeypatch.setattr(C.testlock, "role", lambda f: "test")
-    monkeypatch.setattr(C.R, "checked", lambda t: None)
-    assert C.main(args(folder, config, out, role)) == 0
+    monkeypatch.setattr(C.R, "checked", lambda *a: None)
+    assert C.main(args(folder, config, out)) == 0
     r = out.parent / "r.json"
     text = capsys.readouterr().out + r.read_text() + r.with_suffix(".csv").read_text()
     assert "lost_own_run" not in text and C.CLOSED in r.read_text() and C.CLOSED in r.with_suffix(".csv").read_text()
-    split = [*args(folder, config, out, role, "losses")[:-1], str(out.parent / "l.csv")]
+    split = [*args(folder, config, out, "open", "losses")[:-1], str(out.parent / "l.csv")]
     line = {k: C.X.sha(folder / f"{k}.parquet") for k in ("search", "population")}
     for log in (None, {**line, "search": "of another search"}):
         if log:
             (folder / "revealed.jsonl").write_text(json.dumps({"sha256": log}) + "\n")
         assert C.main(split) == 2 and "not opened" in capsys.readouterr().err and not (out.parent / "l.csv").exists()
     (folder / "revealed.jsonl").write_text(json.dumps({"sha256": line}) + "\n")
-    other = ["open" if x == "test" else "test" if x == "open" else x for x in split]
-    assert C.main(other) == 2 and "another role" in capsys.readouterr().err
+    for k, word in (("role", "another role"), ("lock_sha256", "another lock")):
+        made = (out / "run.lock").read_text()
+        (out / "run.lock").write_text(json.dumps({**json.loads(made), k: "other"}))
+        assert C.main(split) == 2 and word in capsys.readouterr().err
+        (out / "run.lock").write_text(made)
     assert C.main(split) == 0 and "lost_own_run" in (out.parent / "l.csv").read_text()
 
 
@@ -225,20 +226,15 @@ def test_another_selection_is_refused(ready, capsys, monkeypatch):
     assert C.main(args(folder, config, out)) == 2 and "not that of the search" in capsys.readouterr().err
 
 
-def test_test_files_need_the_lock(ready, capsys, monkeypatch):
-    """Test files are known by their source ids and by the names of the files; the role given must be theirs."""
+def test_files_and_lock(ready, capsys):
+    """Test files need a lock, open files take none; the files of the table are those of the role and of the lock."""
     folder, _, config, git, out = ready
     git("add", "."), git("commit", "-m", "x")
-    seen = []
-    monkeypatch.setattr(testlock, "require_open_ids", lambda ids, lock=None: seen.append(lock) or (_ for _ in ()).throw(testlock.LockedFile("ids")))
-    assert C.main(args(folder, config, out, "test")) == 2 and "ids" in capsys.readouterr().err and seen == [None]
-    seen.clear()
-    assert C.main([*args(folder, config, out, "test"), "--lock", "confirm.lock"]) == 2 and [str(x) for x in seen] == ["confirm.lock"]
-    monkeypatch.undo()
-
-
-def test_role_must_be_that_of_the_files(ready, capsys):
-    folder, _, config, git, out = ready
-    git("add", "."), git("commit", "-m", "x")
-    assert C.main(args(folder, config, out, "test")) == 2 and "other files than those of the role" in capsys.readouterr().err
-    assert not (out / "hosts.parquet").exists()
+    assert C.main(args(folder, config, out, "test")) == 2 and "needs --lock" in capsys.readouterr().err
+    assert C.main([*args(folder, config, out), "--lock", "confirm.lock"]) == 2 and "a lock belongs to" in capsys.readouterr().err
+    assert not out.exists()
+    cfg5 = json.loads(R.CONFIG.read_text())
+    with pytest.raises(C.B.ChainError, match="other files than those of the role"):
+        C.hosts(folder, out, "test", SMALL, cfg5)
+    with pytest.raises(C.B.ChainError, match="does not name"):              # left out by the lock
+        C.hosts(folder, out, "open", SMALL, cfg5, listed={"another": (0, 1)})

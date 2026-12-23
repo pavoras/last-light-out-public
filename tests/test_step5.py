@@ -56,7 +56,7 @@ def test_a_test_file_among_the_shards_is_left_out(tmp_path, monkeypatch):
     monkeypatch.setattr(E, "frozen", lambda *a: ({"content_sha256": "m", "frozen_config_sha256": "f"}, "p"))
     s1 = next(iter(Y.file_list(Y.FILES)))
     names = [Path(p).name for p in (OPEN[0], TEST)] + [s1 + ".parquet"]
-    monkeypatch.setattr(E.J, "discover", lambda *a: ([{"name": n, "path": n, "expected_sha256": "x"} for n in names], {}))
+    monkeypatch.setattr(E.J, "discover", lambda *a, **k: ([{"name": n, "path": n, "expected_sha256": "x"} for n in names], {}))
     monkeypatch.setattr(E.B, "run_units", lambda step, units, out, **k: seen.update(units=units))
     E.run(tmp_path, tmp_path, tmp_path / "o", tmp_path)
     assert [u["name"] for u in seen["units"]] == [STEM]
@@ -69,7 +69,7 @@ def test_series_of_other_settings_are_refused(tmp_path, monkeypatch):
     m1 = {"content_sha256": CFG["m1_sha256"], "frozen_config_sha256": "c"}
     monkeypatch.setattr(Y.B, "m1_lineage", lambda d: (m1, p))
 
-    def stamps(folder, step, shards, check):
+    def stamps(folder, step, shards, check, lock=None):
         for s in shards:
             check(Path(s["name"]).stem, {"want": want})
         return {"n": len(shards)}
@@ -252,7 +252,7 @@ def two(tmp_path, monkeypatch):
     monkeypatch.setattr(N.Y, "ask", ask)
     first = [int(np.asarray(c, np.int64)) << 43 for c in cells[:2]]
     ranges = {s: (a, a + (1 << 43) - 1) for s, a in zip(stems, first)}
-    monkeypatch.setattr(N.Y, "file_list", lambda f: ranges)
+    monkeypatch.setattr(N.Y, "file_list", lambda f, *a: ranges)
     lock_table(tmp_path)
     return tmp_path, stems
 
@@ -420,7 +420,7 @@ def test_stars_of_both_parts(tmp_path, monkeypatch):
     pd.DataFrame({"source_id": every}).to_parquet(tmp_path / "catalogue" / f"{STEM}.parquet")
     read = []
 
-    def series(chain, stem, part, files):
+    def series(chain, stem, part, files, lock=None):
         read.append(part)
         return {"source_id": ids[part]}, part
 
@@ -432,7 +432,7 @@ def test_stars_of_both_parts(tmp_path, monkeypatch):
     monkeypatch.setattr(Y.B, "read_v_verified", series)
     monkeypatch.setattr(Y, "join", join)
     monkeypatch.setattr(Y.X, "model", lambda: None)
-    job = lambda cfg: (tmp_path, tmp_path, STEM, None, "salt", cfg)
+    job = lambda cfg: (tmp_path, tmp_path, STEM, None, "salt", cfg, None)
     assert Y.stars_of(job(CFG)) and not Y.stars_of(job(CFG)) and read == ["dev", "val"]
     d, c = pd.read_parquet(tmp_path / "stars" / f"{STEM}.parquet"), json.loads((tmp_path / "stars" / f"{STEM}.json").read_text())
     assert d.source_id.tolist() == [*ids["dev"][::2], *ids["val"][::2]]
@@ -509,7 +509,7 @@ def table(tmp_path, monkeypatch):
     monkeypatch.setattr(R.B, "git_state", lambda e: dict(GIT))
     sid = make_table(tmp_path / "t")
     lock_table(tmp_path / "t", True)
-    monkeypatch.setattr(R.Y, "file_list", lambda f: {STEM: (int(sid[0]), int(sid[-1]))})
+    monkeypatch.setattr(R.Y, "file_list", lambda f, *a: {STEM: (int(sid[0]), int(sid[-1]))})
     return tmp_path / "t", sid
 
 

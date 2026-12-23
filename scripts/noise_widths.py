@@ -11,6 +11,7 @@ of stars and quantiles by class, for each of the three quantities alone and for 
 quantities their distribution, which does not depend on how many stars each class has.
 
 All population stars before the neighbour cut, with or without RUWE. The search is not read.
+``--files test`` and ``--files rehearsal`` need ``--lock PATH`` (``lockedrun``).
 """
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ import s2_batch as B  # noqa: E402
 import s2_j1 as J  # noqa: E402
 import t013 as Q  # noqa: E402
 import t016_forecast as X  # noqa: E402
-from lastlightout import sample, step5 as S, t012 as T, t016 as W  # noqa: E402
+from lastlightout import lockedrun as LR, sample, step5 as S, t012 as T, t016 as W  # noqa: E402
 
 CONFIG = ROOT / "experiments" / "S5" / "config.json"
 FORMAT = "llo-noise-widths/1"
@@ -41,13 +42,13 @@ LATITUDE = ("0-10", "10-25", "25-45", "45-65", "65-90")
 CLASSES = {"by brightness": ["G"], "by density": ["density"], "by latitude": ["latitude"], "by all three": ["G", "density", "latitude"]}
 
 
-def widths(table, stem):
+def widths(table, stem, lock=None):
     """One row per star: classes, scatter and width; None for a file without a star."""
     import pandas as pd
     path = Path(table) / "stars" / f"{stem}.parquet"
-    if Y.EMPTY in sample.doc(path.with_suffix(".json")):
+    if Y.EMPTY in sample.doc(path.with_suffix(".json"), lock=lock):
         return None
-    t = sample.table(path, columns=["g", "density", "beta", "v_g", "v_eg", "v_ntr"]).combine_chunks()
+    t = sample.table(path, lock=lock, columns=["g", "density", "beta", "v_g", "v_eg", "v_ntr"]).combine_chunks()
     c = {k: t.column(f"v_{k}").combine_chunks() for k in ("g", "eg", "ntr")}
     off = np.r_[0, np.cumsum(c["g"].value_lengths().to_numpy())].astype(np.int64)
     med, _, dm, z = T.visit_widths(off, *(c[k].flatten().to_numpy() for k in ("g", "eg", "ntr")), X.model()[0], W.EDGES,
@@ -60,17 +61,17 @@ def widths(table, stem):
                          "scatter_mag": S.robust_scatter(off, dm), "width": S.robust_scatter(off, z)})
 
 
-def report(table, ranges, git, cfg, result, against=None, log=print):
+def report(table, ranges, git, cfg, result, against=None, log=print, lock=None):
     import pandas as pd
     Q.outside_repo(table)
-    code = Y.made_with(table, cfg)
-    d = pd.concat([w for w in (widths(table, s) for s in ranges) if w is not None], ignore_index=True)
+    code = Y.made_with(table, cfg, (), lock)
+    d = pd.concat([w for w in (widths(table, s, lock) for s in ranges) if w is not None], ignore_index=True)
     if not np.isfinite(d[list(VALUES)].to_numpy()).all():
         raise B.ChainError("a star without a width")
     old = Y.load_config(against) if against else None
     if old and (old["format"], old["quantiles"], old["model_sha256"]) != (FORMAT, list(QUANTILES), X.R15.settings()["model_sha256"]):
         raise B.ChainError("the result to compare with was made in another way")
-    doc = {"format": FORMAT, "code_sha256": git["code_sha256"], "code_of_the_table_sha256": code, "files": len(ranges), "stars": len(d),
+    doc = {"format": FORMAT, "code_sha256": git["code_sha256"], **LR.named(lock), "code_of_the_table_sha256": code, "files": len(ranges), "stars": len(d),
            "model_sha256": X.R15.settings()["model_sha256"], "quantiles": QUANTILES, "least": LEAST,
            **{k: S.by_class(d, c, VALUES, QUANTILES, LEAST) for k, c in CLASSES.items()}}
     if old:
@@ -78,6 +79,7 @@ def report(table, ranges, git, cfg, result, against=None, log=print):
         cells = ratio["by all three"]
         doc["median over that of S1"] = {**ratio, "cells compared": len(cells), "quantiles over the cells": {
             v: [float(q) for q in np.quantile([r[v] for r in cells.values()], QUANTILES)] for v in VALUES if cells}}
+    Path(result).parent.mkdir(parents=True, exist_ok=True)
     J.write_json_atomic(Path(result), B.clean_json(doc))
     for k in list(CLASSES)[:3]:
         for name, row in doc[k].items():
@@ -96,11 +98,13 @@ def main(argv=None):
     ap.add_argument("--config", type=Path, default=CONFIG)
     ap.add_argument("--result", type=Path, required=True)
     ap.add_argument("--against", type=Path)
+    ap.add_argument("--lock", type=Path, help="committed lock, for --files test or rehearsal")
     a = ap.parse_args(argv)
     try:
         git = B.git_state(ENTRY)
         B.check_dirty(git, False, False, "noise widths")
-        report(a.table, Y.file_list(a.files), git, Y.load_config(a.config), a.result, a.against, lambda s: print(s, flush=True))
+        cfg, lock = Y.given(a.files, a.config, a.lock)
+        report(a.table, Y.file_list(a.files, lock), git, cfg, a.result, a.against, lambda s: print(s, flush=True), lock)
     except (ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
         print(f"noise widths refused: {exc}", file=sys.stderr)
         return 2

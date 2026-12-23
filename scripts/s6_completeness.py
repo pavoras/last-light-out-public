@@ -13,13 +13,16 @@ run         hosts: the ``n_hosts`` stars with RUWE of population.parquet with th
             the stars without RUWE among them in the order of the hash; all files must have the role ``--role``. Dims are
             planted part by part (``lastlightout.s6``); a stopped run goes on with the next part. Writes FILE, the same name
             with .csv (all cells) and _bootstrap.csv (values of the bootstrap of the averages and the least favourable cells)
-losses      open and test files, after the list of selected stars was opened (``run_search.py reveal``): the loss by stars with
+losses      open files, test files and the rehearsal, after the list of selected stars was opened (``run_search.py reveal``): the loss by stars with
             a run of their own, which ``run`` leaves joined to the dims without a run
 check-t016  a run with the settings experiments/S6/check_t016.json on S1 must repeat the counts of T016 star by star
 
 Whether a star has a run without a dim is read from search.parquet, not computed again. ``s6.selected`` must give the column
 ``selected`` of that file for every star, else the run is refused. For open and test files nothing about stars with a run of their own is
-printed or written outside ``--out``. Test files are read with ``--lock`` only (``sample``).
+printed or written outside ``--out``.
+
+Test files (``--role test``) and the rehearsal on the validation cells of S1 (``--role s1``) take the ``--lock`` with which
+their table was made (``lockedrun``), and the settings that this lock names. The rehearsal is reported like test files.
 """
 from __future__ import annotations
 
@@ -43,7 +46,7 @@ import s2_j1 as J  # noqa: E402
 import t012 as P  # noqa: E402
 import t013 as Q  # noqa: E402
 import t016_forecast as X  # noqa: E402
-from lastlightout import s6 as C6, sample, t013 as U, t016 as W, testlock  # noqa: E402
+from lastlightout import lockedrun as LR, s6 as C6, sample, t013 as U, t016 as W, testlock  # noqa: E402
 
 FORMAT = "llo-completeness/1"
 CONFIG = ROOT / "experiments" / "S6" / "completeness.json"
@@ -109,8 +112,8 @@ def choose(pop, cfg):
     return pop[u <= given[cfg["n_hosts"] - 1]].sort_values("source_id").reset_index(drop=True)
 
 
-def hosts(table, out, role, cfg, cfg5, lock=None, log=print):
-    """hosts.parquet: chosen stars with visit series and level without a dim."""
+def hosts(table, out, role, cfg, cfg5, lock=None, log=print, listed=None):
+    """hosts.parquet: chosen stars with visit series and level without a dim. ``listed``: files that the lock names."""
     import pyarrow as pa
     table, path = Path(table), Path(out) / "hosts.parquet"
     if path.is_file():
@@ -118,6 +121,8 @@ def hosts(table, out, role, cfg, cfg5, lock=None, log=print):
     pop = sample.table(table / "population.parquet", total=True, lock=lock, columns=[*HOST, "cut_neighbour"]).to_pandas()
     if {testlock.role(f) for f in pop.file.unique()} != {role}:
         raise B.ChainError(f"the population table holds other files than those of the role {role}")
+    if listed is not None and not set(pop.file) <= set(listed):
+        raise B.ChainError("the population table holds files that the lock does not name")
     level, _ = check_search(table, cfg5, lock)
     d, tabs = choose(pop, cfg)[HOST], []
     for stem, q in d.groupby("file", sort=True):
@@ -203,12 +208,26 @@ def summary(rows, keep, cfg):
                             "met_for_all_shapes": bool(all(met.values()))}}
 
 
-def lineage(table, role, cfg, cfg5, git):
+def files_name(role, lock):
+    """``--files`` of the other steps for this role; files of S1 with a lock are the rehearsal."""
+    return "rehearsal" if role == "s1" and lock is not None else role
+
+
+def named_settings(config, lock):
+    """Refuse, with a lock, other settings than those that the settings of step 6 name; the lock holds these."""
+    if lock is not None and testlock._rel(config) != json.loads(lock.read(LR.STEP6))["completeness_settings"]:
+        raise testlock.LockError("not the settings of the completeness that the lock names")
+
+
+def lineage(table, role, cfg, cfg5, git, lock=None):
     made = sample.doc(Path(table) / "search" / P.LOCK, total=True)
+    if made.get("lock_sha256") != LR.mark(lock).get("lock_sha256"):
+        raise B.ChainError("the search belongs to another lock, or to none")
     return {"format": FORMAT, "role": role, "code_sha256": git["code_sha256"],
             "completeness_settings": hashlib.sha256(B.canonical(cfg)).hexdigest(),
             "search_settings": {k: cfg5[k] for k in ("search", "population", "neighbours")},
-            "population_sha256": made["population_sha256"], "search_sha256": X.sha(Path(table) / "search.parquet"), **X.R15.settings()}
+            "population_sha256": made["population_sha256"], "search_sha256": X.sha(Path(table) / "search.parquet"), **X.R15.settings(),
+            **LR.mark(lock)}
 
 
 def run(table, role, out, result, config=CONFIG, *, workers=1, lock=None, allow_dirty=False, log=print):
@@ -217,31 +236,35 @@ def run(table, role, out, result, config=CONFIG, *, workers=1, lock=None, allow_
     B.check_dirty(git, False, allow_dirty, "completeness")
     if role != "s1":
         R.committed(config, "settings of the completeness")
-    cfg, cfg5 = Y.load_config(config), Y.load_config(R.CONFIG)
+    files = files_name(role, lock)
+    cfg5, lock = Y.given(files, R.CONFIG, lock)
+    named_settings(config, lock)
+    cfg, closed = Y.load_config(config), role != "s1" or lock is not None
     ranges = [p.stem for p in (Path(table) / "stars").glob("*.parquet")] if role == "s1" else ()
-    R.same_settings(table, cfg5, ranges)
-    made = lineage(table, role, cfg, cfg5, git)
+    R.same_settings(table, cfg5, ranges, lock)
+    made = lineage(table, role, cfg, cfg5, git, lock)
+    Y.of_this_lock(out, lock)
     P.lock(out, made, create=True)
-    hosts(table, out, role, cfg, cfg5, lock, log)
+    hosts(table, out, role, cfg, cfg5, lock, log, None if lock is None else Y.file_list(files, lock))
     (out / "parts").mkdir(exist_ok=True)
     n = -(-len(load_hosts(out, lock)[0]) // cfg["hosts_per_part"])
     new = 0
-    for i, done in enumerate(Y.each(part, [(str(out), i, cfg, cfg5, lock) for i in range(n)], workers)):
+    for i, done in enumerate(Y.each(part, [(str(out), i, cfg, cfg5, LR.path(lock)) for i in range(n)], workers)):
         new += done
         if done and (new in (1, 5) or new % 20 == 0):
             log(f"[{i + 1}/{n}] {time.perf_counter() - t0:.0f} s")
     d, off, vis, rows, keep = results(out, cfg, lock)
-    if role != "s1":
+    if closed:
         rows = C6.hide_own(rows)
     given = d.ruwe_given.to_numpy(bool)
-    doc = {**made, "hosts": {"ruwe_given": int(given.sum()), "missing_ruwe_allowed": len(d)}, "files_with_hosts": int(d.file.nunique()),
+    doc = {**made, **LR.named(lock), "hosts": {"ruwe_given": int(given.sum()), "missing_ruwe_allowed": len(d)}, "files_with_hosts": int(d.file.nunique()),
            "conventions": list(C6.CONVENTIONS), **summary(rows, keep, cfg),
            "error_of_hosts_over_curve": C6.curve_check(curve_of(cfg), d.g.to_numpy(), off, vis, cfg["min_hosts"]),
-           "_note": [SIDE, *([CLOSED] if role != "s1" else [])]}
+           "_note": [SIDE, *([CLOSED] if closed else [])]}
     notes = (f"role {role}; recovered: selected by the search, touching the dim, median G in range, star without a run of its own; low, high: "
              f"{100 * cfg['confidence']:g} % from resampling files and hosts", "lost_*: shares of all dims, in the order in which they are "
              "tested; with recovered they add up to 1", "parallax_below_limit: estimate, part of the recovered dims (see lastlightout.s6)",
-             *([CLOSED] if role != "s1" else []))
+             *([CLOSED] if closed else []))
     X.write_csv(rows, result.with_suffix(".csv"), notes)
     X.write_csv([dict(zip((" ".join(k) for k in keep), v)) for v in np.stack(list(keep.values()), 1).tolist()],
                 result.with_name(result.stem + "_bootstrap.csv"), ("one row per draw of files and hosts; column: set of hosts, shape, convention, cell",))
@@ -257,10 +280,10 @@ def run(table, role, out, result, config=CONFIG, *, workers=1, lock=None, allow_
     return doc
 
 
-def opened(table):
+def opened(table, lock=None):
     """Refuse unless the list of selected stars of this population table and this search was opened."""
     path, table = Path(table) / "revealed.jsonl", Path(table)
-    have = {"search": X.sha(table / "search.parquet"), "population": X.sha(table / "population.parquet")}
+    have = {"search": X.sha(table / "search.parquet"), "population": X.sha(table / "population.parquet"), **LR.mark(lock)}
     lines = bytes(sample.read(path, total=True)).decode().splitlines() if path.is_file() else []
     if not any(all(json.loads(x)["sha256"].get(k) == v for k, v in have.items()) for x in lines):
         raise testlock.LockError("the list of selected stars of this search was not opened")
@@ -268,13 +291,19 @@ def opened(table):
 
 def losses(table, role, out, result, config=CONFIG, lock=None, log=print):
     """Shares lost by stars with a run of their own; refused until the list of selected stars of the same files was opened."""
-    opened(table)
-    if role == "open":
-        R.checked(table)
+    files = files_name(role, lock)
+    if files == "s1":
+        raise B.ChainError("S1 files without a lock have these losses in the results")
+    lock = Y.held(files, lock, R.CONFIG)
+    named_settings(config, lock)
+    opened(table, lock)
+    R.checked(table, files, lock)
     out, cfg = Path(out), Y.load_config(config)
     made = sample.doc(out / P.LOCK, total=True)
     if made["role"] != role:
         raise B.ChainError("completeness of files of another role")
+    if made.get("lock_sha256") != LR.mark(lock).get("lock_sha256"):
+        raise B.ChainError("the completeness belongs to another lock, or to none")
     if made["completeness_settings"] != hashlib.sha256(B.canonical(cfg)).hexdigest() or \
             made["search_sha256"] != X.sha(Path(table) / "search.parquet"):
         raise B.ChainError("completeness with other settings or of another search")
@@ -324,14 +353,14 @@ def main(argv=None):
     ap.add_argument("--config", type=Path, default=CONFIG)
     ap.add_argument("--t016", type=Path, default=X.DEFAULT_OUT)
     ap.add_argument("--workers", type=int, default=1)
-    ap.add_argument("--lock", type=Path)
+    ap.add_argument("--lock", type=Path, help="committed lock, for test files or the rehearsal")
     a = ap.parse_args(argv)
     need = {"curve": ("chain", "result"), "run": ("table", "role", "out", "result"), "losses": ("table", "role", "out", "result"),
             "check-t016": ("out",)}[a.cmd]
     if any(getattr(a, k) is None for k in need):
         ap.error("needed: " + ", ".join(f"--{k}" for k in need))
-    if a.cmd == "losses" and a.role == "s1":
-        ap.error("losses: S1 files have them in the results")
+    if a.cmd in ("curve", "check-t016") and a.lock is not None:
+        ap.error("curve, check-t016: no lock")
 
     J.low_priority()
 
