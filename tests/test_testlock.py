@@ -591,6 +591,10 @@ ALLOW = {
         scripts/t019_rules.py:load_config read_text
         scripts/t020_gauss.py:load_config read_text
         scripts/t021_vetoes.py:load_config read_text
+        scripts/t022_null.py:load_config read_text
+        scripts/population_table.py:load_config read_text
+        scripts/population_table.py:file_list read_text
+        scripts/population_table.py:used open
         src/lastlightout/detect.py:load_config open
         src/lastlightout/f3run.py:load_config open
         src/lastlightout/runstat.py:load_rule open

@@ -1,0 +1,28 @@
+{
+  "experiment": "T022",
+  "description": "Population table of the S1 development cells, and rate of stars selected when their residuals are in random order (design only)",
+  "_notes": [
+    "population: as in T016. The neighbour cut is not applied: it needs a search around every star and belongs after the table, on its rows, before the null and the count of the denominator (positions are in the table).",
+    "limits: the look-up stops before it sends more requests or has received more bytes than this, those of earlier starts included.",
+    "repeats: series per star and mode, the same for every star; the least number that gives min_series.",
+    "blocks: longest chains of visits less than block_gap_d after the one before. They are put in random order; the residuals are then laid one after the other on the visits in time order. Blocks of unequal length therefore need not start where a group of visits starts and can reach over a gap.",
+    "residual: deviation from the median of the star in units of the predicted error of the visit; at the new place it is multiplied with the width of that place (as flux, the unit of the noise model), see src/lastlightout/t022.py. min_flux: least relative flux after that.",
+    "few: stars with at most this many faint visits in the real order are the first group of the decision rule. Faint visit: as in T019 (level 3, 0.07 mag, against median and scatter of all visits). The second count of faint visits, against level and scatter of the other visits only, is given beside it.",
+    "level: level of the decision rule; the selection has at most max_faint_out faint visits outside the run, as in T019."
+  ],
+  "seed": "LLO-T022-2026-12-23",
+  "population": {"min_visits": 32, "min_snr": 10.0, "max_ruwe": 1.4},
+  "limits": {"requests": 1000, "bytes": 500000000},
+  "min_series": 10000000,
+  "block_gap_d": 30.0,
+  "min_flux": 0.01,
+  "k_min": 4,
+  "levels": [4.0, 5.0, 6.0, 7.0],
+  "level": 5.0,
+  "max_faint_out": 1,
+  "few": 3,
+  "stars_per_part": 5000,
+  "batch": 20000,
+  "bootstrap": 2000,
+  "confidence": 0.95
+}
