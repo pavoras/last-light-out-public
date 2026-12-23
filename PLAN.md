@@ -1,5 +1,5 @@
 # Last Light Out: research plan
-Version 1.1, 2026-12-23. Scope of decisions D012 to D014; D014 was taken before any open extension file was searched. **[E]** marks estimates; all other numbers name their source and include the corrections of the review of T014-T016.
+Version 1.2, 2026-12-23. Scope of decisions D012 to D015; D014 and D015 were taken before any open extension file was searched. **[E]** marks estimates; all other numbers name their source and include the corrections of the review of T014-T016.
 
 **Headline range:** true dims of **0.2-0.5 mag lasting 300-1,200 d**. 0.2 mag is the lowest tested depth at which both shapes are recovered in more than 60 % of cases at every tested duration in the range (L >= 5, fully inside the data). At 0.15 mag and 300 d the fast fall drops to 49 %, at 0.1 mag to 3 % (T016).
 
@@ -68,7 +68,7 @@ Labels split the count; they do not change the limit. All that apply are given.
 
 ## 6. Completeness
 - *Hosts:* random population stars, variable ones included; open extension files for the decision, test files for the final number, same frozen code.
-- *Dims:* depth 0.08-0.6 mag, duration 80-1,500 d, log-uniform, plus fixed cells at 0.3 mag and 200, 300, 600 and 1,200 d. **Box and fast fall are given side by side everywhere**; dust-like and grey colours. *One check of another shape:* a Gaussian (duration = full width at half maximum); its recovery is reported beside the headline. For the comparison of section 9 the grid is also given in depth as a share of the flux, 10-50 %, and from 80 d on.
+- *Dims:* depth 0.08-0.6 mag, duration 80-1,500 d, log-uniform, plus fixed cells at 0.3 mag and 200, 300, 600 and 1,200 d. **Box and fast fall are given side by side everywhere**; dust-like and grey colours. *One check of another shape:* a Gaussian, whose recovery is reported beside the headline in two readings: 300-1,200 d as full width at half depth, and as total length, taken as twice that width. For the comparison of section 9 the grid is also given in depth as a share of the flux, 10-50 %, and from 80 d on.
 - *Three conventions, always named:* all starts (from one duration before the data to their end; used for end point 2), centre inside the data, fully inside (headline). Each is measured, none is converted from another: a fast fall of 1,200 d over the end of the data is still found often enough to raise the value for all starts by 28 % over the geometric one.
 - *Noise:* the dim multiplies the flux; residuals keep their size in units of the predicted error at the new brightness; outliers beyond five widths follow the more cautious rule of T016. A dim of 0.5 mag takes stars to G 19.5, but the hosts end near 18.8: the error curve is taken from all stars down to G 20, where the noise model is confirmed (T008). Level and scatter of the star are computed again with the dim in place, group quantities are not.
 - *Recovered:* selected at any measured depth and duration, overlapping the planted dim, in a star without a run of its own, median G still in range.
@@ -84,10 +84,11 @@ Labels split the count; they do not change the limit. All that apply are given.
 - *Blind inspection:* all survivors, as many flat controls and as many recovered injections, mixed; judged as smooth change, jump, flat or undecidable. It tests whether the star changed, not why. The 1 % left at most one unexplained population star (T015), so purity can only be measured on the open extension files.
 
 ## 8. The number
-- *Headline:* 95 % Poisson upper bound for k survivors, divided by stars times completeness for dims fully inside the data, averaged over the uncertainty of both (bootstrap over files and hosts). Its sentence says: **a single dim of smooth shape, in stars with RUWE < 1.4 in the catalogue, averaged over a log-uniform mix of depths and durations in the headline range**; the limit for the least favourable cell stands in the same sentence. Of the two shapes, and of the two counts with and without missing RUWE, the weaker limit is quoted.
-- *Second:* the same limit per star-year of time covered. If nothing is changed after the open files are read, also a limit from open and test files together, 3.7 million stars (cautious 3.2), marked as **not blind**: 1.0 (1.1) per million with no star left, 1.6 (1.8) with one [E].
+- *Headline:* the largest share R of stars at which k or fewer are selected with a probability of 5 % or more, where the number selected has the mean R N C. N is the number of population stars after the neighbour cut, all of them scored; it is a count and has no uncertainty. C is the completeness for dims fully inside the data, **measured on the same files as k** (test files for the final number). The probability is averaged over the bootstrap values of C; this never gives a lower limit than the mean of C alone (`src/lastlightout/s9.py`). k are all selected stars, also those whose dim was measured outside the range. The sentence says: **a single dim of box or fast-fall shape that begins and ends within the 5.5 years of data, in stars with parallax over error > 10 and RUWE < 1.4 in the catalogue, averaged over a log-uniform mix of depths and durations in the headline range**; the limit for the least favourable cell stands in the same sentence. Duration is the time from the first to the last moment below the normal level, depth the loss in G magnitude at the faintest moment. The limit does not hold for a symmetric dim whose width at half depth is 300-1,200 d: 37 % of these are recovered, against 83 % if that is the total length (950 development stars, D015). Of the two shapes, and of the two counts with and without missing RUWE, each with its own N, k and C, the weaker limit is quoted.
+- *Second:* the same limit per star-year. It is not the headline divided by 5.5 years: it takes the completeness over all starts, and as time the 2,005 days of data plus the duration of the dim. The open files get a limit of their own, marked as **not blind**. No limit is computed from open and test files together (D015).
 - *Table of the survivors* of open and test files with labels and, where they exist, light curves of other surveys.
-- *Rate:* only if the lower 95 % bound of the purity exceeds one half.
+- *Not in the 95 %:* systematic errors of planting and of judging.
+- *Rate:* only if more stars are selected than random order allows (probability below 5 % at the upper end of its interval) and the lower end of the two-sided 95 % interval of the purity exceeds one half. That takes at least six judged stars: with five of five it is 0.48.
 
 Forecast for the test files, 1.37 million stars after the neighbour cut (cautious count 1.18), L >= 5, weaker shape [E]:
 
@@ -97,18 +98,18 @@ Forecast for the test files, 1.37 million stars after the neighbour cut (cautiou
 | The same, least favourable cell (fast fall, 0.2 mag, 300 d, 64 %) | 3 (4) | 5 (6) | 7 (8) | 10 (12) | 12 (14) |
 
 ## 9. Comparison with published work
-The reference is the search of ZTF light curves for dimming main-sequence stars (Tzanidakis et al. 2025, [arXiv:2508.03964](https://arxiv.org/abs/2508.03964)).
+The reference is the search of ZTF light curves for dimming main-sequence stars (Tzanidakis et al. 2025, ApJ 991, 118, [arXiv:2508.03964](https://arxiv.org/abs/2508.03964)).
 
 | | ZTF search | Here |
 |---|---|---|
-| Stars | 63 million FGK dwarfs, northern sky | main-sequence stars, 14.5 <= G < 19, whole sky, 10 % sample |
-| Result | 81 candidates, 3-2,000 d, mostly 10-50 % deep; no rate or limit is given | limit on the share of stars, with completeness |
-| Completeness | measured for the automatic score; not for the later cuts and the visual selection | measured for the whole selection |
+| Stars | 63 million FGK dwarfs, declination above -30 degrees (their Sect. 2) | main-sequence stars, 14.5 <= G < 19, whole sky, 10 % sample |
+| Result | 81 candidates, 3-2,000 d, mostly 10-50 % deep (their Sect. 4.1, Fig. 6); no rate or limit is given | limit on the share of stars, with completeness |
+| Completeness | measured for the automatic score; not for the later cuts and the visual selection (their Sect. 3.5, 3.6) | measured for the whole selection |
 | Range covered (their Fig. 5, read by eye [E]) | efficiency near 1 above 40 % depth and 50 d; 0.5-0.7 at 24-30 %; 0.1-0.2 at 17 % and 100-300 d; the figure ends near 400 d | 17-37 % (0.2-0.5 mag), 300-1,200 d |
 
 - **What is new is the range:** shallow and long dims, where that search is insensitive or shows no efficiency.
 - *Same axes:* our recovery is shown against depth in flux and duration, beside the ranges of their figure.
-- *Same objects:* the recovery of dims with the depth and duration of their candidates in our range is given, and the number of such dims expected in our sample if they were found completely (a lower bound) [E]. About nine candidates are 17-37 % deep and last 300 d or longer (their Fig. 6, counted by eye), or 0.14 per million before any correction. The limit will therefore probably lie above the true share: it excludes a large hidden population and does not measure the population.
+- *Same objects:* the recovery of dims with the depth and duration of their candidates in our range is given, and the number of such dims expected in our sample if they were found completely (a lower bound) [E]. Nine of the 81 candidates are 0.2-0.5 mag deep and last 300-1,200 d (read from the vector graphic of their Fig. 6; the published list has neither depth nor duration): **0.14 per million (0.07-0.27)** before any correction. Two of the nine carry a bar of depth, which marks stars with several dips; without them it is seven, 0.11 per million (0.04-0.23). The figure has such bars on 26 stars, the published list has 20 with several dips; this difference is unexplained. Eight candidates lie in our open and test files, five of them in the population by their catalogue values (`experiments/S9/ztf.json`). If the true share is near these values, the limit lies above it: it then excludes a much larger hidden population and does not measure the actual one.
 - An unreviewed [draft](https://github.com/wintermute422/gaia-dr4-fgk-dimming-search) gives a limit of 0.019 % for 21,187 quiet nearby stars at 100-300 d. It is cited; no factor between the two numbers is claimed, since populations and selection differ. The plan before D014 required a factor of ten.
 
 ## 10. Steps
@@ -130,8 +131,8 @@ The order within steps 6 and 7 is fixed, and nothing is changed after the surviv
 ## 11. End points
 - **31 December:** fewer than 3 million population stars, or the number published by others. With 4.3 (3.7) million stars the first is not met.
 - **End point 2 (latest 20 January), on the decision sample:**
-  - recovery below 50 % at 0.3 mag and 300 d **for either of the two shapes, over all starts**, where recovered means *selected at any depth and duration*;
-  - more than 5 unexplained stars per million as a plain count, at any measured depth and duration: **12 or more in 2.3 million** (11 in 2.0; fixed from the star count before the survivors are opened). At a true rate of 5.7 per million this ends the project with a chance of 66 %, at 2.8 with 3 %;
+  - recovery below 50 % at 0.3 mag and 300 d **for either of the two shapes, over all starts**, where recovered means *selected at any depth and duration*; the measured value decides, not its interval;
+  - more than 5 unexplained stars per million as a plain count, at any measured depth and duration: **12 or more in 2.3 million** (11 in 2.0). The number is the smallest whole one above 5 per million times the stars with RUWE after the neighbour cut, computed and committed before the survivors are opened (`s9_limit.py ending`); undecidable stars without an explained label count. At a true rate of 5.7 per million this ends the project with a chance of 66 %, at 2.8 with 3 %;
   - from five judged stars on, more than half judged artefacts (jump or flat); undecidable ones are not counted as judged. The condition can decide at 5 to 11 judged stars only; from 12 unexplained stars on the count ends the project anyway.
 - **Which of these can happen:** recovery only if the completeness on the open files is clearly lower than in T016 (62 and 55 % at 0.3 mag and 300 d over all starts); purity only between 5 and 11 judged stars; the count of unexplained stars is the real test. Chance order alone practically never produces 12 stars [E].
 - **Differences from D012:** recorded in D013 and D014. The 3 million include development and open files; the final number rests on 1.37 million (1.18) stars of the test files.
