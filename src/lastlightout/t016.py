@@ -46,6 +46,7 @@ from . import runstat as RS, t012 as T, t013 as U, t015 as V
 COUNTED = (RS.TOO_FEW, RS.NO_RUN, RS.RUN)
 CONVENTIONS = ("all_starts", "fully_inside")
 SHAPES = ("box", "fast_fall")
+GAUSSIAN = 2                                # shape number beside those of SHAPES, used by T020 only
 KINDS = ("selected", "right_bin", "lost_median_outside")    # of the recovered dims, last axis of ``hits``
 COUNTS = ("_any", "_in_bin")                # what k counts in the limits, order of KINDS
 FALL = 0.1                                  # share of the duration in which fast_fall gets faint
@@ -153,6 +154,8 @@ def _profile(shape, u, depth):
     """Depth in mag at the share ``u`` of the duration."""
     if shape == 0:
         return depth
+    if shape == GAUSSIAN:                   # in flux; the duration is the full width at half maximum
+        return -2.5 * np.log10(1.0 - (1.0 - 10.0 ** (-0.4 * depth)) * 0.5 ** (4.0 * (u - 0.5) ** 2))
     return depth * (u / FALL if u < FALL else (1.0 - u) / (1.0 - FALL))
 
 
@@ -163,7 +166,8 @@ def error_ratio(curve, g, depth):
 
 @njit(cache=True, error_model="numpy")
 def plant(off, t, g, eg, ntr, med, table, edges, host, start, dur, depth, shape, cx, cy, outlier):
-    """Series of the hosts ``host`` with one dim each: (offsets, t, g, eg, ntr)."""
+    """Series of the hosts ``host`` with one dim each: (offsets, t, g, eg, ntr). A Gaussian acts on
+    the whole series; ``start`` and ``dur`` are the first half-depth time and the full width."""
     o = np.zeros(host.size + 1, np.int64)
     for i, s in enumerate(host):
         o[i + 1] = o[i] + off[s + 1] - off[s]
@@ -181,7 +185,7 @@ def plant(off, t, g, eg, ntr, med, table, edges, host, start, dur, depth, shape,
         for v in range(a, b):
             j = o[i] + v - a
             T2[j], G2[j], E2[j], N2[j] = t[v], g[v], eg[v], ntr[v]
-            if not start[i] <= t[v] <= start[i] + dur[i]:
+            if shape != GAUSSIAN and not start[i] <= t[v] <= start[i] + dur[i]:
                 continue
             m = _profile(shape, (t[v] - start[i]) / dur[i], depth[i])
             f = 10.0 ** (-0.4 * m)

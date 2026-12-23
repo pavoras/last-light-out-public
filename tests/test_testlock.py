@@ -589,6 +589,7 @@ ALLOW = {
         scripts/t016_forecast.py:load_hosts read_text
         scripts/t016_forecast.py:limit read_text
         scripts/t019_rules.py:load_config read_text
+        scripts/t020_gauss.py:load_config read_text
         src/lastlightout/detect.py:load_config open
         src/lastlightout/f3run.py:load_config open
         src/lastlightout/runstat.py:load_rule open

@@ -1,0 +1,22 @@
+{
+  "experiment": "T020",
+  "description": "Completeness of the run statistic for the Gaussian dim of the published search, in the hosts of T016 (design only)",
+  "_notes": [
+    "Hosts, treatment of the errors, levels, run statistic and bootstrap are those of T016; the rule on faint visits is that of T019.",
+    "Gaussian: dip in flux with this peak depth (given in mag) and full width at half maximum, on the whole series. Box and fast fall of T016: total duration = full width.",
+    "centres: dims per host and width, one uniform centre in each of as many equal parts of the star's own time span (first to last usable visit); the same for all depths and shapes.",
+    "quiet_sunlike: colour as observed and robust scatter as in T017; quiet_sunlike_hosts is the number found there and must be met.",
+    "stars_million: comparable stars in the test files (T018 with a neighbour cut of 5 arcsec, T017 before it)."
+  ],
+  "seed": "LLO-T020-2026-12-23",
+  "full_widths_d": [100.0, 200.0, 300.0, 500.0, 700.0, 1000.0],
+  "depths_mag": [0.11, 0.2, 0.3, 0.4, 0.5],
+  "centres": 64,
+  "max_faint_out": 1,
+  "quiet_sunlike": {"bp_rp": [0.5, 1.5], "max_scatter_mag": 0.021714},
+  "quiet_sunlike_hosts": 556,
+  "limit_width_d": 300.0,
+  "limit_depths_mag": [0.2, 0.3],
+  "stars_left": [0, 1, 2, 3],
+  "stars_million": [0.66, 0.75]
+}
