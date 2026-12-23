@@ -2,9 +2,15 @@ import ast
 import collections
 import hashlib
 import json
+import re
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
+import numpy as np
+import numpy as np
+import numpy as np
 import pytest
 
 from lastlightout import testlock as L
@@ -74,37 +80,82 @@ def test_missing_or_changed_list_raises(tmp_path, monkeypatch):
         L.roles.cache_clear()
 
 
+# ------------------------------------------------------------------ source ids
+def test_ranges_and_ids():
+    lo, hi, paths, test = L.ranges()
+    assert len(paths) == 3282 and (lo <= hi).all() and (hi[:-1] < lo[1:]).all()
+    assert {p for p, t in zip(paths, test) if t} == set(BY_ROLE["test"])
+    t, o = int(np.flatnonzero(test)[0]), int(np.flatnonzero(~test)[0])
+    L.require_open_ids([lo[o], hi[o]])
+    L.require_open_ids([])
+    L.require_open_ids([1, 2**62])                  # outside the sample
+    for ids in ([lo[t]], [hi[t]], np.array([lo[o], hi[t]], np.uint64), [[lo[o]], [lo[t]]]):
+        with pytest.raises(L.LockedFile):
+            L.require_open_ids(ids)
+    for ids in ([1.5], ["1"], np.array([2**63], np.uint64)):
+        with pytest.raises(L.UnknownFile):
+            L.require_open_ids(ids)
+
+
+def test_single_source_fetches_refuse_test_stars(monkeypatch, tmp_path):
+    from lastlightout import archive, f1fetch
+    import t015_lookup
+    lo, _, _, test = L.ranges()
+    sid = int(lo[test][0])
+    monkeypatch.setattr(archive, "request", lambda *a, **k: pytest.fail("request sent"))
+    monkeypatch.setattr(archive, "tap_sync", lambda *a, **k: pytest.fail("query sent"))
+    monkeypatch.setattr(f1fetch, "load_ids", lambda *a, **k: np.array([sid]))
+    monkeypatch.setattr(f1fetch, "is_held_out", lambda ids: np.zeros(len(ids), bool))
+    for call in (lambda: archive.datalink_epoch([sid]),
+                 lambda: f1fetch.run_fetch("sources.parquet", str(tmp_path / "out")),
+                 lambda: t015_lookup.query("source_id", "vari_summary", [sid], [], True)):
+        with pytest.raises(L.LockedFile):
+            call()
+
+
 # ------------------------------------------------------------------ lock file
 def git(root, *args):
     return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", *args],
                           cwd=root, check=True, capture_output=True, text=True).stdout.strip()
 
 
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    """Temporary repository: frozen code and thresholds, then a committed lock."""
-    L.roles()                                      # from the real lists
-    monkeypatch.setattr(L, "ROOT", tmp_path)
-    for name, text in (("src/a.py", "A = 1\n"), ("scripts/b.py", "B = 1\n"), ("cfg.json", "{}\n")):
-        (tmp_path / name).parent.mkdir(exist_ok=True)
-        (tmp_path / name).write_bytes(text.encode())
-    git(tmp_path, "init", "-q")
-    git(tmp_path, "add", ".")
-    git(tmp_path, "commit", "-qm", "code")
-    commit = git(tmp_path, "rev-parse", "HEAD")
-    doc = {"format": L.LOCK_FORMAT, "commit": commit, "code_sha256": L.code_sha256(commit), "thresholds": "cfg.json",
-           "thresholds_sha256": hashlib.sha256(b"{}\n").hexdigest()}
+    """Temporary repository: frozen code and inputs (one of them outside), then a committed lock."""
+    L.roles(), L.ranges()                          # from the real lists
+    root = tmp_path / "repo"
+    monkeypatch.setattr(L, "ROOT", root)
+    monkeypatch.setattr(L, "_caller", lambda: "scripts/b.py")
+    monkeypatch.setattr(L, "_CHECKED", {})
+    for name, text in (("src/a.py", "A = 1\n"), ("scripts/b.py", "B = 1\n"), ("cfg.json", "{}\n"), ("other.json", "[]\n")):
+        (root / name).parent.mkdir(exist_ok=True, parents=True)
+        (root / name).write_bytes(text.encode())
+    outside = tmp_path / "cuts.csv"
+    outside.write_bytes(b"path,cell\n")
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "code")
+    commit = git(root, "rev-parse", "HEAD")
+    doc = {"format": L.LOCK_FORMAT, "commit": commit, "code_sha256": L.code_sha256(commit),
+           "inputs": {"cfg.json": sha(b"{}\n"), str(outside): sha(b"path,cell\n")}}
 
     def write(add=True, **change):
-        (tmp_path / "lock.json").write_text(json.dumps({**doc, **change}))
+        L._CHECKED.clear()
+        (root / "lock.json").write_text(json.dumps({**doc, **change}))
         if add:
-            git(tmp_path, "add", "lock.json")
-            git(tmp_path, "commit", "-qm", "lock", "--allow-empty")
-        return tmp_path / "lock.json"
-    return tmp_path, write
+            git(root, "add", "lock.json")
+            git(root, "commit", "-qm", "lock", "--allow-empty")
+        return root / "lock.json"
+    write.doc, write.outside = doc, outside
+    return root, write
 
 
 def refused(lock, match=None):
+    L._CHECKED.clear()                             # as a new process
     with pytest.raises(L.LockError, match=match):
         L.require_open(TEST, lock=lock)
 
@@ -118,12 +169,34 @@ def test_valid_lock_opens(repo, monkeypatch):
     lock = write()
     L.require_open(TEST, lock=lock)
     L.require_open(TEST, lock="lock.json")         # relative to the repository
+    lo, _, _, test = L.ranges()
+    L.require_open_ids([lo[test][0]], lock=lock)
     with pytest.raises(L.LockedFile):
         L.require_open(TEST)                       # never without the argument
+    with pytest.raises(L.LockedFile):
+        L.require_open_ids([lo[test][0]])
     monkeypatch.setenv("GIT_DIR", str(root / "elsewhere"))
+    L._CHECKED.clear()
     L.require_open(TEST, lock=lock)
     with pytest.raises(L.UnknownFile):
         L.require_open("x.parquet", lock=lock)
+
+
+def test_openings_are_recorded_first(repo, monkeypatch):
+    root, write = repo
+    lock = write()
+    L.require_open(OPEN, lock=lock)
+    assert not (root / L.LOG).exists()             # open files are not recorded
+    L.require_open(TEST, lock=lock)
+    L.require_open(Path(TEST).name, lock=lock)     # once per process
+    head, line = (root / L.LOG).read_text().splitlines()
+    assert head + "\n" == L.LOG_HEADER
+    assert line.split(",")[1:] == [TEST, sha(lock.read_bytes()), "scripts/b.py"]
+    L._CHECKED.clear()                             # the next process
+    L.require_open(TEST, lock=lock)
+    assert len((root / L.LOG).read_text().splitlines()) == 3
+    monkeypatch.setattr(L, "LOG", "src")           # a folder: cannot be written
+    refused(lock, "recorded")
 
 
 def test_edited_lock_is_refused(repo):
@@ -135,9 +208,11 @@ def test_edited_lock_is_refused(repo):
     refused(lock, "differs")
 
 
-@pytest.mark.parametrize("change", [{"format": "x"}, {"commit": "HEAD"}, {"commit": "0" * 40}, {"code_sha256": "0" * 64},
-                                    {"thresholds": "no.json"}, {"thresholds": "../x"}, {"thresholds_sha256": "0" * 64},
-                                    {"force": "yes"}, {"thresholds": 1}])
+@pytest.mark.parametrize("change", [
+    {"format": "x"}, {"commit": "HEAD"}, {"commit": "0" * 40}, {"code_sha256": "0" * 64}, {"force": "yes"},
+    {"inputs": {}}, {"inputs": "cfg.json"}, {"inputs": {"cfg.json": 1}}, {"inputs": {"no.json": "0" * 64}},
+    {"inputs": {"cfg.json": "0" * 64}}, {"inputs": {"../cuts.csv": sha(b"path,cell\n")}},
+    {"inputs": {"./cfg.json": sha(b"{}\n")}}, {"inputs": {"C:/none/x.csv": "0" * 64}}])
 def test_wrong_content_is_refused(repo, change):
     refused(repo[1](**change))
 
@@ -151,6 +226,26 @@ def test_later_change_is_refused(repo, name):
     git(root, "add", name)
     git(root, "commit", "-qm", "later")
     refused(lock)
+
+
+def test_changed_input_outside_is_refused(repo):
+    lock = repo[1]()
+    repo[1].outside.write_bytes(b"path,cell\nx,1\n")
+    refused(lock, "differs from the lock")
+
+
+def test_settings_come_from_the_lock(repo):
+    root, write = repo
+    lock = write()
+    L.settings(None, "anything")                   # no lock, no test file: nothing to compare
+    L.settings(lock, "cfg.json", root / "cfg.json", write.outside)
+    assert L.open_lock(lock).read("cfg.json") == b"{}\n"
+    for other in ("other.json", root / "other.json", root.parent / "x.csv", None):
+        with pytest.raises(L.LockError, match="not an input"):
+            L.settings(lock, "cfg.json", other)
+    (root / "cfg.json").write_text("[1]")          # changed during the run
+    with pytest.raises(L.LockError, match="differs"):
+        L.settings(lock, "cfg.json")
 
 
 def test_commit_of_another_branch_is_refused(repo):
@@ -168,6 +263,18 @@ def test_lock_outside_the_repository_is_refused(repo, tmp_path_factory):
     refused(other, "outside")
 
 
+def test_other_callers_are_refused(tmp_path):
+    """This test file, a script elsewhere and ``python -c`` are not programs of src/ or scripts/."""
+    with pytest.raises(L.LockError, match="programs of src"):
+        L.require_open(TEST, lock="lock.json")
+    code = (f"import sys; sys.path.insert(0, {str(ROOT / 'src')!r})\nfrom lastlightout import testlock as L\n"
+            f"try:\n    L.require_open({TEST!r}, lock='lock.json')\nexcept L.LockError as e:\n    print(e)\n")
+    (tmp_path / "x.py").write_text(code)
+    for args in (["-c", code], [str(tmp_path / "x.py")]):
+        out = subprocess.run([sys.executable, *args], capture_output=True, text=True, cwd=ROOT).stdout
+        assert "programs of src/ and scripts/" in out
+
+
 # ------------------------------------------------------------------ readers stop before the first byte
 def test_readers_refuse_a_test_file(tmp_path):
     import s2_batch as B
@@ -179,100 +286,370 @@ def test_readers_refuse_a_test_file(tmp_path):
     import s2p2 as P2
     import s2p3 as P3
     import t012
-    from lastlightout import vproduct as VP
+    from lastlightout import sample, vproduct as VP
     stem = Path(TEST).stem
     path = tmp_path / f"{stem}.parquet"            # does not exist: any attempt to open it is another error
-    job = {"path": str(path), "want": {}}
+    job = {"path": str(path), "want": {"input_sha256": "", "config_sha256": VP.config_sha256(VP.load_config(P1.CONFIG))}}
     unit = {"stem": stem, "name": path.name, "files": {f"{stem}.dev.s2acc.npz": ""}}
     for call in (lambda: J2.compute(job), lambda: P1.compute(job), lambda: P2.compute(job), lambda: P3.compute(job),
                  lambda: J.load_j1(tmp_path / f"{stem}.j1.npz"), lambda: VP.read_rows(path), lambda: VP.read_v(tmp_path, stem, "dev"),
-                 lambda: J.output_meta_if_complete(tmp_path / f"{stem}.j1.npz", {}), lambda: P1.find_shard(tmp_path, path.name),
+                 lambda: J.output_meta_if_complete(tmp_path / f"{stem}.j1.npz", {}),
                  lambda: VP.encode_paths([path], {}, tmp_path),
                  lambda: B.read_v_verified(tmp_path, stem, "dev", dict.fromkeys(B.v_names(stem, "dev"), "")),
                  lambda: B.shard_stamps(tmp_path, "J2", [unit]), lambda: t012.read_scores(tmp_path, stem, {f"{stem}.dev.b.parquet": ""}, ""),
                  lambda: M2.merge_dev_acc({"shards": [unit], "j2_dir": tmp_path}),
-                 lambda: M3._read({"j3_files": {stem: {}}}, stem),
-                 lambda: list(P2.read_histograms(tmp_path, {stem: {}}, {}))):
+                 lambda: M3._read({"j3_dir": tmp_path, "j3_files": {stem: {f"{stem}.dev.j3.npz": ""}}}, stem),
+                 *(lambda f=f, k=k: f(path, **k) for f in (sample.read, sample.table, sample.arrays, sample.doc)
+                   for k in ({}, {"total": True})),
+                 lambda: sample.shard(path), lambda: sample.shard(path, stream=True), lambda: sample.rows(path)):
         with pytest.raises(L.LockedFile):
             call()
     r = J.process_shard({**job, "want": {"code_sha256": J.code_sha256()}, "min_free_bytes": 0})
     assert r["status"] == "failed" and "LockedFile" in r["error"]
+
+
+def test_content_under_another_name_is_refused(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from lastlightout import sample, vproduct as VP
+    lo, _, _, test = L.ranges()
+    for part, bad in ((~test, False), (test, True)):
+        ids = lo[part][:3]
+        for stem in (Path(OPEN).stem, "all"):
+            pq.write_table(pa.table({"source_id": ids}), tmp_path / f"{stem}.parquet")
+            VP.save_npz_det(tmp_path / f"{stem}.npz", {"sid": ids}, {})
+            for call in (lambda: sample.table(tmp_path / f"{stem}.parquet", total=stem == "all"),
+                         lambda: sample.arrays(tmp_path / f"{stem}.npz", total=stem == "all")):
+                if bad:
+                    with pytest.raises(L.LockedFile):
+                        call()
+                else:
+                    call()
+    with pytest.raises(L.UnknownFile):
+        sample.table(tmp_path / "all.parquet")     # a run-level table is named as such
+
+
+def test_folder_walks_skip_test_files(tmp_path):
+    import s2_j1 as J
     done = tmp_path / "results" / "s1y-0001"
     done.mkdir(parents=True)
-    (done / path.name).write_bytes(b"closed")
-    (done / "result.json").write_text(json.dumps({"files": {path.name: {"sha256": "0"}}}))
-    with pytest.raises(L.LockedFile):
-        J.discover(tmp_path / "results", None, no_files_check=True)
+    names = [Path(p).name for p in (TEST, OPEN)]
+    for n in names:
+        (done / n).write_bytes(b"closed")
+    (done / "result.json").write_text(json.dumps({"files": {n: {"sha256": "0"} for n in names}}))
+    (tmp_path / "files.txt").write_text(f"{OPEN}\n{TEST}\n")
+    for kw in ({"no_files_check": True}, {"files_list": tmp_path / "files.txt"}):
+        found, rep = J.discover(tmp_path / "results", **kw)
+        assert [f["name"] for f in found] == [names[1]] and rep["test_files_skipped"] == 1
+        assert rep["missing_from_files_list"] == rep["not_in_files_list"] == 0
+    assert L.skip_test(names) == ([names[1]], 1)
 
 
-# ------------------------------------------------------------------ no reader without the lock
-READERS = {"read_table", "read_parquet", "ParquetFile", "ParquetDataset", "read_row_group", "read_schema", "read_metadata",
-           "scan_parquet", "parquet_scan", "read_drop_holdout", "read_table_rows", "load_npz", "load_npz_bytes", "read_parquet_bytes",
-           "read_verified", "read_bytes_retry"}
-MODULES = {"duckdb", "polars", "fastparquet", "pyarrow.dataset"}
-FOLDERS = ("pool/results", "pool/s2", "fetch_reduce.json", "EpochPhotometry_", "*.parquet")
-GUARDS = {"require_open"}
-POOL = "download and reduction job: must run for test files, shows nothing; writes open rows, counts and hashes"
-CALLER = "bytes or path given by a caller that holds the lock"
-MODEL = "reads the noise model, no shard"
-TOTAL = "table over all files of a run whose per-file inputs passed the lock"
-SOURCES = "single sources fetched by number, no archive file"
-SPEED = "throughput test on archive files, finished: writes counts and timings"
-INDEX = "file index from footers"
-ALLOW = {
-    "src/lastlightout/pool/fetchreduce.py": POOL, "src/lastlightout/pool/ingest.py": POOL,
-    "src/lastlightout/pool/inputs.py": POOL,
-    "src/lastlightout/f3.py": "decoder used by the download job; its other callers hold the lock",
-    "src/lastlightout/f3run.py": SPEED,
-    "src/lastlightout/s0index.py": INDEX,
-    "scripts/s1_draw.py:load_index": INDEX, "scripts/s2_bench.py": "synthetic table",
-    **{f"scripts/s2_batch.py:{f}": CALLER for f in ("read_verified", "load_npz_bytes", "read_parquet_bytes")},
-    "src/lastlightout/vproduct.py:load_npz": CALLER,
-    "src/lastlightout/vproduct.py:read_table_rows": "body of read_rows, which holds the lock; used alone for a synthetic table",
-    "scripts/s2_batch.py:load_model_npz": MODEL, "scripts/s2_m3.py:compute": MODEL,
-    "scripts/t015_lookup.py": TOTAL, "scripts/t019_rules.py": TOTAL,
-    **{f"scripts/t016_forecast.py:{f}": TOTAL for f in ("read_sample", "fetch", "load_hosts", "limit")},
-    "src/lastlightout/f1fetch.py": SOURCES, "scripts/f1_recover.py": SOURCES,
-}
+# ------------------------------------------------------------------ rehearsal of the chain with a lock
+def test_chain_with_a_lock_in_a_temporary_repository(tmp_path):
+    import pyarrow.parquet as pq
+    from lastlightout import synth
+    root, results = tmp_path / "repo", tmp_path / "results"
+    skip = shutil.ignore_patterns("__pycache__", "*.nbi", "*.nbc")
+    for d in ("src", "scripts", "experiments/S2", "experiments/S3"):
+        shutil.copytree(ROOT / d, root / d, ignore=skip)
+    paths = sorted([S1, OPEN, TEST])
+    lines, files = ["path,sid_min,sid_max,role"], {}
+    (results / "job").mkdir(parents=True)
+    d = synth.make_rows(n_sources=700, seed=5, n_cells=18, rows_per_source=40.0)
+    tab = synth.to_table(d)
+    sid = d["source_id"]
+    cut = np.array_split(np.unique(sid), len(paths))
+    for p, ids in zip(paths, cut):
+        f = results / "job" / Path(p).name
+        a, b = np.searchsorted(sid, ids[0]), np.searchsorted(sid, ids[-1], "right")
+        pq.write_table(tab.slice(a, b - a), f, compression="zstd")
+        lines.append(f"{p},{ids[0]},{ids[-1]},{L.role(p)}")
+        files[f.name] = {"size": f.stat().st_size, "sha256": sha(f.read_bytes())}
+    (results / "job" / "result.json").write_text(json.dumps({"files": files}))
+    pins = {L.LISTS["s1"]: f"{S1}\n", L.LISTS["all"]: "".join(f"{p}\n" for p in paths), L.RANGES: "\n".join(lines) + "\n"}
+    code = (root / "src/lastlightout/testlock.py").read_text(encoding="utf-8")
+    for (rel, old), text in pins.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_bytes(text.encode())
+        assert old in code
+        code = code.replace(old, sha(text.encode()))
+    (root / "src/lastlightout/testlock.py").write_bytes(code.encode())
+    listed = tmp_path / "files.txt"
+    listed.write_bytes("".join(f"{p}\n" for p in paths).encode())
+    cuts = tmp_path / "cuts.csv"
+    cuts.write_bytes(b"path,cell\n" + f"{OPEN},1\n".encode())
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "code")
+
+    def run(out, *extra):
+        r = subprocess.run([sys.executable, "-B", str(root / "scripts/s2_chain.py"), "--root", str(tmp_path / out), "--results",
+                            str(results), "--files-list", str(listed), "--workers", "2", "--threads", "1", "--min-free-gb", "0",
+                            "--continue-on-failed-checks", *extra], capture_output=True, text=True, cwd=root)
+        man = json.loads((tmp_path / out / "chain_manifest.json").read_text())
+        return r, man
+    stem = Path(TEST).stem
+    # without a lock the test file is left out
+    r, man = run("open", "--cut-cells", str(cuts), "--to", "J1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert man["steps"][0]["done"] == 2 and not list((tmp_path / "open").rglob(f"{stem}*"))
+    # with a lock the whole chain runs on all three
+    commit = git(root, "rev-parse", "HEAD")
+    show = json.loads(subprocess.run([sys.executable, "-B", "-c", (
+        f"import sys, json; sys.path.insert(0, {str(root / 'src')!r})\nfrom lastlightout import testlock as L\n"
+        f"print(json.dumps(L.code_sha256({commit!r})))")], capture_output=True, text=True, check=True).stdout)
+    inside = [p.relative_to(root).as_posix() for d in ("S2", "S3") for p in (root / "experiments" / d).rglob("*.json")]
+    key = {"format": L.LOCK_FORMAT, "commit": commit, "code_sha256": show, "inputs": {
+        **{p: sha((root / p).read_bytes().replace(b"\r\n", b"\n")) for p in inside},
+        **{str(p): sha(p.read_bytes()) for p in (listed, cuts)}}}
+    (root / "lock.json").write_text(json.dumps(key))
+    r, man = run("early", "--cut-cells", str(cuts), "--lock", "lock.json")
+    assert r.returncode == 2 and "not committed" in man["steps"][0]["error"]
+    git(root, "add", "lock.json")
+    git(root, "commit", "-qm", "lock")
+    r, man = run("other", "--no-cut-cells", "--lock", "lock.json")
+    assert r.returncode == 2 and "not an input of the lock" in man["steps"][0]["error"]
+    assert not (root / L.LOG).exists()
+    r, man = run("all", "--cut-cells", str(cuts), "--lock", "lock.json")
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert [s["status"] for s in man["steps"]] == ["ok"] * 7 and man["steps"][0]["done"] == 3
+    log = [x.split(",") for x in (root / L.LOG).read_text().splitlines()[1:]]
+    assert log and {x[1] for x in log} == {TEST} and {x[2] for x in log} == {sha((root / "lock.json").read_bytes())}
+    assert all(x[3].startswith("scripts/s2_") for x in log)
 
 
-def called(node):
-    f = node.func
-    return f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
+# ------------------------------------------------------------------ no reader beside sample.py
+READERS = {"read_table", "read_pandas", "read_parquet", "ParquetFile", "ParquetDataset", "read_row_group", "read_row_groups",
+           "iter_batches", "read_schema", "read_metadata", "scan_parquet", "parquet_scan", "open_dataset", "read_drop_holdout",
+           "read_table_rows", "load_npz", "read_bytes_retry", "reduce_file", "read_csv", "read_json", "read_pickle",
+           "read_feather", "read_hdf", "read_orc", "read_fwf", "read_excel", "read_bytes", "read_text", "ZipFile", "genfromtxt",
+           "loadtxt", "fromfile", "memmap", "memory_map", "mmap", "open_file", "DictReader", "copyfileobj"}
+LOADERS = {"np", "numpy", "pickle", "joblib", "marshal"}
+MODULES = {"duckdb", "polars", "fastparquet", "pyarrow.dataset", "dask", "vaex", "h5py", "sqlite3", "pickle", "joblib", "shelve",
+           "marshal", "astropy.table", "linecache", "fileinput"}
+READER_MODULE = "src/lastlightout/sample.py"
 
 
-def names_reader(node):
-    """A use of a reader: any mention, so that an alias or a function passed on counts too."""
-    if isinstance(node, ast.Attribute):
-        return node.attr in READERS or (node.attr in ("load", "memmap", "fromfile") and isinstance(node.value, ast.Name)
-                                        and node.value.id in ("np", "numpy"))
-    if isinstance(node, ast.Name):
-        return node.id in READERS
-    if isinstance(node, ast.ImportFrom):
-        return node.module in MODULES or any(a.name in READERS or f"{node.module}.{a.name}" in MODULES for a in node.names)
-    if isinstance(node, ast.Import):
-        return any(a.name in MODULES for a in node.names)
-    return False
+def reader(n):
+    """Name of the reader that a node mentions, else None. Any mention counts, so that an alias
+    or a function passed on is seen too; ``open`` for writing and ``json.load`` of an open file do not."""
+    if isinstance(n, ast.Attribute):
+        of = n.value.id if isinstance(n.value, ast.Name) else ""
+        if n.attr in READERS or (n.attr == "load" and of in LOADERS):
+            return n.attr
+        return "open" if n.attr == "open" and not getattr(n, "writes", False) else None
+    if isinstance(n, ast.Name):
+        return n.id if n.id in READERS or (n.id == "open" and not getattr(n, "writes", False)) else None
+    if isinstance(n, ast.Constant) and isinstance(n.value, str):
+        return n.value if getattr(n, "looked_up", False) and n.value in READERS | {"open", "load"} else None
+    if isinstance(n, ast.ImportFrom):
+        every = [n.module or "", *(f"{n.module}.{a.name}" for a in n.names)]
+        return next((x for x in every if x in MODULES or x.split(".")[0] in MODULES), None) or next(
+            (a.name for a in n.names if a.name in READERS or (a.name == "load" and n.module in LOADERS)), None)
+    if isinstance(n, ast.Import):
+        return next((a.name for a in n.names if a.name in MODULES or a.name.split(".")[0] in MODULES), None)
+    return None
 
 
-def unlocked(tree):
-    """Outermost functions ("<module>" for the rest) that use a reader with no guard on an earlier line."""
-    out = []
-    units, rest = [], []
+def mark(tree):
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        f = n.func
+        if isinstance(f, ast.Name) and f.id == "getattr" and len(n.args) > 1:
+            n.args[1].looked_up = True
+        if "open" in (getattr(f, "attr", ""), getattr(f, "id", "")):
+            first = isinstance(f, ast.Attribute) and not (isinstance(f.value, ast.Name) and f.value.id in ("io", "gzip", "bz2", "lzma"))
+            mode = [k.value for k in n.keywords if k.arg == "mode"] or n.args[0 if first else 1:][:1]
+            f.writes = bool(mode) and isinstance(mode[0], ast.Constant) and isinstance(mode[0].value, str) and bool(
+                re.fullmatch(r"[rbt+]*[wxa][bt]*", mode[0].value))
+
+
+def readers(tree):
+    """{outermost function, or "<module>": names of the readers it uses}."""
+    mark(tree)
+    out, units = collections.defaultdict(set), []
     for n in tree.body:
         if isinstance(n, ast.ClassDef):
-            units += [(f"{n.name}.{getattr(m, 'name', '')}", [m]) for m in n.body]
-        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            units.append((n.name, [n]))
+            units += [(f"{n.name}.{getattr(m, 'name', '')}", m) for m in n.body]
         else:
-            rest.append(n)
-    for name, nodes in [*units, ("<module>", rest)]:
-        every = [m for n in nodes for m in ast.walk(n)]
-        reads = [m.lineno for m in every if names_reader(m)]
-        guards = [m.lineno for m in every if isinstance(m, ast.Call) and called(m) in GUARDS]
-        if reads and not (guards and min(guards) < min(reads)):
-            out.append(name)
-    return out
+            units.append((n.name if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) else "<module>", n))
+    for name, n in units:
+        for m in ast.walk(n):
+            if (r := reader(m)):
+                out[name].add(r)
+    return dict(out)
+
+
+# {reason: functions with the readers they may use}
+ALLOW = {
+    "single stars fetched by number; ids pass require_open_ids": """
+        scripts/f1_fetch.py:main open
+        scripts/f1_recover.py:check_plan open
+        scripts/f1_recover.py:validate_batch open
+        scripts/f1_recover.py:load_epochs open read_parquet
+        scripts/f1_recover.py:load_weights open
+        scripts/f1_recover.py:main open read_parquet
+        scripts/f1_select.py:main open
+        src/lastlightout/f1fetch.py:update_meta open
+        src/lastlightout/f1fetch.py:load_ids read_parquet
+        src/lastlightout/f1fetch.py:run_fetch open
+        """,
+    "catalogue queries and published tables; columns derived from light curves pass require_open_ids first": """
+        scripts/f1_select.py:cached_query open
+        scripts/t011.py:<module> open
+        scripts/t011.py:get open
+        scripts/t011.py:tap read_csv
+        scripts/t011.py:member open
+        scripts/t011.py:sample ZipFile open read_csv
+        scripts/t011.py:resolve read_csv
+        scripts/t011.py:tables read_csv
+        scripts/t011.py:summary read_csv
+        src/lastlightout/archive.py:parse_tap_csv read_csv
+        """,
+    "first probes of the archive interfaces: id lists, no light curve file": """
+        scripts/phase0/datalink_probe.py:ids DictReader
+        scripts/phase0/dl_epoch.py:<module> DictReader
+        scripts/phase0/probe_lib.py:manifest open
+        scripts/phase0/tap_probe2.py:<module> DictReader
+        """,
+    "download and reduction jobs: must run for test files and show nothing; they write open rows, counts and hashes": """
+        scripts/pool_coord.py:<module> read_json
+        scripts/pool_coord.py:main read_json
+        scripts/pool_worker.py:<module> read_json
+        scripts/pool_worker.py:main read_json
+        src/lastlightout/pool/cache.py:<module> read_json
+        src/lastlightout/pool/cache.py:prepare_cache copyfileobj open read_json
+        src/lastlightout/pool/coordinator.py:<module> read_json sqlite3
+        src/lastlightout/pool/coordinator.py:move_file copyfileobj open
+        src/lastlightout/pool/coordinator.py:Coordinator.enqueue read_json
+        src/lastlightout/pool/coordinator.py:Coordinator._verify_result read_json
+        src/lastlightout/pool/fetchreduce.py:<module> read_json
+        src/lastlightout/pool/fetchreduce.py:verify_output read_drop_holdout
+        src/lastlightout/pool/fetchreduce.py:reduce_file ParquetFile read_drop_holdout read_row_group read_schema
+        src/lastlightout/pool/fetchreduce.py:_resume_records read_json
+        src/lastlightout/pool/fetchreduce.py:_take_over open
+        src/lastlightout/pool/fetchreduce.py:_Pipeline._reducer reduce_file
+        src/lastlightout/pool/fetchreduce.py:fetch_reduce open
+        src/lastlightout/pool/fetchreduce.py:verify_result read_json
+        src/lastlightout/pool/ingest.py:ingest_data open read_drop_holdout
+        src/lastlightout/pool/inputs.py:load_shard read_drop_holdout
+        src/lastlightout/pool/protocol.py:Client.request open
+        src/lastlightout/pool/protocol.py:hash_file open
+        src/lastlightout/pool/protocol.py:read_json read_text
+        src/lastlightout/pool/resources.py:<module> read_json
+        src/lastlightout/pool/resources.py:HostWrites.__init__ read_json
+        src/lastlightout/pool/worker.py:<module> read_json
+        src/lastlightout/pool/worker.py:verify_environment read_json
+        src/lastlightout/pool/worker.py:Worker.run_attempt open
+        """,
+    "settings, stamps, manifests and lists: numbers of a run and hashes, nothing of single stars": """
+        scripts/run_shares.py:main open
+        scripts/s1_draw.py:main open
+        scripts/s1_queue.py:main open
+        scripts/s2_batch.py:read_stamp read_text
+        scripts/s2_batch.py:load_chain_config read_text
+        scripts/s2_batch.py:run_units read_text
+        scripts/s2_j1.py:read_files_list read_bytes
+        scripts/s2_j1.py:discover read_text
+        scripts/s2_j1.py:load_cut_cells DictReader open
+        scripts/s2_j1.py:run read_text
+        scripts/s2_m1.py:j1_outputs read_text
+        scripts/s2_m1.py:compute read_text
+        scripts/s2p1.py:lists DictReader open read_bytes
+        scripts/s2p1.py:find_shard read_text
+        scripts/s2p1.py:confirm_lock read_text
+        scripts/s2p2.py:fit read_bytes
+        scripts/s2p2.py:context read_bytes
+        scripts/s2p2.py:confirm_lock read_text
+        scripts/s2p2.py:has_record read_text
+        scripts/s2p3.py:lists DictReader open
+        scripts/s2p3.py:derive read_bytes
+        scripts/s2p3.py:context read_bytes
+        scripts/s2p3.py:confirm_lock read_text
+        scripts/t012.py:load_config read_text
+        scripts/t012.py:compute read_text
+        scripts/t012.py:context read_text
+        scripts/t012.py:lock read_text
+        scripts/t013.py:load_config read_text
+        scripts/t013.py:compute read_text
+        scripts/t013.py:context read_text
+        scripts/t015_runs.py:load_config read_text
+        scripts/t015_runs.py:compute read_text
+        scripts/t016_forecast.py:load_config read_text
+        scripts/t016_forecast.py:model read_text
+        scripts/t016_forecast.py:t015_summary read_text
+        scripts/t016_forecast.py:read_sample read_text
+        scripts/t016_forecast.py:load_hosts read_text
+        scripts/t016_forecast.py:limit read_text
+        scripts/t019_rules.py:load_config read_text
+        src/lastlightout/detect.py:load_config open
+        src/lastlightout/f3run.py:load_config open
+        src/lastlightout/runstat.py:load_rule open
+        src/lastlightout/vproduct.py:load_config read_text
+        src/lastlightout/vproduct.py:load_medvar read_text
+        src/lastlightout/vproduct.py:load_cn read_text
+        src/lastlightout/vproduct.py:config_files read_text
+        """,
+    "file index from footers (row counts and id ranges)": """
+        scripts/s0_index.py:finalize open
+        scripts/s0_index.py:main open
+        scripts/s1_draw.py:load_index read_table
+        scripts/s1x_ranges.py:main read_bytes read_table
+        src/lastlightout/s0index.py:metadata_from_footer read_metadata
+        src/lastlightout/s0index.py:load_records open
+        """,
+    "hash of code, of settings or of a whole file, no content shown": """
+        scripts/s1_queue.py:_sha256 open
+        scripts/s1_queue.py:_checked_text open
+        scripts/s2_batch.py:chain_config_sha read_text
+        scripts/s2_j1.py:sha256_file open
+        scripts/s2_j1.py:_package_imports read_bytes
+        scripts/s2_j1.py:code_sha256 read_bytes
+        scripts/s2p1.py:committed_bytes read_bytes
+        scripts/t012.py:json_sha read_text
+        scripts/t016_forecast.py:sha read_bytes
+        src/lastlightout/vproduct.py:config_sha256 read_text
+        src/lastlightout/vproduct.py:config_sha256_raw read_bytes
+        """,
+    "moves test files by name; compares hashes, reads job records and the queue": """
+        scripts/s1x_move_tests.py:<module> sqlite3
+        scripts/s1x_move_tests.py:file_sha256 open
+        scripts/s1x_move_tests.py:plan read_text
+        """,
+    "container formats used by sample.py; read_table_rows alone only for synthetic tables": """
+        scripts/s2_bench.py:cmd_run read_table_rows
+        scripts/s2_j1.py:<module> read_bytes_retry
+        scripts/s2_j1.py:output_meta_if_complete ZipFile
+        src/lastlightout/vproduct.py:save_npz_det ZipFile
+        src/lastlightout/vproduct.py:load_npz load
+        src/lastlightout/vproduct.py:read_table_rows ParquetFile read_row_group
+        """,
+    "small result tables of a whole run in the repository": """
+        scripts/t019_rules.py:check_t016 read_csv read_text
+        """,
+    "decoder without a name of its own; called by sample.py and by the download jobs": """
+        src/lastlightout/f3.py:read_drop_holdout read_table
+        """,
+    "state of the computer": """
+        src/lastlightout/f3.py:_rss_bytes_now open
+        src/lastlightout/f3.py:_vmhwm_bytes open
+        src/lastlightout/pool/thermal.py:libre_web open
+        src/lastlightout/pool/thermal.py:power_status read_text
+        src/lastlightout/pool/worker.py:cpu_flags read_text
+        """,
+    "finished speed test on archive files: writes counts and timings (docs/TEST_FILES.md)": """
+        src/lastlightout/f3run.py:hash_file open
+        src/lastlightout/f3run.py:F3Run.process ParquetFile read_drop_holdout read_schema
+        """,
+    "the lock itself: pinned lists, frozen inputs": """
+        src/lastlightout/testlock.py:_pinned read_bytes
+        src/lastlightout/testlock.py:_on_disk read_bytes
+        src/lastlightout/testlock.py:_code_on_disk read_bytes
+        src/lastlightout/testlock.py:Lock.read read_bytes
+        """,
+}
 
 
 def sources():
@@ -280,42 +657,44 @@ def sources():
         yield p.relative_to(ROOT).as_posix(), ast.parse(p.read_bytes())
 
 
-def test_no_reader_without_the_lock():
-    used, bad = set(), []
+def allowed():
+    out = {}
+    for reason, text in ALLOW.items():
+        for line in text.split("\n"):
+            if line.strip():
+                key, *names = line.split()
+                assert key not in out and reason
+                out[key] = set(names)
+    return out
+
+
+def test_no_reader_beside_the_one_module():
+    ok, found = allowed(), {}
     for rel, tree in sources():
-        for name in unlocked(tree):
-            key = next((k for k in (rel, f"{rel}:{name}") if k in ALLOW), None)
-            used.add(key)
-            if key is None:
-                bad.append(f"{rel}:{name}")
-    assert not bad, "reads parquet or npz without testlock.require_open before it: " + ", ".join(bad)
-    assert not set(ALLOW) - used, "entries of ALLOW without a reader"
-
-
-def test_scripts_that_name_result_folders_hold_the_lock():
-    bad = []
-    for rel, tree in sources():
-        text = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and "\n" not in n.value]
-        if any(f in t for f in FOLDERS for t in text) and rel not in FOLDERS_ALLOW and not any(
-                isinstance(n, ast.Call) and called(n) in GUARDS for n in ast.walk(tree)):
-            bad.append(rel)
-    assert not bad, bad
-
-
-FOLDERS_ALLOW = {"src/lastlightout/pool/cache.py": POOL, "src/lastlightout/pool/protocol.py": POOL,
-                 "src/lastlightout/f3.py": ALLOW["src/lastlightout/f3.py"],
-                 "scripts/s0_index.py": INDEX, "src/lastlightout/s0index.py": INDEX,
-                 "scripts/phase0/speed.py": "download speed of one file outside the sample"}
+        if rel != READER_MODULE:
+            found.update({f"{rel}:{f}": names for f, names in readers(tree).items()})
+    new = {k: sorted(v - ok.get(k, set())) for k, v in found.items() if v - ok.get(k, set())}
+    assert not new, f"reads files outside sample.py; use sample.py, or give a reason in ALLOW: {new}"
+    old = {k: sorted(v - found.get(k, set())) for k, v in ok.items() if v - found.get(k, set())}
+    assert not old, f"entries of ALLOW without a reader: {old}"
 
 
 @pytest.mark.parametrize("code,want", [
-    ("def f(p):\n    return pq.read_table(p)\n", ["f"]),
-    ("def f(p):\n    testlock.require_open(p)\n    return pq.read_table(p)\n", []),
-    ("def f(p):\n    t = pq.read_table(p)\n    testlock.require_open(p)\n", ["f"]),
-    ("from pyarrow.parquet import read_table as r\nr('x')\n", ["<module>"]),
-    ("def f(p):\n    return map(pd.read_parquet, p)\n", ["f"]),
-    ("class A:\n    def g(self, p):\n        return np.load(p)\n", ["A.g"]),
-    ("import duckdb\n", ["<module>"]),
-    ("def f(p):\n    return json.load(p)\n", [])])
+    ("def f(p):\n    return pq.read_table(p)\n", {"f": {"read_table"}}),
+    ("def f(d):\n    for p in d.glob('*'):\n        testlock.require_open(p)\n    return pq.read_pandas(d)\n", {"f": {"read_pandas"}}),
+    ("def f(p):\n    return pickle.loads(Path(p).read_bytes())\n", {"f": {"read_bytes"}}),
+    ("def f(p):\n    return [json.loads(q.read_text()) for q in p.parent.glob('*.json')]\n", {"f": {"read_text"}}),
+    ("def f(p):\n    return pd.concat(map(pd.read_csv, p))\n", {"f": {"read_csv"}}),
+    ("import pyarrow as pa\nimport pyarrow.dataset\n", {"<module>": {"pyarrow.dataset"}}),
+    ("from pyarrow import dataset\n", {"<module>": {"pyarrow.dataset"}}),
+    ("from pyarrow.parquet import read_table as r\n", {"<module>": {"read_table"}}),
+    ("from numpy import load\n", {"<module>": {"load"}}),
+    ("class A:\n    def g(self, p):\n        return np.load(p)\n", {"A.g": {"load"}}),
+    ("def f(p):\n    return getattr(pq, 'read_table')(p)\n", {"f": {"read_table"}}),
+    ("def f(p):\n    return fetchreduce.reduce_file(p)\n", {"f": {"reduce_file"}}),
+    ("def f(p):\n    with open(p) as a, open(p, 'rb') as b, p.open() as c:\n        pass\n", {"f": {"open"}}),
+    ("def f(p, m):\n    return open(p, m)\n", {"f": {"open"}}),
+    ("def f(p):\n    with open(p, 'w') as a, p.open('wb') as b, open(p, mode='ab') as c:\n        json.dump(1, a)\n", {}),
+    ("import duckdb\n", {"<module>": {"duckdb"}})])
 def test_the_scan_finds(code, want):
-    assert unlocked(ast.parse(code)) == want
+    assert readers(ast.parse(code)) == want

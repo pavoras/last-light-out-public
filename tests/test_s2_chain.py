@@ -150,7 +150,7 @@ def test_failed_m1_checks_stop_chain_unless_diagnostic(tmp_path, monkeypatch, sk
 
 def test_downstream_restart_respects_m1_checks(tmp_path, monkeypatch):
     stamp = {"counts": {"checks_failed": 1}}
-    monkeypatch.setattr(B, "m1_lineage", lambda folder: (stamp, None))
+    monkeypatch.setattr(B, "m1_lineage", lambda folder, lock=None: (stamp, None))
     with patch.object(J2, "run", return_value={"totals": {"failed": 0, "done": 1, "skipped": 0},
                                              "manifest_saved": True}) as j2:
         code, _ = C.run_chain(tmp_path, steps=("J2",))

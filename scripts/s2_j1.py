@@ -113,6 +113,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from lastlightout import sample  # noqa: E402
+from lastlightout.sample import read_bytes_retry  # noqa: E402, F401
+
 DEFAULT_RESULTS = Path("F:/LastLightOut/pool/results")
 DEFAULT_OUT = Path("F:/LastLightOut/s2/j1")
 DEFAULT_CUTS = Path("F:/LastLightOut/s1/cut_cells.csv")
@@ -154,37 +157,6 @@ def sha256_file(path) -> str:
             if not b:
                 return h.hexdigest()
             h.update(b)
-
-
-def read_bytes_retry(path, retries=5, backoff_s=2.0, sleep=time.sleep) -> bytearray:
-    """The whole file in memory, read in chunks. An OSError (e.g. a dropped network share)
-    is retried up to ``retries`` times with backoff ``backoff_s * 2**k``, reopening the file
-    and continuing at the offset reached; the size must not change between attempts."""
-    buf = bytearray()
-    size = None
-    attempt = 0
-    while True:
-        try:
-            with open(path, "rb") as f:
-                st = os.fstat(f.fileno()).st_size
-                if size is None:
-                    size = st
-                elif st != size:
-                    raise ValueError("input size changed between read attempts")
-                f.seek(len(buf))
-                while True:
-                    b = f.read(CHUNK)
-                    if not b:
-                        break
-                    buf += b
-            if len(buf) != size:
-                raise OSError("short read")
-            return buf
-        except OSError:
-            if attempt >= retries:
-                raise
-            sleep(backoff_s * 2 ** attempt)
-            attempt += 1
 
 
 def retry_io(fn, retries=5, backoff_s=2.0, sleep=time.sleep):
@@ -414,13 +386,18 @@ def resolve_files_list(given=None, no_files_check=False, default=DEFAULT_FILES):
     return p
 
 
-def discover(results, files_list=None, partial=False, no_files_check=False
+def discover(results, files_list=None, partial=False, no_files_check=False, lock=None
              ) -> tuple[list[dict], dict]:
     """Shards of finished jobs (sorted by path) with the sha256 recorded in result.json,
     and a report of counts. Raises DiscoveryError if the input set is not the expected one
     (module docstring); ``partial`` allows listed shards to be missing, nothing else. The
     files list is always checked when given; without one the call is refused unless
-    ``no_files_check``."""
+    ``no_files_check``. Without ``lock`` the test files of the sample are left out of all of
+    this by name, and only counted (``test_files_skipped``)."""
+    from lastlightout import testlock
+
+    def usable(names) -> set:
+        return set(testlock.skip_test(names, lock)[0])
     if files_list is None and not no_files_check:
         raise DiscoveryError("no files list to check the input set; give --files-list or "
                              "--no-files-check")
@@ -429,7 +406,7 @@ def discover(results, files_list=None, partial=False, no_files_check=False
     rep = {"jobs_finished": 0, "jobs_unfinished": 0, "job_listed_missing": 0,
            "job_present_unlisted": 0, "job_record_mismatch": 0, "missing_from_files_list": 0,
            "not_in_files_list": 0, "files_list_sha256": None, "partial": bool(partial),
-           "files_check": files_list is not None}
+           "files_check": files_list is not None, "test_files_skipped": 0}
     out = []
     for job in sorted(p for p in Path(results).iterdir() if p.is_dir()):
         rj = job / "result.json"
@@ -442,13 +419,15 @@ def discover(results, files_list=None, partial=False, no_files_check=False
         if not all(isinstance(i, dict) and isinstance(i.get("sha256"), str) for i in listed.values()):
             raise DiscoveryError("result.json entry without sha256")
         present = {p.name for p in job.glob("*.parquet")}
+        rep["test_files_skipped"] += testlock.skip_test(set(listed) | present, lock)[1]
+        listed, present = {n: listed[n] for n in usable(listed)}, usable(present)
         rep["job_listed_missing"] += len(set(listed) - present)
         rep["job_present_unlisted"] += len(present - set(listed))
         fr = job / "fetch_reduce.json"
         if fr.is_file():
             recs = json.loads(fr.read_text(encoding="utf-8")).get("files", [])
             rec_names = {_basename(r.get("relpath", "")) for r in recs if isinstance(r, dict)}
-            if rec_names != set(listed):
+            if usable(rec_names) != set(listed):
                 rep["job_record_mismatch"] += 1
         for name in sorted(set(listed) & present):
             out.append({"path": str(job / name), "job": job.name, "name": name,
@@ -459,6 +438,7 @@ def discover(results, files_list=None, partial=False, no_files_check=False
                              "one job; resolve before J1")
     if files_list is not None:
         expected, rep["files_list_sha256"] = read_files_list(files_list)
+        expected = usable(expected)
         names = {s["name"] for s in out}
         rep["not_in_files_list"] = len(names - expected)
         rep["missing_from_files_list"] = len(expected - names)
@@ -477,9 +457,6 @@ def discover(results, files_list=None, partial=False, no_files_check=False
                     "the finished jobs (use --partial to run on a subset)")
     if errs:
         raise DiscoveryError("input set: " + "; ".join(errs))
-    from lastlightout import testlock
-    for s in out:
-        testlock.require_open(s["name"])
     return out, rep
 
 
@@ -539,12 +516,10 @@ def pack(st: dict, cfg, counts: dict) -> dict:
     return {k: np.ascontiguousarray(v, dtype=np.int64) for k, v in a.items()}
 
 
-def load_j1(path) -> dict:
+def load_j1(path, lock=None) -> dict:
     """{space: (arrays, meta)} of one J1 output; each pair is a merge_acc input. Only the
     ``flags`` space is marked ``provisional`` (unit model); the others do not use the model."""
-    from lastlightout import testlock, vproduct as VP
-    testlock.require_open(path)
-    arrays, meta = VP.load_npz(path)
+    arrays, meta = sample.arrays(path, lock=lock)
     if meta.get("format") != FORMAT:
         raise ValueError("not a J1 output of this format")
     out = {}
@@ -556,7 +531,7 @@ def load_j1(path) -> dict:
 
 
 def merge_j1(paths, space, allow_provisional=False, allow_dirty=False, allow_no_cuts=False,
-             extra=()):
+             extra=(), lock=None):
     """The M1 loader: merge one key space of J1 outputs (plus ``extra`` (arrays, meta)
     pairs, e.g. an earlier merge result). ``s2noise.merge_acc`` refuses mixed format /
     space / config / cut-list / code / model hashes and a shard given twice (also across an
@@ -566,18 +541,18 @@ def merge_j1(paths, space, allow_provisional=False, allow_dirty=False, allow_no_
     from lastlightout import s2noise
     if space not in SPACES:
         raise ValueError(f"space must be one of {SPACES}")
-    return s2noise.merge_acc([load_j1(p)[space] for p in paths] + list(extra),
+    return s2noise.merge_acc([load_j1(p, lock)[space] for p in paths] + list(extra),
                              allow_provisional=allow_provisional, allow_dirty=allow_dirty,
                              allow_no_cuts=allow_no_cuts)
 
 
-def output_meta_if_complete(path: Path, want: dict) -> dict | None:
+def output_meta_if_complete(path: Path, want: dict, lock=None) -> dict | None:
     """The meta of ``path`` iff it is a complete J1 output matching ``want`` (format, key
     spaces, code, config, input, cut list, model, shard; not the commit), else None. A
     truncated or partly written file fails the zip open or CRC check; an unreadable one
     (e.g. a network error) counts as incomplete."""
     from lastlightout import testlock
-    testlock.require_open(path)
+    testlock.require_open(path, lock)
     if not path.is_file():
         return None
     try:
@@ -587,8 +562,7 @@ def output_meta_if_complete(path: Path, want: dict) -> dict | None:
                 return None
             if z.testzip() is not None:
                 return None
-        from lastlightout import vproduct as VP
-        _, meta = VP.load_npz(path)
+        _, meta = sample.arrays(path, lock=lock)
     except Exception:          # noqa: BLE001 - any unreadable file counts as incomplete
         return None
     ok = meta.get("complete") is True and all(meta.get(k) == v for k, v in want.items())
@@ -640,12 +614,10 @@ def process_shard(job: dict) -> dict:
         avail = psutil.virtual_memory().available
         if avail < job["min_free_bytes"]:
             return {"status": "deferred", "free_bytes": int(avail)}
-        stage = "test lock"
-        from lastlightout import testlock
-        testlock.require_open(job["path"])
         stage = "read bytes"
-        buf = read_bytes_retry(job["path"], job.get("read_retries", 5),
-                               job.get("read_backoff_s", 2.0))
+        lock = job.get("lock")
+        buf = sample.read(job["path"], lock=lock, retries=job.get("read_retries", 5),
+                          backoff_s=job.get("read_backoff_s", 2.0))
         t_bytes = time.perf_counter() - t0
         stage = "hash"
         sha_in = hashlib.sha256(buf).hexdigest()
@@ -655,7 +627,7 @@ def process_shard(job: dict) -> dict:
         stage = "import"
         import numpy as np
         import pyarrow as pa
-        from lastlightout import f3, s2noise, vproduct as VP
+        from lastlightout import s2noise, vproduct as VP
         threads = int(os.environ.get("NUMBA_NUM_THREADS", "1"))
         pa.set_cpu_count(max(1, threads))
         cfg = VP.load_config(job["config"])
@@ -670,9 +642,8 @@ def process_shard(job: dict) -> dict:
                 return {"status": "failed", "error": "numba cache not in the code-keyed directory"}
         stage = "decode"
         # decoded from the very bytes that were hashed (no second read of the file)
-        res = f3.read_drop_holdout(pa.BufferReader(pa.py_buffer(buf)), columns=list(VP.INPUT_COLS))
+        res = sample.decode_shard(buf, list(VP.INPUT_COLS), lock)
         del buf
-        f3.check_no_holdout(res.kept)
         n_rows, n_held = res.n_rows, res.n_held_out
         rows = VP.extract_rows(res.kept)
         del res
@@ -760,13 +731,15 @@ def run(results=DEFAULT_RESULTS, out=DEFAULT_OUT, config=DEFAULT_CONFIG, workers
         files_list=DEFAULT_FILES, no_files_check=False, partial=False, allow_dirty=False,
         max_retries=2, shard_timeout_s=1800.0, read_retries=5, read_backoff_s=2.0,
         write_retries=5, write_backoff_s=2.0, slice_=(0, 1), git_info=None, worker_fn=None,
-        clock=time.monotonic, numba_cache_root=NUMBA_CACHE_ROOT) -> dict:
+        clock=time.monotonic, numba_cache_root=NUMBA_CACHE_ROOT, lock=None) -> dict:
     if model not in MODELS:
         raise ValueError(f"model must be one of {tuple(MODELS)}")
     k_slice, n_slice = slice_
     if not 0 <= k_slice < n_slice:
         raise ValueError("slice must be (K, N) with 0 <= K < N")
-    from lastlightout import vproduct as VP
+    from lastlightout import testlock, vproduct as VP
+    testlock.settings(lock, *VP.config_files(config), None if no_cut_cells else cut_cells,
+                      None if no_files_check else files_list)
     git = dict(git_info) if git_info is not None else git_state()
     if git["dirty"] and limit is None and not allow_dirty:
         raise DirtyTreeError("uncommitted changes in the J1 code (or no git); commit first or "
@@ -775,7 +748,7 @@ def run(results=DEFAULT_RESULTS, out=DEFAULT_OUT, config=DEFAULT_CONFIG, workers
         raise DiscoveryError("files_list and no_files_check contradict each other")
     cfg = VP.load_config(config)
     cfg_sha = VP.config_sha256(cfg)
-    found, input_report = discover(results, files_list, partial, no_files_check)
+    found, input_report = discover(results, files_list, partial, no_files_check, lock)
     all_names = {s["name"] for s in found}
     cuts, cuts_sha = load_cut_cells(cut_cells, no_cut_cells)
     warnings = []
@@ -808,7 +781,7 @@ def run(results=DEFAULT_RESULTS, out=DEFAULT_OUT, config=DEFAULT_CONFIG, workers
                 "max_retries": max_retries, "shard_timeout_s": shard_timeout_s,
                 "suspend_gap_s": SUSPEND_GAP_S, "numba_cache": "code-keyed NUMBA_CACHE_DIR",
                 "slice": [k_slice, n_slice], "host": host_tag,
-                "input_set": input_report, "limit": limit, "shards_found": len(all_names),
+                "input_set": input_report, "lock": str(lock) if lock else None, "limit": limit, "shards_found": len(all_names),
                 "shards_in_slice": n_in_slice, "shards_selected": len(found),
                 "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "warnings": warnings,
                 "manifest_write_failures": 0, "shards": []}
@@ -821,7 +794,7 @@ def run(results=DEFAULT_RESULTS, out=DEFAULT_OUT, config=DEFAULT_CONFIG, workers
                 "cut_cells_sha256": cuts_sha, "shard": Path(s["name"]).stem}
         o = out / output_name(s["name"])
         base = {"name": s["name"], "job": s["job"], "path": s["path"], "output": o.name}
-        meta = output_meta_if_complete(o, want)
+        meta = output_meta_if_complete(o, want, lock)
         sha_o = None
         if meta is not None:
             try:
@@ -843,7 +816,7 @@ def run(results=DEFAULT_RESULTS, out=DEFAULT_OUT, config=DEFAULT_CONFIG, workers
                      "out": str(o), "min_free_bytes": int(min_free_gb * 2**30),
                      "read_retries": read_retries, "read_backoff_s": read_backoff_s,
                      "write_retries": write_retries, "write_backoff_s": write_backoff_s,
-                     "numba_cache_dir": cache_dir})
+                     "numba_cache_dir": cache_dir, "lock": str(lock) if lock else None})
 
     def save() -> bool:
         """Manifest write; a failure (after retries) is a warning, not the end of the run."""
@@ -1046,6 +1019,7 @@ def main() -> int:
     ap.add_argument("--write-retries", type=int, default=5)
     ap.add_argument("--write-backoff-s", type=float, default=2.0)
     ap.add_argument("--limit", type=int, default=None, help="first K shards only (smoke runs)")
+    ap.add_argument("--lock", type=Path, default=None, help="committed lock file; needed to read test files")
     a = ap.parse_args()
     try:
         slice_ = parse_slice(a.slice)
@@ -1060,7 +1034,7 @@ def main() -> int:
                 allow_dirty=a.allow_dirty, max_retries=a.max_retries,
                 shard_timeout_s=a.shard_timeout_s, read_retries=a.read_retries,
                 read_backoff_s=a.read_backoff_s, write_retries=a.write_retries,
-                write_backoff_s=a.write_backoff_s, slice_=slice_)
+                write_backoff_s=a.write_backoff_s, slice_=slice_, lock=a.lock)
     except (DiscoveryError, CutListError, DirtyTreeError) as exc:
         print(f"J1 refused: {exc}", file=sys.stderr)
         return 2

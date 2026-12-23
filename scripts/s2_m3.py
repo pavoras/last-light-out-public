@@ -34,6 +34,7 @@ import s2_j1 as J  # noqa: E402
 import s2_j2 as J2  # noqa: E402
 import s2_j3 as J3  # noqa: E402
 import s2_m2 as M2  # noqa: E402
+from lastlightout import testlock  # noqa: E402
 
 FORMAT = "llo-s2-m3/1"
 SCRIPT = "s2_m3.py"
@@ -47,13 +48,12 @@ COUNT_KEYS = ("files", "group_bands", "group_bands_pass", "group_bands_fail",
 
 
 def _read(job, stem):
-    from lastlightout import testlock
+    from lastlightout import sample
     name = J3.hz_name(stem, "dev")
-    testlock.require_open(name)
     files = job["j3_files"][stem]
     if name not in files:
         raise B.ChainError("J3 stamp lacks a dev output")
-    arrays, meta = B.load_npz_bytes(B.read_verified(Path(job["j3_dir"]) / name, files[name]))
+    arrays, meta = sample.arrays(Path(job["j3_dir"]) / name, files[name], lock=job.get("lock"))
     if meta.get("format") != J3.ACC_FORMAT or meta.get("model") != job["want"]["m2_sha256"]:
         raise B.ChainError("J3 output of another format or noise model")
     return arrays, meta
@@ -69,7 +69,7 @@ def compute(job: dict) -> dict:
     if B.chain_config_sha(job["chain_config"]) != w["chain_config_sha256"]:
         raise B.ChainError("chain config changed during the run")
     mc = B.load_chain_config(job["chain_config"])["m3"]
-    model = B.load_model_npz(B.read_verified(job["model_path"], job["model_sha256"]))
+    model = B.load_model(job["model_path"], job["model_sha256"])
     rep = model["rep"]
     stems = job["stems"]
     acc, batch = None, []
@@ -134,17 +134,18 @@ def compute(job: dict) -> dict:
 
 def run(m1=B.DEFAULT_ROOT / "m1", j2=J2.DEFAULT_OUT, m2=M2.DEFAULT_OUT, j3=J3.DEFAULT_OUT,
         out=DEFAULT_OUT, chain_config=B.DEFAULT_CHAIN_CONFIG, *, allow_dirty=False,
-        git_info=None, log=print, **runner) -> dict:
+        git_info=None, log=print, lock=None, **runner) -> dict:
     git = dict(git_info) if git_info is not None else B.git_state(B.entry_of(SCRIPT, *USES))
     B.check_dirty(git, False, allow_dirty, "M3")
-    m2st, m1st, cfg_path, j2st = B.m2_lineage(m2, m1, j2)
+    testlock.settings(lock, chain_config)
+    m2st, m1st, cfg_path, j2st = B.m2_lineage(m2, m1, j2, lock)
 
     def check(stem, st):
         if st["want"].get("m2_sha256") != m2st["content_sha256"]:
             raise B.ChainError("x: J3 output of another M2")
         if st["want"].get("j2_sha256") != j2st[stem]["content_sha256"]:
             raise B.ChainError("x: J3 output of another J2 output")
-    j3st = B.shard_stamps(j3, "J3", m1st["shards"], check=check)
+    j3st = B.shard_stamps(j3, "J3", m1st["shards"], check=check, lock=lock)
     want = {"format": FORMAT, "code_sha256": git["code_sha256"],
             "m2_sha256": m2st["content_sha256"], "config_sha256": m1st["frozen_config_sha256"],
             "j3_set_sha256": B.stamps_set_sha(j3st),
@@ -157,7 +158,7 @@ def run(m1=B.DEFAULT_ROOT / "m1", j2=J2.DEFAULT_OUT, m2=M2.DEFAULT_OUT, j3=J3.DE
                     "j3_files": {k: v["files"] for k, v in j3st.items()},
                     "allow_dirty": bool(allow_dirty),
                     "allow_no_cuts": m1st["cut_cells_sha256"] == J.NO_CUTS_SHA}}
-    return B.run_units("M3", [unit], out, git=git, log=log, count_keys=COUNT_KEYS, **runner)
+    return B.run_units("M3", [unit], out, git=git, log=log, lock=lock, count_keys=COUNT_KEYS, **runner)
 
 
 def main() -> int:

@@ -20,7 +20,7 @@ from numba import njit  # noqa: E402
 import s2_batch as B  # noqa: E402
 import s2_j1 as J  # noqa: E402
 import s2p1 as P  # noqa: E402
-from lastlightout import kernels as K, s2p1 as S, testlock, vproduct as VP  # noqa: E402
+from lastlightout import kernels as K, s2p1 as S, sample, testlock, vproduct as VP  # noqa: E402
 
 EPOCH_D, N_EPOCH = 30.0, 80
 CLASSES = ("1", "2", "3-4", ">=5")
@@ -102,7 +102,6 @@ def histograms(rows, cfg, skip_cells=(), t0=None):
 
 def run(a):
     import pyarrow as pa
-    from lastlightout import f3
     names, _ = P.lists(a.strata, a.lists)
     cfg = VP.load_config(P.CONFIG)
     cuts, _ = J.load_cut_cells(a.cut_cells)
@@ -111,17 +110,13 @@ def run(a):
         raise SystemExit("commit the current code first")
     a.out.mkdir(parents=True, exist_ok=True)
     for name in names["measure"]:
-        testlock.require_open(name)
         dest = a.out / f"{Path(name).stem}.npz"
         path, sha = P.find_shard(a.shards, name)
         meta = {"input_sha256": sha, "code_sha256": git["code_sha256"]}
         if dest.exists():
-            with np.load(dest) as z:
-                if json.loads(str(z["meta"])) .items() >= meta.items():
-                    continue
-        with open(path, "rb") as f:
-            res = f3.read_drop_holdout(f, columns=list(VP.INPUT_COLS))
-        f3.check_no_holdout(res.kept)
+            if json.loads(str(sample.arrays(dest)[0]["meta"])).items() >= meta.items():
+                continue
+        res = sample.shard(path, sha, columns=list(VP.INPUT_COLS), stream=True)
         H, counts = histograms(VP.extract_rows(res.kept), cfg, cuts.get(name, []), a.t0)
         del res
         tmp = dest.with_suffix(".tmp.npz")
@@ -144,10 +139,9 @@ def quantile(h, q):
 def report(a):
     """Median residual and count per cell, for cells with at least 300 visits."""
     files = sorted(p for p in a.out.glob("*.npz") if not p.name.endswith(".tmp.npz"))
-    for p in files:
-        testlock.require_open(p)
-    H = sum(np.load(p)["H"].astype(np.int64) for p in files)
-    out = {"files": len(files), "epoch_days": EPOCH_D, "t0": a.t0, "classes": CLASSES,
+    files, skipped = testlock.skip_test(files)
+    H = sum(sample.arrays(p)[0]["H"].astype(np.int64) for p in files)
+    out = {"files": len(files), "test_files_skipped": skipped, "epoch_days": EPOCH_D, "t0": a.t0, "classes": CLASSES,
            "g_ranges": S.G_LABELS, "cells": []}
     for i in np.argwhere(H.sum(axis=-1) >= 300):
         h = H[tuple(i)]

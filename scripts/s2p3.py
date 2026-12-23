@@ -38,20 +38,15 @@ ENTRY = B.entry_of("s2p3.py", "s2p2.py", "s2p1.py")
 def compute(job):
     """One fresh worker, loading as in s2p2.compute."""
     import pyarrow as pa
-    from lastlightout import f3, s2p3, testlock, vproduct as VP
-    testlock.require_open(job["path"])
+    from lastlightout import sample, s2p3, vproduct as VP
     w = job["want"]
     pa.set_cpu_count(1)
     pa.set_memory_pool(pa.system_memory_pool())
     cfg = VP.load_config(P.CONFIG)
     if VP.config_sha256(cfg) != w["config_sha256"]:
         raise B.ChainError("config changed since the run started")
-    with open(job["path"], "rb") as f:
-        if hashlib.file_digest(f, "sha256").hexdigest() != w["input_sha256"]:
-            raise B.ChainError("shard changed since the run started")
-        f.seek(0)
-        res = f3.read_drop_holdout(f, columns=list(VP.INPUT_COLS))
-    f3.check_no_holdout(res.kept)
+    res = sample.shard(job["path"], w["input_sha256"], columns=list(VP.INPUT_COLS), stream=True,
+                       differs="shard changed since the run started")
     counts = {"shard_rows": int(res.n_rows), "held_out_rows_dropped": int(res.n_held_out)}
     table = res.kept
     del res

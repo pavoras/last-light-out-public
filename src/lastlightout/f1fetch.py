@@ -12,7 +12,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from . import archive
+from . import archive, testlock
 from .epoch import VALID_COL, assert_no_photometry, dumps_meta, reduce_votable
 from .f1select import source_list_sha256
 from .holdout import is_held_out
@@ -131,6 +131,7 @@ def run_fetch(sources_parquet: str, outdir: str, fetch_fn=None, manifest_path: s
     ids = load_ids(sources_parquet)
     if is_held_out(ids).any():
         raise RuntimeError("source list contains held-out sources; refusing to fetch")
+    testlock.require_open_ids(ids)
     sha = source_list_sha256(ids)
     os.makedirs(os.path.join(outdir, "batches"), exist_ok=True)
     plan_p = os.path.join(outdir, "plan.json")

@@ -55,7 +55,7 @@ sys.path.insert(0, os.path.join(REPO, "src"))
 import numpy as np          # noqa: E402
 import pandas as pd         # noqa: E402
 
-from lastlightout import f1                       # noqa: E402
+from lastlightout import f1, testlock                       # noqa: E402
 from lastlightout.archive import DATALINK_MAX_IDS  # noqa: E402
 from lastlightout.epoch import VALID_COL          # noqa: E402
 from lastlightout.f1fetch import batch_path, duplicate_ids, duplicate_transits   # noqa: E402
@@ -189,6 +189,8 @@ def load_epochs(fetch_dir: str, batches: list[int], require_g_valid: bool,
     frames, no_rows = [], []
     for k in batches:
         df = pd.read_parquet(batch_path(fetch_dir, k))
+        if len(df):
+            testlock.require_open_ids(df["source_id"].to_numpy(np.int64))
         if batch_ids is not None:
             no_rows += validate_batch(fetch_dir, k, batch_ids[k], df)
         if require_g_valid and len(df) and VALID_COL not in df.columns:

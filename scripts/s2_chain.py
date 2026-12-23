@@ -37,9 +37,11 @@ import s2_j4 as J4  # noqa: E402
 import s2_m1 as M1  # noqa: E402
 import s2_m2 as M2  # noqa: E402
 import s2_m3 as M3  # noqa: E402
+from lastlightout import testlock  # noqa: E402
 
 STEPS = ("J1", "M1", "J2", "M2", "J3", "M3", "J4")
-REFUSALS = (B.ChainError, J.DiscoveryError, J.CutListError, J.DirtyTreeError)
+REFUSALS = (B.ChainError, J.DiscoveryError, J.CutListError, J.DirtyTreeError, testlock.LockError,
+            testlock.LockedFile, testlock.UnknownFile)
 
 
 def step_hash(m: dict) -> str | None:
@@ -55,14 +57,14 @@ def run_chain(root=B.DEFAULT_ROOT, results=J.DEFAULT_RESULTS, *, config=J.DEFAUL
               no_files_check=False, partial=False, limit=None, workers=3, threads=None,
               allow_dirty=False, steps=STEPS, log=print, worker_fns=None, min_free_gb=4.0,
               max_retries=2, unit_timeout_s=3600.0, retry_s=60.0,
-              continue_on_failed_checks=False) -> tuple[int, dict]:
+              continue_on_failed_checks=False, lock=None) -> tuple[int, dict]:
     """Runs ``steps`` (in chain order). Returns (exit code, chain manifest)."""
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     d = {s: root / s.lower() for s in STEPS}
     wf = worker_fns or {}
     one = {"min_free_gb": min_free_gb, "max_retries": max_retries,
-           "unit_timeout_s": unit_timeout_s, "retry_s": retry_s, "threads": threads}
+           "unit_timeout_s": unit_timeout_s, "retry_s": retry_s, "threads": threads, "lock": lock}
     per = {**one, "workers": workers}
     merge = {**one, "workers": 1}
     inp = {"cut_cells": cut_cells, "no_cut_cells": no_cut_cells, "files_list": files_list,
@@ -72,7 +74,7 @@ def run_chain(root=B.DEFAULT_ROOT, results=J.DEFAULT_RESULTS, *, config=J.DEFAUL
                             min_free_gb, retry_s, 60, limit, log, no_cut_cells=no_cut_cells,
                             files_list=files_list, no_files_check=no_files_check,
                             partial=partial, allow_dirty=allow_dirty, max_retries=max_retries,
-                            worker_fn=wf.get("J1")),
+                            worker_fn=wf.get("J1"), lock=lock),
         "M1": lambda: M1.run(results, d["J1"], d["M1"], config, chain_config, limit=limit,
                              allow_dirty=allow_dirty, log=log, worker_fn=wf.get("M1"),
                              **{k: v for k, v in inp.items()}, **merge),
@@ -100,7 +102,7 @@ def run_chain(root=B.DEFAULT_ROOT, results=J.DEFAULT_RESULTS, *, config=J.DEFAUL
         e = {"step": step}
         try:
             if verify_prior_m1 and step != "J1":
-                prior, _ = B.m1_lineage(d["M1"])
+                prior, _ = B.m1_lineage(d["M1"], lock)
                 if prior["counts"]["checks_failed"]:
                     raise B.ChainError("previous M1 checks failed. Use "
                                        "--continue-on-failed-checks for diagnostics.")
@@ -152,6 +154,8 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--threads", type=int, default=None)
     ap.add_argument("--allow-dirty", action="store_true")
+    ap.add_argument("--lock", type=Path, default=None,
+                    help="committed lock file; needed to read test files")
     ap.add_argument("--continue-on-failed-checks", action="store_true",
                     help="Continue after failed M1 checks for diagnostics")
     ap.add_argument("--min-free-gb", type=float, default=4.0)
@@ -173,7 +177,7 @@ def main() -> int:
                         workers=a.workers, threads=a.threads, allow_dirty=a.allow_dirty,
                         steps=steps, min_free_gb=a.min_free_gb, max_retries=a.max_retries,
                         unit_timeout_s=a.unit_timeout_s,
-                        continue_on_failed_checks=a.continue_on_failed_checks)
+                        continue_on_failed_checks=a.continue_on_failed_checks, lock=a.lock)
     return code
 
 

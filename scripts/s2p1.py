@@ -68,20 +68,15 @@ def find_shard(shards, name):
 def compute(job):
     """One fresh worker. Free Arrow buffers before allocating the visit histograms."""
     import pyarrow as pa
-    from lastlightout import f3, s2p1, testlock, vproduct as VP
-    testlock.require_open(job["path"])
+    from lastlightout import sample, s2p1, vproduct as VP
     w = job["want"]
     pa.set_cpu_count(1)
     pa.set_memory_pool(pa.system_memory_pool())
     cfg = VP.load_config(CONFIG)
     if VP.config_sha256(cfg) != w["config_sha256"]:
         raise B.ChainError("config changed since the run started")
-    with open(job["path"], "rb") as f:
-        if hashlib.file_digest(f, "sha256").hexdigest() != w["input_sha256"]:
-            raise B.ChainError("shard changed since the run started")
-        f.seek(0)
-        res = f3.read_drop_holdout(f, columns=list(VP.INPUT_COLS))
-    f3.check_no_holdout(res.kept)
+    res = sample.shard(job["path"], w["input_sha256"], columns=list(VP.INPUT_COLS), stream=True,
+                       differs="shard changed since the run started")
     counts = {"shard_rows": int(res.n_rows), "held_out_rows_dropped": int(res.n_held_out)}
     table = res.kept
     del res
@@ -185,7 +180,7 @@ def run(set_, shards, out, strata, cut_cells=J.DEFAULT_CUTS, selection=None, **r
 
 
 def judge(out, strata, cut_cells=J.DEFAULT_CUTS, selection=None):
-    from lastlightout import s2p1 as S, testlock
+    from lastlightout import s2p1 as S, sample
     set_ = "confirm" if selection is not None else "measure"
     names, _, _, lineage, frozen = context(set_, out, strata, cut_cells, selection)
     if selection is not None:
@@ -208,8 +203,7 @@ def judge(out, strata, cut_cells=J.DEFAULT_CUTS, selection=None):
         stamps[stem] = st
     for stem, st in stamps.items():
         npz = f"{stem}.npz"
-        testlock.require_open(npz)
-        hist, meta = B.load_npz_bytes(B.read_verified(folder / npz, st["files"][npz]))
+        hist, meta = sample.arrays(folder / npz, st["files"][npz])
         if meta != st["want"] or {k: a.shape for k, a in hist.items()} != S.SHAPES:
             raise B.ChainError("histograms do not match stamp or format")
         files.append(hist)

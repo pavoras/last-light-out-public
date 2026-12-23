@@ -111,8 +111,7 @@ def tail_arrays(S, grp, n_g, s3, stem):
 
 def compute(job: dict) -> dict:
     import numpy as np
-    from lastlightout import detect as D, testlock, vproduct as VP
-    testlock.require_open(job["unit"])
+    from lastlightout import detect as D, vproduct as VP
     w = job["want"]
     cfg = VP.load_config(job["config"])
     if VP.config_sha256(cfg) != w["config_sha256"]:
@@ -120,11 +119,11 @@ def compute(job: dict) -> dict:
     if B.config_sha(job["s3_config"]) != w["s3_config_sha256"]:
         raise B.ChainError("S3 config changed during the run")
     s3 = D.load_config(job["s3_config"])
-    model = B.load_model_npz(B.read_verified(job["model_path"], job["model_sha256"]))
+    model = B.load_model(job["model_path"], job["model_sha256"])
     stem = job["unit"]
     counts = {}
     for p in B.PARTS:
-        h, v = B.read_v_verified(job["j2_dir"], stem, p, job["j2_files"])
+        h, v = B.read_v_verified(job["j2_dir"], stem, p, job["j2_files"], job.get("lock"))
         keep = B.modelled(h, model)
         hk, vk = B.subset_v(h, v, keep)
         cols, S, grp, n_g = score(hk, vk, model, s3)
@@ -145,10 +144,12 @@ def compute(job: dict) -> dict:
 
 def run(m1=B.DEFAULT_ROOT / "m1", j2=J2.DEFAULT_OUT, m2=M2.DEFAULT_OUT, out=DEFAULT_OUT,
         s3_config=B.DEFAULT_S3_CONFIG, *, slice_=(0, 1), allow_dirty=False, git_info=None,
-        log=print, **runner) -> dict:
+        log=print, lock=None, **runner) -> dict:
+    from lastlightout import testlock, vproduct as VP
     git = dict(git_info) if git_info is not None else B.git_state(B.entry_of(SCRIPT, *USES))
     B.check_dirty(git, False, allow_dirty, "J4")
-    m2st, m1st, cfg_path, j2st = B.m2_lineage(m2, m1, j2)
+    testlock.settings(lock, *VP.config_files(s3_config))
+    m2st, m1st, cfg_path, j2st = B.m2_lineage(m2, m1, j2, lock)
     s3_sha = B.config_sha(s3_config)
     k, n = slice_
     units = []
@@ -163,7 +164,7 @@ def run(m1=B.DEFAULT_ROOT / "m1", j2=J2.DEFAULT_OUT, m2=M2.DEFAULT_OUT, out=DEFA
                "config": str(cfg_path), "s3_config": str(s3_config), "j2_dir": str(j2),
                "j2_files": st["files"], **J3.model_job(m2st, m2)}
         units.append({"name": stem, "stamp": B.stamp_name(stem, "J4"), "want": want, "job": job})
-    return B.run_units("J4", units, out, slice_=slice_, git=git, log=log, count_keys=COUNT_KEYS,
+    return B.run_units("J4", units, out, slice_=slice_, git=git, log=log, lock=lock, count_keys=COUNT_KEYS,
                        manifest_extra={"m2_sha256": m2st["content_sha256"]}, **runner)
 
 

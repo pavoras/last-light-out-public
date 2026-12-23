@@ -27,7 +27,7 @@ import numpy as np
 from . import kernels as K
 from .detmath import A_MAG, det_log
 from .holdout import is_held_out
-from .testlock import require_open
+from . import sample
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = ROOT / "experiments" / "S2" / "config.json"
@@ -303,10 +303,9 @@ def extract_rows(table) -> Rows:
     return Rows(sid, tid, t, tb, f, e, flags)
 
 
-def read_rows(path) -> Rows:
+def read_rows(path, lock=None) -> Rows:
     """``read_table_rows`` of a shard of the sample; a test file is refused (``testlock``)."""
-    require_open(path)
-    return read_table_rows(path)
+    return sample.rows(path, lock)
 
 
 def read_table_rows(path) -> Rows:
@@ -619,12 +618,10 @@ def write_outputs(res: FileResult, out_dir, stem: str, cfg) -> dict:
     return info
 
 
-def read_v(out_dir, stem: str, part: str):
-    import pyarrow.parquet as pq
-    require_open(stem)
-    h = pq.read_table(Path(out_dir) / f"{stem}.{part}.src.parquet").to_pydict()
+def read_v(out_dir, stem: str, part: str, lock=None):
+    h = sample.table(Path(out_dir) / f"{stem}.{part}.src.parquet", lock=lock).to_pydict()
     h = {k: np.asarray(v, dtype=_EMPTY_DT[k]) for k, v in h.items()}
-    v = pq.read_table(Path(out_dir) / f"{stem}.{part}.v.parquet")
+    v = sample.table(Path(out_dir) / f"{stem}.{part}.v.parquet", lock=lock)
     v = {k: v.column(k).to_numpy().astype(_EMPTY_DT[k]) for k in VISIT_COLS}
     return h, v
 
@@ -643,6 +640,13 @@ def v_arrays(h: dict, v: dict):
 def _canonical_json(obj) -> bytes:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
                       allow_nan=False).encode("ascii")
+
+
+def config_files(path) -> list[Path]:
+    """A config file and the side tables it names."""
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    names = (raw.get("cn_table"), raw.get("medvar_table", "medvar_table.json"))
+    return [Path(path), *(Path(path).parent / n for n in names if n)]
 
 
 def config_sha256(cfg) -> str:
@@ -670,12 +674,11 @@ def config_sha256_raw(cfg) -> str:
     return hashlib.sha256(Path(cfg["_path"]).read_bytes()).hexdigest()
 
 
-def encode_paths(paths, cfg, out_dir, skip_cells=(), kappa=None) -> list[dict]:
+def encode_paths(paths, cfg, out_dir, skip_cells=(), kappa=None, lock=None) -> list[dict]:
     """Read each open-row Parquet shard, encode it, write the outputs. One file at a time."""
-    import pyarrow.parquet as pq
     out = []
     for path in paths:
-        rows = read_rows(path)
+        rows = read_rows(path, lock)
         res = encode_file(rows, cfg, skip_cells=skip_cells, kappa=kappa)
         out.append(write_outputs(res, out_dir, Path(path).stem, cfg))
     return out

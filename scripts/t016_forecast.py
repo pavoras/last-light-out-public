@@ -120,8 +120,7 @@ def draw(chain, out, *, allow_dirty=False, log=print):
     import numpy as np
     import pyarrow as pa
     import pyarrow.compute as pc
-    import pyarrow.parquet as pq
-    from lastlightout import t016 as W, testlock
+    from lastlightout import sample, t016 as W
     out, cfg = Path(out), load_config()
     git, lineage = start(out, allow_dirty)
     _, j2, l13, salt = Q.context(chain, git)
@@ -136,7 +135,6 @@ def draw(chain, out, *, allow_dirty=False, log=print):
     parts, t0, new = [], time.perf_counter(), 0
     for i, stem in enumerate(sorted(j2)):
         path = out / "parts" / f"{stem}.parquet"
-        testlock.require_open(path)
         parts.append(path)
         if path.is_file():
             continue
@@ -156,7 +154,7 @@ def draw(chain, out, *, allow_dirty=False, log=print):
         new += 1
         if new % 20 == 0:
             log(f"[{i + 1}/{len(j2)}] {(time.perf_counter() - t0) / new:.1f} s per file")
-    tab = pa.concat_tables([pq.read_table(p) for p in parts])
+    tab = pa.concat_tables([sample.table(p) for p in parts])
     n, total, share = cfg["n_sample"], known["counts"]["stars"], cfg["hash_share"]
     below = tab.num_rows
     off = (below - share * total) / (share * (1 - share) * total) ** .5
@@ -180,13 +178,13 @@ def draw(chain, out, *, allow_dirty=False, log=print):
 
 def read_sample(out):
     """(sample.json, table) of a complete draw with the present settings of the draw."""
-    import pyarrow.parquet as pq
+    from lastlightout import sample
     locked = draw_lineage(t015_summary()["lineage"]["j2_set_sha256"])
     P.lock(out, locked)
     doc = json.loads((Path(out) / "sample.json").read_text(encoding="utf-8"))
     if doc["draw"] != locked or doc["sample_sha256"] != sha(Path(out) / "sample.parquet"):
         raise B.ChainError("sample of other settings, or a changed file")
-    return doc, pq.read_table(Path(out) / "sample.parquet")
+    return doc, sample.table(Path(out) / "sample.parquet", total=True)
 
 
 # ------------------------------------------------------------------ lookup
@@ -195,6 +193,7 @@ def fetch(out, name, columns, table, ids, log):
     another sample is never taken. Rows that are absent are asked for a second time."""
     import pandas as pd
     import t015_lookup as L
+    from lastlightout import sample
     folder, parts = Path(out) / "lookup", []
     folder.mkdir(exist_ok=True)
     for i in range(0, len(ids), L.CHUNK):
@@ -210,7 +209,7 @@ def fetch(out, name, columns, table, ids, log):
             d.to_parquet(tmp)
             tmp.replace(path)
             log(f"{name} {i + len(chunk)}/{len(ids)}")
-        parts.append(pd.read_parquet(path))
+        parts.append(sample.table(path, total=True).to_pandas())
     full = [p for p in parts if len(p)]
     return pd.concat(full) if full else parts[0]
 
@@ -253,15 +252,14 @@ def load_hosts(out, result, cfg):
     """Hosts of the planted dims (population members, missing RUWE allowed) after a check of all files:
     dict with doc (sample.json), look (lookup.json), rows, first (RUWE given), off, series, curve, table, rule."""
     import numpy as np
-    import pandas as pd
-    from lastlightout import t016 as W
+    from lastlightout import sample, t016 as W
     out = Path(out)
     doc, tab = read_sample(out)
     look = json.loads((Path(result) / "lookup.json").read_text(encoding="utf-8"))
     if look["sample_sha256"] != doc["sample_sha256"] or look["lookup_sha256"] != sha(out / "lookup.parquet") or \
             look["population_settings"] != cfg["population"]:
         raise B.ChainError("lookup.parquet is not that of lookup.json, the sample and the config")
-    d = pd.read_parquet(out / "lookup.parquet")
+    d = sample.table(out / "lookup.parquet", total=True).to_pandas()
     if not np.array_equal(d.source_id, tab.column("source_id").to_numpy()):
         raise B.ChainError("look-up of another sample")
 
@@ -331,7 +329,7 @@ def inject(out, result, *, allow_dirty=False, log=print):
 # ------------------------------------------------------------------ limit
 def limit(out, result, *, allow_dirty=False, log=print):
     import numpy as np
-    from lastlightout import t016 as W
+    from lastlightout import sample, t016 as W
     out, cfg = Path(out), load_config()
     _, lineage = start(out, allow_dirty)
     doc, _ = read_sample(out)
@@ -340,8 +338,7 @@ def limit(out, result, *, allow_dirty=False, log=print):
         raise B.ChainError("completeness of another sample")
     if done["lineage"]["t016_config_sha256"] != lineage["t016_config_sha256"]:
         raise B.ChainError("the config changed since inject")
-    with np.load(out / "host_counts.npz") as f:
-        C = {k: f[k] for k in f.files}
+    C, _ = sample.arrays(out / "host_counts.npz", total=True)
     first = C.pop("first")
     weights = W.resample(doc["sources"], first.size, cfg["bootstrap"], cfg["seed"])
     rows = W.limits(C, {"ruwe_below": first, "ruwe_below_or_missing": np.ones(first.size, bool)}, weights,

@@ -52,15 +52,11 @@ def check_dev(sid, salt):
 
 def read_scores(folder, stem, files, salt):
     import numpy as np
-    from lastlightout import f3, t012 as T, testlock
+    from lastlightout import f3, sample, t012 as T
     name = f"{stem}.dev.b.parquet"
-    testlock.require_open(name)
     if name not in files:
         raise B.ChainError("J4 stamp lacks the development scores")
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-    buf = B.read_verified(Path(folder) / name, files[name])
-    tab = pq.read_table(pa.BufferReader(pa.py_buffer(buf)), columns=["source_id", *T.SCORES])
+    tab = sample.table(Path(folder) / name, files[name], columns=["source_id", *T.SCORES])
     f3.check_no_holdout(tab)
     out = {k: tab.column(k).to_numpy() for k in tab.column_names}
     check_dev(out["source_id"].astype(np.int64), salt)
@@ -151,7 +147,7 @@ def run(chain, out, *, only=None, allow_dirty=False, **runner):
 
 def summary(chain, out, *, allow_dirty=False):
     import numpy as np
-    from lastlightout import t012 as T, testlock
+    from lastlightout import sample, t012 as T
     git = B.git_state(ENTRY)
     B.check_dirty(git, False, allow_dirty, STEP)
     cfg, j2, j4, lineage, _ = context(chain, git)
@@ -164,8 +160,7 @@ def summary(chain, out, *, allow_dirty=False):
         if st["step"] != STEP or st["want"] != want_of(lineage, j2, j4, stem):
             raise B.ChainError("a stamp of another run")
         name = f"{stem}.counts.json"
-        testlock.require_open(name)
-        doc = json.loads(bytes(B.read_verified(Path(out) / name, st["files"][name])))
+        doc = sample.doc(Path(out) / name, st["files"][name])
         if doc["format"] != FORMAT:
             raise B.ChainError("counts of another format")
         T.add_packed(H, doc["counts"])

@@ -45,6 +45,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import s2_batch as B  # noqa: E402
 import s2_j1 as J  # noqa: E402
+from lastlightout import sample, testlock  # noqa: E402
 
 FORMAT = "llo-s2-m1/1"
 SCRIPT = "s2_m1.py"
@@ -57,7 +58,7 @@ COUNT_KEYS = ("shards", "dev_sources", "dev_visits", "dev_rows", "held_out_rows_
 
 
 # ------------------------------------------------------------------ inputs
-def j1_outputs(found: list[dict], j1_dir, want_base: dict) -> list[dict]:
+def j1_outputs(found: list[dict], j1_dir, want_base: dict, lock=None) -> list[dict]:
     """Shards with their verified J1 outputs (ChainError with counts by reason)."""
     j1_dir = Path(j1_dir)
     recorded: dict[str, set] = {}
@@ -73,7 +74,7 @@ def j1_outputs(found: list[dict], j1_dir, want_base: dict) -> list[dict]:
         stem = Path(s["name"]).stem
         o = j1_dir / J.output_name(s["name"])
         want = {**want_base, "input_sha256": s["expected_sha256"], "shard": stem}
-        if J.output_meta_if_complete(o, want) is None:
+        if J.output_meta_if_complete(o, want, lock) is None:
             bad["J1 output missing, incomplete or of other code/config/input"] = \
                 bad.get("J1 output missing, incomplete or of other code/config/input", 0) + 1
             continue
@@ -227,12 +228,9 @@ def compute(job: dict) -> dict:
                 acc[s] = J.merge_j1([], s, allow_provisional=(s == "flags"), allow_dirty=True,
                                     allow_no_cuts=job["allow_no_cuts"], extra=extra)
                 pending[s] = []
-    from lastlightout import testlock
     for i, sh in enumerate(job["shards"]):
-        testlock.require_open(sh["j1_output"])
-        buf = B.read_verified(Path(job["j1_dir"]) / sh["j1_output"], sh["j1_output_sha256"])
-        arrays, meta = B.load_npz_bytes(buf)
-        del buf
+        arrays, meta = sample.arrays(Path(job["j1_dir"]) / sh["j1_output"], sh["j1_output_sha256"],
+                                     lock=job.get("lock"))
         if meta.get("format") != J.FORMAT or meta.get("input_sha256") != sh["input_sha256"]:
             raise B.ChainError("J1 output of another format or input")
         for s in J.SPACES:
@@ -295,10 +293,13 @@ def compute(job: dict) -> dict:
 def run(results=J.DEFAULT_RESULTS, j1=DEFAULT_J1, out=DEFAULT_OUT, config=J.DEFAULT_CONFIG,
         chain_config=B.DEFAULT_CHAIN_CONFIG, cut_cells=J.DEFAULT_CUTS, *, no_cut_cells=False,
         files_list=J.DEFAULT_FILES, no_files_check=False, partial=False, limit=None,
-        allow_dirty=False, git_info=None, log=print, **runner) -> dict:
+        allow_dirty=False, git_info=None, log=print, lock=None, **runner) -> dict:
+    from lastlightout import vproduct as VP
     git = dict(git_info) if git_info is not None else B.git_state(B.entry_of(SCRIPT))
     B.check_dirty(git, limit is not None, allow_dirty, "M1")
-    found, rep = J.discover(results, files_list, partial, no_files_check)
+    testlock.settings(lock, *VP.config_files(config), chain_config,
+                      None if no_cut_cells else cut_cells, None if no_files_check else files_list)
+    found, rep = J.discover(results, files_list, partial, no_files_check, lock)
     if limit is not None:
         found = found[:limit]
     _, cuts_sha = J.load_cut_cells(cut_cells, no_cut_cells)
@@ -306,7 +307,7 @@ def run(results=J.DEFAULT_RESULTS, j1=DEFAULT_J1, out=DEFAULT_OUT, config=J.DEFA
     j1_code = J.code_sha256(J.ROOT, J.code_files())
     base = {"format": J.FORMAT, "spaces": list(J.SPACES), "code_sha256": j1_code,
             "config_sha256": cfg_sha, "model": "unit", "cut_cells_sha256": cuts_sha}
-    shards = j1_outputs(found, j1, base)
+    shards = j1_outputs(found, j1, base, lock)
     want = {"format": FORMAT, "code_sha256": git["code_sha256"], "s2_config_sha256": cfg_sha,
             "chain_config_sha256": B.chain_config_sha(chain_config),
             "cut_cells_sha256": cuts_sha, "j1_code_sha256": j1_code,
@@ -317,7 +318,7 @@ def run(results=J.DEFAULT_RESULTS, j1=DEFAULT_J1, out=DEFAULT_OUT, config=J.DEFA
                     "shards": shards, "j1_dir": str(j1), "config": str(config),
                     "chain_config": str(chain_config), "allow_dirty": bool(allow_dirty),
                     "allow_no_cuts": bool(no_cut_cells)}}
-    return B.run_units("M1", [unit], out, git=git, log=log, count_keys=COUNT_KEYS,
+    return B.run_units("M1", [unit], out, git=git, log=log, lock=lock, count_keys=COUNT_KEYS,
                        manifest_extra={"input_set": rep, "limit": limit}, **runner)
 
 

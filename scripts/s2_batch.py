@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import hashlib
 import importlib
-import io
 import json
 import multiprocessing
 import multiprocessing.connection
@@ -41,6 +40,8 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import s2_j1 as J  # noqa: E402
+from lastlightout import sample, testlock  # noqa: E402
+from lastlightout.sample import ChainError  # noqa: E402
 
 DEFAULT_ROOT = Path("F:/LastLightOut/s2")
 DEFAULT_CHAIN_CONFIG = ROOT / "experiments" / "S2" / "chain.json"
@@ -50,10 +51,6 @@ PKG = J.PKG
 NUMBA_CACHE_ROOT = Path(tempfile.gettempdir()) / "lastlightout-numba"
 NUMBA_MODULES = ("kernels", "detmath", "detect_kernels", "detect_post")
 PARTS = ("dev", "val")
-
-
-class ChainError(RuntimeError):
-    """An upstream output is missing, incomplete or does not verify: the step refuses."""
 
 
 # ------------------------------------------------------------------ hashing and stamps
@@ -151,9 +148,12 @@ def new_tmp(job: dict, name: str) -> Path:
     return t
 
 
-def load_upstream(path, step: str, check_files=True) -> dict:
-    """A verified upstream merge stamp (M1, M2, M3): content hash, completeness, files."""
+def load_upstream(path, step: str, check_files=True, lock=None) -> dict:
+    """A verified upstream merge stamp (M1, M2, M3): content hash, completeness, files. With
+    ``lock`` it must have been made under the same lock, or be one of its frozen inputs."""
     st = read_stamp(path)
+    if lock is not None and st.get("record", {}).get("lock_sha256") != testlock.open_lock(lock).sha256:
+        testlock.settings(lock, path)
     if st.get("step") != step:
         raise ChainError(f"{Path(path).name}: not an {step} stamp")
     if check_files:
@@ -161,46 +161,25 @@ def load_upstream(path, step: str, check_files=True) -> dict:
     return st
 
 
-def read_verified(path, sha: str, retries=5, backoff_s=2.0) -> bytearray:
-    """The bytes of ``path``; ChainError if their sha256 is not ``sha``."""
-    buf = J.read_bytes_retry(path, retries, backoff_s)
-    if hashlib.sha256(buf).hexdigest() != sha:
-        raise ChainError(f"input {Path(path).name.split('.', 1)[-1]} differs from its "
-                         "upstream stamp")
-    return buf
-
-
-def load_npz_bytes(buf) -> tuple[dict, dict]:
-    from lastlightout import vproduct as VP
-    return VP.load_npz(io.BytesIO(bytes(buf)))
-
-
-def read_parquet_bytes(buf):
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-    return pq.read_table(pa.BufferReader(pa.py_buffer(bytes(buf))))
-
-
 def v_names(stem: str, part: str) -> tuple[str, str]:
     return f"{stem}.{part}.src.parquet", f"{stem}.{part}.v.parquet"
 
 
-def read_v_verified(folder, stem: str, part: str, files: dict):
+def read_v_verified(folder, stem: str, part: str, files: dict, lock=None):
     """(header, visits) of a V shard (J2 output), each file checked against its J2 sha256
     from the bytes read; the header must hold no held-out source (``f3.check_no_holdout``
     and ``vproduct.assert_open``; a V file is never filtered, it is refused)."""
     import numpy as np
-    from lastlightout import f3, testlock, vproduct as VP
+    from lastlightout import f3, vproduct as VP
     names = v_names(stem, part)
     for n in names:
-        testlock.require_open(n)
         if n not in files:
             raise ChainError("J2 stamp lacks a V file")
-    ht = read_parquet_bytes(read_verified(Path(folder) / names[0], files[names[0]]))
+    ht = sample.table(Path(folder) / names[0], files[names[0]], lock=lock)
     f3.check_no_holdout(ht)
     VP.assert_open(ht.column("source_id").to_numpy())
     h = {k: np.asarray(ht.column(k).to_numpy(), dtype=VP._EMPTY_DT[k]) for k in VP.HEADER_COLS}
-    vt = read_parquet_bytes(read_verified(Path(folder) / names[1], files[names[1]]))
+    vt = sample.table(Path(folder) / names[1], files[names[1]], lock=lock)
     v = {k: vt.column(k).to_numpy().astype(VP._EMPTY_DT[k]) for k in VP.VISIT_COLS}
     if int(h["n_visits"].astype(np.int64).sum()) != vt.num_rows:
         raise ChainError("V header and visits disagree")
@@ -233,9 +212,9 @@ def modelled(h: dict, model) -> "np.ndarray":
     return ok[inv]
 
 
-def load_model_npz(buf) -> dict:
-    """Noise model (M2) from the bytes of noise_model.npz."""
-    arrays, _ = load_npz_bytes(buf)
+def load_model(path, sha: str) -> dict:
+    """Noise model (M2) from noise_model.npz, a merge over the whole run."""
+    arrays, _ = sample.arrays(path, sha, total=True)
     m = {k.split(".", 1)[1]: v for k, v in arrays.items() if k.startswith("model.")}
     for k in ("n_groups", "max_fallback_bins"):     # scalars are stored with shape (1,)
         m[k] = int(m[k].reshape(-1)[0])
@@ -384,7 +363,7 @@ def run_units(step: str, units: list[dict], out, *, workers=1, threads=None, log
               slice_=(0, 1), git=None, min_free_gb=4.0, retry_s=60.0, max_deferrals=60,
               max_retries=2, unit_timeout_s=3600.0, write_retries=5, write_backoff_s=2.0,
               worker_fn=None, clock=time.monotonic, numba_cache_root=NUMBA_CACHE_ROOT,
-              manifest_extra=None, count_keys=()) -> dict:
+              manifest_extra=None, count_keys=(), lock=None) -> dict:
     """Run ``units`` (dicts with ``name``, ``stamp``, ``want``, ``job``) of one step: complete
     ones are skipped (their counts come from the stamp), the rest run in worker processes
     as in J1. Returns the manifest (also written to ``<out>/manifest[.K-of-N].json``)."""
@@ -400,6 +379,8 @@ def run_units(step: str, units: list[dict], out, *, workers=1, threads=None, log
     host_tag = J.tmp_tag().rsplit(".", 1)[0]
     man_path = out / J.manifest_name(slice_)
     record = {"commit": git.get("commit"), "dirty": bool(git.get("dirty"))}
+    if lock is not None:
+        record["lock_sha256"] = testlock.open_lock(lock).sha256
     old = {}
     try:
         if man_path.is_file():
@@ -411,7 +392,8 @@ def run_units(step: str, units: list[dict], out, *, workers=1, threads=None, log
                 "max_retries": max_retries, "unit_timeout_s": unit_timeout_s,
                 "suspend_gap_s": J.SUSPEND_GAP_S, "slice": list(slice_), "host": host_tag,
                 "units_selected": len(units), "started": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                "manifest_write_failures": 0, **(manifest_extra or {}), "units": []}
+                "manifest_write_failures": 0, "lock_sha256": record.get("lock_sha256"),
+                **(manifest_extra or {}), "units": []}
     entries, todo = {}, []
     for i, u in enumerate(units):
         base = {"name": u["name"], "stamp": u["stamp"]}
@@ -427,7 +409,7 @@ def run_units(step: str, units: list[dict], out, *, workers=1, threads=None, log
                      "stamp": u["stamp"], "want": u["want"], "record": record,
                      "out_dir": str(out), "min_free_bytes": int(min_free_gb * 2**30),
                      "write_retries": write_retries, "write_backoff_s": write_backoff_s,
-                     "numba_cache_dir": cache_dir})
+                     "numba_cache_dir": cache_dir, "lock": str(lock) if lock else None})
 
     def save() -> bool:
         manifest["units"] = [entries[i] for i in sorted(entries)]
@@ -595,14 +577,13 @@ def check_dirty(git: dict, smoke: bool, allow_dirty: bool, step: str) -> None:
 
 
 # ------------------------------------------------------------------ upstream J stamps
-def shard_stamps(folder, step: str, shards: list[dict], check=None) -> dict:
+def shard_stamps(folder, step: str, shards: list[dict], check=None, lock=None) -> dict:
     """Verified stamps of a J step for every shard of the M1 shard list (stem -> stamp).
     ``check(stem, stamp)`` raises ChainError for a stamp of another lineage. A missing,
     edited, incomplete or foreign stamp is a refusal (counted by reason)."""
-    from lastlightout import testlock
     out, bad = {}, {}
     for s in shards:
-        testlock.require_open(s["name"])
+        testlock.require_open(s["name"], lock)
         stem = Path(s["name"]).stem
         try:
             st = read_stamp(Path(folder) / stamp_name(stem, step))
@@ -624,23 +605,23 @@ def stamps_set_sha(stamps: dict) -> str:
     return set_sha256(sorted((k, v["content_sha256"]) for k, v in stamps.items()))
 
 
-def m1_lineage(m1_dir) -> tuple[dict, Path]:
+def m1_lineage(m1_dir, lock=None) -> tuple[dict, Path]:
     """Verified M1 stamp and the path of its frozen S2 config (hash checked)."""
-    m1 = load_upstream(Path(m1_dir) / stamp_name("m1", "M1"), "M1")
+    m1 = load_upstream(Path(m1_dir) / stamp_name("m1", "M1"), "M1", lock=lock)
     cfg_path = Path(m1_dir) / m1["frozen_config_file"]
     if config_sha(cfg_path) != m1["frozen_config_sha256"]:
         raise ChainError("M1 frozen config does not match its stamp")
     return m1, cfg_path
 
 
-def m2_lineage(m2_dir, m1_dir, j2_dir):
+def m2_lineage(m2_dir, m1_dir, j2_dir, lock=None):
     """Verified M2 stamp, M1 stamp, frozen config, and the J2 stamps M2 was made from
     (refused if any J2 stamp changed since M2)."""
-    m2 = load_upstream(Path(m2_dir) / stamp_name("m2", "M2"), "M2")
-    m1, cfg_path = m1_lineage(m1_dir)
+    m2 = load_upstream(Path(m2_dir) / stamp_name("m2", "M2"), "M2", lock=lock)
+    m1, cfg_path = m1_lineage(m1_dir, lock)
     if m2["want"]["m1_sha256"] != m1["content_sha256"]:
         raise ChainError("M2 was made from another M1")
-    j2 = shard_stamps(j2_dir, "J2", m1["shards"], check=j2_check(m1))
+    j2 = shard_stamps(j2_dir, "J2", m1["shards"], check=j2_check(m1), lock=lock)
     if stamps_set_sha(j2) != m2["want"]["j2_set_sha256"]:
         raise ChainError("J2 outputs changed since M2 (rerun M2)")
     return m2, m1, cfg_path, j2
@@ -673,6 +654,8 @@ def common_args(ap, j_step=True, results=True) -> None:
         ap.add_argument("--slice", default="0/1",
                         help="K/N: only shards with stable hash mod N == K")
     ap.add_argument("--allow-dirty", action="store_true")
+    ap.add_argument("--lock", type=Path, default=None,
+                    help="committed lock file; needed to read test files")
     ap.add_argument("--min-free-gb", type=float, default=4.0)
     ap.add_argument("--max-retries", type=int, default=2)
     ap.add_argument("--unit-timeout-s", type=float, default=3600.0)
@@ -683,4 +666,4 @@ def common_args(ap, j_step=True, results=True) -> None:
 def runner_kw(a) -> dict:
     return {"workers": a.workers, "threads": a.threads, "min_free_gb": a.min_free_gb,
             "max_retries": a.max_retries, "unit_timeout_s": a.unit_timeout_s,
-            "write_retries": a.write_retries, "write_backoff_s": a.write_backoff_s}
+            "write_retries": a.write_retries, "write_backoff_s": a.write_backoff_s, "lock": a.lock}

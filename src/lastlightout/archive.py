@@ -259,8 +259,12 @@ def datalink_epoch_url(source_ids) -> str:
 def datalink_epoch(source_ids, *, manifest_path: str | None = None, **kw) -> Response:
     """Fetch EPOCH_PHOTOMETRY (VOTable, DATAMODEL_GAIA) for <=50 sources.
 
-    The raw bytes are returned in memory only; callers decide what reaches disk.
+    The raw bytes are returned in memory only; callers decide what reaches disk. Sources of the
+    test files of the sample are refused (``testlock``).
     """
+    from . import testlock
+    source_ids = [int(s) for s in source_ids]
+    testlock.require_open_ids(source_ids)
     url = datalink_epoch_url(source_ids)
     resp = request(url, data=None, **kw)
     if manifest_path:

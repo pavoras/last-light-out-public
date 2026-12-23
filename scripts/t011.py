@@ -33,7 +33,7 @@ from scipy.stats import beta
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(REPO, "src"))
-from lastlightout import archive, holdout, hpx  # noqa: E402
+from lastlightout import archive, holdout, hpx, testlock  # noqa: E402
 
 EXP = os.path.join(REPO, "experiments", "T011")
 RAW = r"D:\LastLightOut\raw\T011"
@@ -67,7 +67,11 @@ def get(url, name, interval=1.0):
     return r.content
 
 
-def tap(query, name):
+def tap(query, name, ids=None):
+    """``ids``: sources of a query for columns that are derived from light curves; those of test
+    files are refused before the query and before the stored reply is read."""
+    if ids is not None:
+        testlock.require_open_ids(ids)
     p = os.path.join(RAW, name + ".csv")
     if os.path.exists(p):
         return pd.read_csv(p)
@@ -371,7 +375,7 @@ def tables():
         for k in range(0, len(ids), 150):
             s = ",".join(map(str, ids[k:k + 150]))
             parts.append(tap(f"SELECT {cols} FROM gaiadr4.{t} WHERE {key} IN ({s})",
-                             f"{t}_" + hashlib.sha256((cols + s).encode()).hexdigest()[:12]))
+                             f"{t}_" + hashlib.sha256((cols + s).encode()).hexdigest()[:12], ids[k:k + 150]))
         r = pd.concat([x for x in parts if len(x)] or parts[:1])
         r.to_csv(os.path.join(RAW, f"res_{t}.csv"), index=False)
         print(t, len(r), "rows for", len(ids), "ids")
@@ -396,6 +400,9 @@ def tables():
             q = ("SELECT source_id, phot_g_mean_mag, phot_g_n_obs, phot_g_flux_standard_deviation, phot_g_flux_median "
                  f"FROM gaiadr4.all_source_photometry WHERE ({rg}) AND in_gaia_source = 'true' AND (phot_g_mean_mag < {c['bright_limit']} OR "
                  f"(phot_g_mean_mag < {c['faint_limit']} AND MOD(random_index_as, {c[f'faint_mod_{k}_b']}) = 0))")
+            lo, hi, _, test = testlock.ranges()
+            for x in cells[a:a + 50]:        # a cell that touches a test file is not asked for
+                testlock.require_open_ids(lo[test & (lo < (x + 1) * 2**43) & (hi >= x * 2**43)])
             refs.append(tap(q, f"ref_{k}_{a}").assign(b=k))
     r = pd.concat(refs)
     if holdout.is_held_out(r.source_id.to_numpy(np.int64)).any():

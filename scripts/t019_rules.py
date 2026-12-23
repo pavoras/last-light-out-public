@@ -34,7 +34,7 @@ import s2_batch as B  # noqa: E402
 import s2_j1 as J  # noqa: E402
 import t013 as Q  # noqa: E402
 import t016_forecast as X  # noqa: E402
-from lastlightout import holdout, runstat as RS, t016 as W  # noqa: E402
+from lastlightout import holdout, runstat as RS, sample, t016 as W  # noqa: E402
 
 CONFIG = ROOT / "experiments" / "T019" / "config.json"
 ENTRY = B.entry_of("t019_rules.py", *(Path(p).name for p in X.ENTRY))
@@ -127,9 +127,9 @@ def check_t016(C, pick, first, t016, result16, c16):
     done = json.loads((result16 / "inject.json").read_text(encoding="utf-8"))
     if done["host_counts_sha256"] != X.sha(t016 / "host_counts.npz") or done["lineage"]["t016_config_sha256"] != X.config_sha():
         raise B.ChainError("counts of T016 of another run or config")
-    with np.load(t016 / "host_counts.npz") as f:
-        same = np.array_equal(f["first"], first) and np.array_equal(f["trials"][:, pick], C["trials"][:, :, :2]) and \
-            np.array_equal(f["hits"][..., 0][:, pick], C["hits"][:, :, :2])
+    f, _ = sample.arrays(t016 / "host_counts.npz", total=True)
+    same = np.array_equal(f["first"], first) and np.array_equal(f["trials"][:, pick], C["trials"][:, :, :2]) and \
+        np.array_equal(f["hits"][..., 0][:, pick], C["hits"][:, :, :2])
     if not same:
         raise B.ChainError("the recovered dims differ from those of T016")
     d = pd.read_csv(result16 / "completeness.csv", comment="#", dtype=str)
@@ -206,7 +206,7 @@ def run(t016, t015, result, result16=X.DEFAULT_RESULT, *, allow_dirty=False, log
            "code_sha256": git["code_sha256"], "config_sha256": X.hashlib.sha256(B.canonical(cfg)).hexdigest(),
            "t016_config_sha256": X.config_sha(), "sample_sha256": H["doc"]["sample_sha256"], "t015_lookup_sha256": X.sha(look),
            "values_equal_to_t016": checked, "hosts": hosts, "faint_visits_of_hosts_without_dim": share,
-           "selected_development_stars": stars_left(pd.read_parquet(look), cfg, c16)}
+           "selected_development_stars": stars_left(sample.table(look, total=True).to_pandas(), cfg, c16)}
     result.mkdir(exist_ok=True)
     X.write_csv(rows, result / "rules.csv", (
         "dims of T016 planted in the population stars with given RUWE; lost_share: of the dims recovered without a rule, "

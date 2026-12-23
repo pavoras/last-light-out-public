@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from lastlightout import archive, holdout  # noqa: E402
+from lastlightout import archive, holdout, sample, testlock  # noqa: E402
 
 CHUNK = 100
 GAIA = ("parallax_over_error AS snr, parallax, phot_g_mean_mag AS g_cat, bp_rp, ruwe, "
@@ -23,6 +23,8 @@ GAIA = ("parallax_over_error AS snr, parallax, phot_g_mean_mag AS g_cat, bp_rp, 
 
 
 def query(columns, table, ids, manifest, complete):
+    if table != "gaia_source":              # the other tables are derived from light curves
+        testlock.require_open_ids(ids)
     parts = []
     for i in range(0, len(ids), CHUNK):
         chunk = ids[i:i + CHUNK]
@@ -55,7 +57,7 @@ def main():
     ap.add_argument("--run", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
-    d = pd.read_parquet(a.run / "selected.parquet")
+    d = sample.table(a.run / "selected.parquet", total=True).to_pandas()
     d = d[np.isfinite(d.L_k4)].reset_index(drop=True)
     ids = d.source_id.to_numpy()
     if holdout.is_held_out(ids).any():

@@ -27,9 +27,9 @@ from pathlib import Path
 import numpy as np
 
 from . import kernels as K
+from . import sample
 from . import vproduct as VP
 from .detmath import det_log10
-from .testlock import require_open
 
 
 # ------------------------------------------------------------------ c(n)
@@ -107,7 +107,7 @@ def _shard_keys(meta: dict) -> list[str]:
 
 
 def merge_acc(paths_or_dicts, expect_part="dev", allow_provisional=False, allow_dirty=False,
-              allow_no_cuts=False):
+              allow_no_cuts=False, lock=None):
     """Sum accumulator files (or (arrays, meta) pairs) by gid. All must have partition
     ``expect_part``; the result is canonical (sorted gid), so any order gives equal bytes.
 
@@ -133,8 +133,7 @@ def merge_acc(paths_or_dicts, expect_part="dev", allow_provisional=False, allow_
     n_in = n_dirty = 0
     for item in paths_or_dicts:
         if isinstance(item, (str, Path)):
-            require_open(item)
-            item = VP.load_npz(item)
+            item = sample.arrays(item, lock=lock)
         arrays, meta = item
         n_in += 1
         if meta.get("part") != expect_part:

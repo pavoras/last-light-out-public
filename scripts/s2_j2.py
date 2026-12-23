@@ -32,6 +32,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import s2_batch as B  # noqa: E402
 import s2_j1 as J  # noqa: E402
+from lastlightout import testlock  # noqa: E402
 
 FORMAT = "llo-s2-j2/1"
 ACC_FORMAT = "llo-s2-j2acc/1"
@@ -48,20 +49,19 @@ def acc_name(stem: str, part: str) -> str:
 
 def compute(job: dict) -> dict:
     import pyarrow as pa
-    from lastlightout import f3, testlock, vproduct as VP
-    testlock.require_open(job["path"])
+    from lastlightout import sample, vproduct as VP
+    lock = job.get("lock")
     w = job["want"]
-    buf = J.read_bytes_retry(job["path"], job.get("read_retries", 5),
-                             job.get("read_backoff_s", 2.0))
+    buf = sample.read(job["path"], lock=lock, retries=job.get("read_retries", 5),
+                      backoff_s=job.get("read_backoff_s", 2.0))
     if hashlib.sha256(buf).hexdigest() != w["input_sha256"]:
         raise B.ChainError("shard sha256 differs from the M1 shard list")
     pa.set_cpu_count(max(1, int(os.environ.get("NUMBA_NUM_THREADS", "1"))))
     cfg = VP.load_config(job["config"])
     if VP.config_sha256(cfg) != w["config_sha256"]:
         raise B.ChainError("frozen config changed during the run")
-    res = f3.read_drop_holdout(pa.BufferReader(pa.py_buffer(buf)), columns=list(VP.INPUT_COLS))
+    res = sample.decode_shard(buf, list(VP.INPUT_COLS), lock)
     del buf
-    f3.check_no_holdout(res.kept)
     n_rows, n_held = res.n_rows, res.n_held_out
     rows = VP.extract_rows(res.kept)
     del res
@@ -90,11 +90,13 @@ def compute(job: dict) -> dict:
 def run(results=J.DEFAULT_RESULTS, m1=B.DEFAULT_ROOT / "m1", out=DEFAULT_OUT,
         cut_cells=J.DEFAULT_CUTS, *, no_cut_cells=False, files_list=J.DEFAULT_FILES,
         no_files_check=False, partial=False, slice_=(0, 1), allow_dirty=False, git_info=None,
-        log=print, **runner) -> dict:
+        log=print, lock=None, **runner) -> dict:
     git = dict(git_info) if git_info is not None else B.git_state(B.entry_of(SCRIPT))
     B.check_dirty(git, False, allow_dirty, "J2")
-    m1st, cfg_path = B.m1_lineage(m1)
-    found, rep = J.discover(results, files_list, partial, no_files_check)
+    m1st, cfg_path = B.m1_lineage(m1, lock)
+    testlock.settings(lock, None if no_cut_cells else cut_cells,
+                      None if no_files_check else files_list)
+    found, rep = J.discover(results, files_list, partial, no_files_check, lock)
     by = {s["name"]: s for s in found}
     cuts, cuts_sha = J.load_cut_cells(cut_cells, no_cut_cells)
     if cuts_sha != m1st["cut_cells_sha256"]:
@@ -117,7 +119,7 @@ def run(results=J.DEFAULT_RESULTS, m1=B.DEFAULT_ROOT / "m1", out=DEFAULT_OUT,
                "path": by[s["name"]]["path"], "config": str(cfg_path),
                "cut_cells": cuts.get(s["name"], [])}
         units.append({"name": stem, "stamp": B.stamp_name(stem, "J2"), "want": want, "job": job})
-    return B.run_units("J2", units, out, slice_=slice_, git=git, log=log, count_keys=COUNT_KEYS,
+    return B.run_units("J2", units, out, slice_=slice_, git=git, log=log, lock=lock, count_keys=COUNT_KEYS,
                        manifest_extra={"m1_sha256": m1st["content_sha256"], "input_set": rep},
                        **runner)
 

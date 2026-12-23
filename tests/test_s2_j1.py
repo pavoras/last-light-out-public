@@ -629,8 +629,8 @@ def test_read_retries_os_errors_and_resumes_at_offset(tmp_path, monkeypatch):
             raise OSError("share gone")
         return Flaky(real_open(path, mode, *a, **k))
 
-    monkeypatch.setattr(J, "open", flaky_open, raising=False)
-    monkeypatch.setattr(J, "CHUNK", 1000)
+    monkeypatch.setattr(J.sample, "open", flaky_open, raising=False)
+    monkeypatch.setattr(J.sample, "CHUNK", 1000)
     sleeps = []
     assert bytes(J.read_bytes_retry(p, retries=5, backoff_s=1.0, sleep=sleeps.append)) == data
     assert sleeps == [1.0, 2.0, 4.0]

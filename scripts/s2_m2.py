@@ -45,7 +45,7 @@ COUNT_KEYS = ("shards", "dev_gids", "dev_sources", "groups", "groups_small", "gr
 
 def merge_dev_acc(job: dict):
     """merge_acc of the dev s2acc files, folded in batches (bounded memory)."""
-    from lastlightout import s2noise as S2, testlock
+    from lastlightout import s2noise as S2, sample
     acc, batch = None, []
 
     def fold(acc, batch):
@@ -53,10 +53,9 @@ def merge_dev_acc(job: dict):
                             allow_dirty=True, allow_no_cuts=job["allow_no_cuts"])
     for s in job["shards"]:
         name = J2.acc_name(s["stem"], "dev")
-        testlock.require_open(name)
         if name not in s["files"]:
             raise B.ChainError("J2 stamp lacks a dev accumulator")
-        arrays, meta = B.load_npz_bytes(B.read_verified(Path(job["j2_dir"]) / name, s["files"][name]))
+        arrays, meta = sample.arrays(Path(job["j2_dir"]) / name, s["files"][name], lock=job.get("lock"))
         if meta.get("format") != J2.ACC_FORMAT or meta.get("config_sha256") != job["want"]["config_sha256"]:
             raise B.ChainError("dev accumulator of another format or config")
         batch.append((arrays, meta))
@@ -69,7 +68,7 @@ def merge_dev_acc(job: dict):
 
 def dev_v(job: dict):
     for s in job["shards"]:
-        yield B.read_v_verified(job["j2_dir"], s["stem"], "dev", s["files"])
+        yield B.read_v_verified(job["j2_dir"], s["stem"], "dev", s["files"], job.get("lock"))
 
 
 def compute(job: dict) -> dict:
@@ -108,11 +107,11 @@ def compute(job: dict) -> dict:
 
 
 def run(m1=B.DEFAULT_ROOT / "m1", j2=J2.DEFAULT_OUT, out=DEFAULT_OUT, *, allow_dirty=False,
-        git_info=None, log=print, **runner) -> dict:
+        git_info=None, log=print, lock=None, **runner) -> dict:
     git = dict(git_info) if git_info is not None else B.git_state(B.entry_of(SCRIPT, *USES))
     B.check_dirty(git, False, allow_dirty, "M2")
-    m1st, cfg_path = B.m1_lineage(m1)
-    j2st = B.shard_stamps(j2, "J2", m1st["shards"], check=B.j2_check(m1st))
+    m1st, cfg_path = B.m1_lineage(m1, lock)
+    j2st = B.shard_stamps(j2, "J2", m1st["shards"], check=B.j2_check(m1st), lock=lock)
     want = {"format": FORMAT, "code_sha256": git["code_sha256"],
             "m1_sha256": m1st["content_sha256"], "config_sha256": m1st["frozen_config_sha256"],
             "j2_set_sha256": B.stamps_set_sha(j2st)}
@@ -123,7 +122,7 @@ def run(m1=B.DEFAULT_ROOT / "m1", j2=J2.DEFAULT_OUT, out=DEFAULT_OUT, *, allow_d
                     "config": str(cfg_path), "j2_dir": str(j2), "shards": shards,
                     "allow_dirty": bool(allow_dirty),
                     "allow_no_cuts": m1st["cut_cells_sha256"] == J.NO_CUTS_SHA}}
-    return B.run_units("M2", [unit], out, git=git, log=log, count_keys=COUNT_KEYS, **runner)
+    return B.run_units("M2", [unit], out, git=git, log=log, lock=lock, count_keys=COUNT_KEYS, **runner)
 
 
 def main() -> int:

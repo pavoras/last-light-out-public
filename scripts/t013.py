@@ -115,7 +115,7 @@ def load(chain, out, allow_dirty):
     """All rows of a complete run: (config, lineage, columns with ``file``, hist, totals, stamps)."""
     import numpy as np
     import pyarrow as pa
-    from lastlightout import t013 as U, testlock
+    from lastlightout import sample, t013 as U
     outside_repo(out)
     git = B.git_state(ENTRY)
     B.check_dirty(git, False, allow_dirty, STEP)
@@ -123,14 +123,12 @@ def load(chain, out, allow_dirty):
     P.lock(out, lineage)
     hist, totals, stamps, tabs = np.zeros(U.hist_shape(cfg), np.int64), dict.fromkeys(COUNT_KEYS, 0), {}, []
     for stem in sorted(j2):
-        testlock.require_open(stem)
         st = stamps[stem] = B.read_stamp(Path(out) / B.stamp_name(stem, STEP))
         if st["step"] != STEP or st["want"] != want_of(lineage, j2, stem):
             raise B.ChainError("a stamp of another run")
-        read = {k: B.read_verified(Path(out) / f"{stem}.{k}", st["files"][f"{stem}.{k}"])
-                for k in ("rows.parquet", "base.json")}
-        hist += np.array(json.loads(bytes(read["base.json"]))["sources"], np.int64)
-        tab = B.read_parquet_bytes(read["rows.parquet"])
+        rows, base = f"{stem}.rows.parquet", f"{stem}.base.json"
+        hist += np.array(sample.doc(Path(out) / base, st["files"][base])["sources"], np.int64)
+        tab = sample.table(Path(out) / rows, st["files"][rows])
         tabs.append(tab.append_column("file", pa.array([stem] * tab.num_rows, pa.string())))
         for k in COUNT_KEYS:
             totals[k] += st["counts"][k]
@@ -184,12 +182,11 @@ def sheet(chain, out, *, definition="t012", allow_dirty=False):
         rows = rows[np.argsort(R["source_id"][rows])]
         pick += rng.choice(rows, min(n, rows.size), replace=False).tolist()
     pick = rng.permutation(np.array(pick, np.int64))
-    from lastlightout import testlock
+    from lastlightout import sample
     curves = {}
     for stem in sorted(set(R["file"][pick])):
         name = f"{stem}.lc.parquet"
-        testlock.require_open(name)
-        tab = B.read_parquet_bytes(B.read_verified(Path(out) / name, stamps[stem]["files"][name]))
+        tab = sample.table(Path(out) / name, stamps[stem]["files"][name])
         sid = tab.column("source_id").to_numpy()
         col = {k: tab.column(k).to_numpy() for k in ("t", "g", "bp", "rp")}
         for i in pick[R["file"][pick] == stem]:
