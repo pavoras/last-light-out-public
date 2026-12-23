@@ -9,8 +9,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import numpy as np
-import numpy as np
 import pytest
 
 from lastlightout import testlock as L
@@ -484,6 +482,13 @@ def readers(tree):
 
 # {reason: functions with the readers they may use}
 ALLOW = {
+    "results of the 1 % sample, catalogue columns that are not derived from light curves": """
+        scripts/t013_followup.py:main read_csv read_parquet
+        scripts/t014_count.py:job read_csv
+        scripts/t014_count.py:main open read_parquet
+        scripts/t017_subset.py:main read_parquet
+        scripts/t018_neighbours.py:main read_parquet
+        """,
     "single stars fetched by number; ids pass require_open_ids": """
         scripts/f1_fetch.py:main open
         scripts/f1_recover.py:check_plan open
@@ -508,7 +513,7 @@ ALLOW = {
         scripts/t011.py:summary read_csv
         src/lastlightout/archive.py:parse_tap_csv read_csv
         """,
-    "first probes of the archive interfaces: id lists, no light curve file": """
+    "first probes of the archive interfaces: id lists read; the replies are saved and not decoded": """
         scripts/phase0/datalink_probe.py:ids DictReader
         scripts/phase0/dl_epoch.py:<module> DictReader
         scripts/phase0/probe_lib.py:manifest open
@@ -698,3 +703,23 @@ def test_no_reader_beside_the_one_module():
     ("import duckdb\n", {"<module>": {"duckdb"}})])
 def test_the_scan_finds(code, want):
     assert readers(ast.parse(code)) == want
+
+def test_derived_values_of_test_stars_are_refused(monkeypatch):
+    import pandas as pd
+    from lastlightout import archive
+    lo, _, _, test = L.ranges()
+    closed, free = int(lo[test][0]), int(lo[~test][0])
+
+    def reply(col, value):
+        monkeypatch.setattr(archive, "tap_sync_raw", lambda *a, **k: archive.Response("", 200, b""))
+        monkeypatch.setattr(archive, "parse_tap_csv", lambda *a, **k: pd.DataFrame({col: [value]}))
+    q = "SELECT source_id, range_mag_g_fov FROM gaiadr4.vari_summary"
+    reply("source_id", closed)
+    with pytest.raises(L.LockedFile):
+        archive.tap_sync(q)
+    archive.tap_sync("SELECT source_id, ruwe FROM gaiadr4.gaia_source")
+    reply("source_id", free)
+    archive.tap_sync(q)
+    reply("n", 5)
+    with pytest.raises(ValueError):
+        archive.tap_sync("SELECT COUNT(*) AS n FROM gaiadr4.vari_summary")

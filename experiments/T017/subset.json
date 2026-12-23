@@ -1,0 +1,47 @@
+{
+ "population_stars": 950,
+ "quiet": 934,
+ "scatter_mag_percentiles_10_50_90": [
+  0.002,
+  0.004,
+  0.0109
+ ],
+ "cases": {
+  "observed": {
+   "fgk": 562,
+   "fgk_quiet": 556,
+   "share": 0.585,
+   "share_error": 0.016,
+   "median_av": 0.0,
+   "median_mg0_fgk": 5.17,
+   "test_files_million": 0.75
+  },
+  "dust_0.4": {
+   "fgk": 602,
+   "fgk_quiet": 595,
+   "share": 0.626,
+   "share_error": 0.016,
+   "median_av": 0.12,
+   "median_mg0_fgk": 5.02,
+   "test_files_million": 0.8
+  },
+  "dust_0.7": {
+   "fgk": 629,
+   "fgk_quiet": 621,
+   "share": 0.654,
+   "share_error": 0.015,
+   "median_av": 0.22,
+   "median_mg0_fgk": 4.96,
+   "test_files_million": 0.84
+  },
+  "dust_1.0": {
+   "fgk": 637,
+   "fgk_quiet": 629,
+   "share": 0.662,
+   "share_error": 0.015,
+   "median_av": 0.31,
+   "median_mg0_fgk": 4.92,
+   "test_files_million": 0.85
+  }
+ }
+}

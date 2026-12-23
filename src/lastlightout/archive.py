@@ -18,6 +18,7 @@ import datetime as _dt
 import hashlib
 import io
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -230,17 +231,30 @@ def check_empty_tap_response(resp: Response) -> None:
         raise TapFormatError(f"header-only TAP response with content type {ctype!r}")
 
 
+# tables and columns of the archive that are computed from the light curves
+DERIVED = re.compile(r"\bvari_\w+|all_source_flags|all_source_photometry|alert|phot_variable", re.I)
+
+
 def tap_sync(query: str, *, maxrec: int | None = None, manifest_path: str | None = None,
              **kw) -> tuple["pd.DataFrame", Response, bool]:
     """Run a sync ADQL query. Returns (DataFrame, Response, capped).
 
     ``capped`` is True when the row count reached the TAP row cap (50,000, enforced
     silently by the server), i.e. the result may be incomplete.
+
+    A query on values derived from light curves must return ``source_id``; sources of the test
+    files of the sample are refused (``testlock``).
     """
+    derived = DERIVED.search(query)
     resp = tap_sync_raw(query, maxrec=maxrec, **kw)
     if manifest_path:
         record(resp, manifest_path)
     df = parse_tap_csv(resp.content)
+    if derived:
+        from . import testlock
+        if "source_id" not in df.columns:
+            raise ValueError(f"{derived.group()}: derived from light curves, the query must return source_id")
+        testlock.require_open_ids(df["source_id"])
     cap = TAP_ROW_CAP if maxrec is None else min(maxrec, TAP_ROW_CAP)
     return df, resp, len(df) >= cap
 
