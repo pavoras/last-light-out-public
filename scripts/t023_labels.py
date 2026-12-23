@@ -55,7 +55,7 @@ def start(out, allow_dirty, create=False):
     git, cfg = B.git_state(ENTRY), load_config()
     B.check_dirty(git, False, allow_dirty, STEP)
     P.lock(out, {"format": FORMAT, **{k: cfg[k] for k in ("seed", "n_draw", "neighbour_cut")},
-                 "stars_sha256": sample.doc(COUNTS22)["stars_sha256"], "t013_config_sha256": P.json_sha(Q.CONFIG)}, create=create)
+                 "stars_sha256": sample.doc(COUNTS22, total=True)["stars_sha256"], "t013_config_sha256": P.json_sha(Q.CONFIG)}, create=create)
     return git, cfg
 
 
@@ -71,7 +71,7 @@ def draw(table, out, *, allow_dirty=False, log=print):
     import pyarrow as pa
     import pyarrow.compute as pc
     _, cfg = start(out, allow_dirty, True)
-    if X.sha(Path(table) / "stars.parquet") != sample.doc(COUNTS22)["stars_sha256"]:
+    if X.sha(Path(table) / "stars.parquet") != sample.doc(COUNTS22, total=True)["stars_sha256"]:
         raise B.ChainError("not the population table of T022")
     old = X.load_hosts(X.DEFAULT_OUT, X.DEFAULT_RESULT, X.load_config())
     used = old["rows"].source_id[old["first"]]
@@ -401,7 +401,7 @@ def run(out, result, *, allow_dirty=False, log=print):
         return {"cells": z.size, "mean": float(z.mean()), "largest": float(np.abs(z).max()), "above_2": int((np.abs(z) > 2).sum())}
     J.write_json_atomic(result / "summary.json", B.clean_json({
         "code_sha256": git["code_sha256"], "config_sha256": hashlib.sha256(B.canonical(cfg)).hexdigest(), "t016_config_sha256": X.config_sha(),
-        "neighbour_cut": sample.doc(Path(out) / "cut.json"), "hosts": {k: int(m.sum()) for k, m in sets.items()},
+        "neighbour_cut": sample.doc(Path(out) / "cut.json", total=True), "hosts": {k: int(m.sum()) for k, m in sets.items()},
         "hosts_by_g": np.histogram(H["rows"].g, [14.5, 16, 17, 18, 19])[0].tolist(),
         "t016_hosts_by_g": np.histogram(A["rows"].g[A["first"]], [14.5, 16, 17, 18, 19])[0].tolist(),
         "hosts_selected_without_dim": dict(zip(map(str, c16["levels"]), C20["before"].sum(0).tolist())),
