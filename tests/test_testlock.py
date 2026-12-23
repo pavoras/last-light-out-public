@@ -629,6 +629,9 @@ ALLOW = {
         src/lastlightout/vproduct.py:config_sha256 read_text
         src/lastlightout/vproduct.py:config_sha256_raw read_bytes
         """,
+    "reads the download queue only; the fetched bytes are checked and stored, never opened as a table": """
+        scripts/fetch_raw.py:<module> sqlite3
+        """,
     "moves test files by name; compares hashes, reads job records and the queue": """
         scripts/s1x_move_tests.py:<module> sqlite3
         scripts/s1x_move_tests.py:file_sha256 open
