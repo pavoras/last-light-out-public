@@ -1,5 +1,5 @@
 # Last Light Out: research plan
-Version 1.0, 2026-12-23. Replaces version 0.2.1; scope of decisions D012 and D013. **[E]** marks estimates; all other numbers name their source and include the corrections of the review of T014-T016.
+Version 1.1, 2026-12-23. Scope of decisions D012 to D014; D014 was taken before any open extension file was searched. **[E]** marks estimates; all other numbers name their source and include the corrections of the review of T014-T016.
 
 **Headline range:** true dims of **0.2-0.5 mag lasting 300-1,200 d**. 0.2 mag is the lowest tested depth at which both shapes are recovered in more than 60 % of cases at every tested duration in the range (L >= 5, fully inside the data). At 0.15 mag and 300 d the fast fall drops to 49 %, at 0.1 mag to 3 % (T016).
 
@@ -28,8 +28,8 @@ Fixed from catalogue columns and the number of visits, never from the shape of a
 
 - **Missing RUWE or colour:** excluded from numerator and denominator alike. A missing RUWE is commoner among selected stars (14 %) than among others (6 %) (T015); including them would add 7 % more stars but raise the selected ones from 31 to 40 (L >= 3) (T016). A dim that removes the RUWE or raises it above 1.4 would be lost without a trace in the completeness. **The result therefore holds for stars with RUWE < 1.4 in the catalogue and does not cover dims that change the RUWE.** A second count with missing RUWE allowed is always made, and the weaker of the two limits is quoted. A missing colour concerns 3 of 1,172 stars with a good parallax, but 5 of 12 selected ones, all with fewer than 32 visits (T015, T016).
 - **Sources absent from `gaia_source`** have no parallax and are outside the population. They are 15 % of the stars with runs but 0.6 % of ordinary sources in this brightness range (T015).
-- **Neighbour cut:** it costs stars, not completeness. The radii were fixed before the count. It removes 14 % of the population stars (T018). For the comparison subset (section 9) any source within 5 arcsec counts; this removes 29 %.
-- **Variable stars stay in.** The variability class was derived from light curves that contain the event; removing stars by class would remove dims without a measured loss. A second result is given for **quiet stars**: robust scatter *outside* the run of at most 2 %.
+- **Neighbour cut:** it costs stars, not completeness. The radii were fixed before the count. It removes 14 % of the population stars (T018). A stricter cut, any source within 5 arcsec, would remove 29 %; it is kept as a flag.
+- **Variable stars stay in.** The variability class was derived from light curves that contain the event; removing stars by class would remove dims without a measured loss. The robust scatter *outside* the run is given for every survivor.
 - **Denominator:** stars of complete open cells that meet all conditions and were scored.
 
 | Part | Role | Population stars before the neighbour cut (cautious count) |
@@ -57,7 +57,7 @@ For a pair (first, last visit), level b (median) and scatter factor s >= 1 come 
 
 ## 4. Vetoes
 **There is none.** Colour and shared epochs were tested against conditions fixed in advance and failed (T021): colour cost 3-9 % of the recovered dims (3 % allowed), shared epochs removed none of the 13 stars at L >= 3. **None is added later.** Completeness is therefore that of T016 and T020.
-- *Colour label:* c = depth in BP and RP over depth in G, over the whole run; "jump in G alone" if the 95 % upper bound of c is below 0.5. *Shared-epoch label:* quiet reference stars of the same cell deviate at the faint visits (T013). Both had a fault (outliers in BP and RP; a median shifted by the dim) and are repaired and tested on new stars (T023). **A label that fails that test explains no star.** Dust and spots both have c near 1 [E], so colour cannot separate them.
+- *Colour label:* c = depth in BP and RP over depth in G, over the whole run; "jump in G alone" by the rule of T025. In its first form the label failed its condition (T023); the second form met it on newly drawn stars: at most 0.75 % of recovered grey or dust-like dims get the label, at least 97.5 % of planted jumps do (T025). *Shared-epoch label:* quiet reference stars of the same cell deviate at the faint visits; it met its condition narrowly (T023). **Both may explain a star.** Dust and spots both have c near 1 [E], so colour cannot separate them. No further work on labels.
 - *Scan angle:* a label for the survivors, derived from transit times or taken from epoch astrometry (contents to be confirmed).
 - A star without BP or RP visits in the run stays in the count.
 
@@ -68,8 +68,8 @@ Labels split the count; they do not change the limit. All that apply are given.
 
 ## 6. Completeness
 - *Hosts:* random population stars, variable ones included; open extension files for the decision, test files for the final number, same frozen code.
-- *Dims:* depth 0.08-0.6 mag, duration 80-1,500 d, log-uniform, plus fixed cells at 0.3 mag and 200, 300, 600 and 1,200 d. **Box and fast fall are given side by side everywhere**; dust-like and grey colours. For the comparison: a Gaussian of 300 d full width at half maximum, 0.2-0.5 mag at the peak. *Other shapes:* a Gaussian, a dim with two minima and one with 30 % internal scatter are planted in step 6; their loss is reported beside the headline.
-- *Three conventions, always named:* all starts (from one duration before the data to their end; used for the end point of 20 January), centre inside the data (comparison), fully inside (headline). Each is measured, none is converted from another: a fast fall of 1,200 d over the end of the data is still found often enough to raise the value for all starts by 28 % over the geometric one.
+- *Dims:* depth 0.08-0.6 mag, duration 80-1,500 d, log-uniform, plus fixed cells at 0.3 mag and 200, 300, 600 and 1,200 d. **Box and fast fall are given side by side everywhere**; dust-like and grey colours. *One check of another shape:* a Gaussian (duration = full width at half maximum); its recovery is reported beside the headline. For the comparison of section 9 the grid is also given in depth as a share of the flux, 10-50 %, and from 80 d on.
+- *Three conventions, always named:* all starts (from one duration before the data to their end; used for end point 2), centre inside the data, fully inside (headline). Each is measured, none is converted from another: a fast fall of 1,200 d over the end of the data is still found often enough to raise the value for all starts by 28 % over the geometric one.
 - *Noise:* the dim multiplies the flux; residuals keep their size in units of the predicted error at the new brightness; outliers beyond five widths follow the more cautious rule of T016. A dim of 0.5 mag takes stars to G 19.5, but the hosts end near 18.8: the error curve is taken from all stars down to G 20, where the noise model is confirmed (T008). Level and scatter of the star are computed again with the dim in place, group quantities are not.
 - *Recovered:* selected at any measured depth and duration, overlapping the planted dim, in a star without a run of its own, median G still in range.
 - *Known* (T016, L >= 5, fully inside): 84 % (box) and 83 % (fast fall) averaged over 0.2-0.5 mag and 300-1,200 d.
@@ -77,7 +77,7 @@ Labels split the count; they do not change the limit. All that apply are given.
 - *Published events:* the seven in this range that are not young stars (T011) are run and reported; too few for a test.
 
 ## 7. False alarms and purity
-- *Null:* the residuals of each star are put in random order in blocks of visits less than 30 d apart. **It sets no threshold and is no condition.** A higher level does not remove these selections: 0.7 per million series at L >= 5, 0.3 at L >= 7 (T022). They come almost only from the 0.14 % of stars with four or more faint visits. The number expected from order alone is computed on the searched files themselves, after the neighbour cut, for all stars, for comparable stars (section 9) and with missing RUWE allowed: at least 1,000 orders of every star with two or more faint visits, counted against all visits or against those outside the run, and a sample of the others as a check; interval by resampling stars. It is reported beside the survivors and **not subtracted from the limit**. Forecast before the neighbour cut: 0.7 per million (0.2-1.3), or 0.9 stars in the test files and 1.6 in the open files; among comparable stars 0.3-0.5 and 0.4-0.8 [E].
+- *Null:* the residuals of each star are put in random order in blocks of visits less than 30 d apart. **It sets no threshold and is no condition.** A higher level does not remove these selections: 0.7 per million series at L >= 5, 0.3 at L >= 7 (T022). They come almost only from the 0.14 % of stars with four or more faint visits. The number expected from order alone is computed on the searched files themselves, after the neighbour cut, for all stars and with missing RUWE allowed: at least 1,000 orders of every star with two or more faint visits, counted against all visits or against those outside the run, and a sample of the others as a check; interval by resampling stars. It is reported beside the survivors and **not subtracted from the limit**. Forecast before the neighbour cut: 0.7 per million (0.2-1.3), or 0.9 stars in the test files and 1.6 in the open files.
 - *Single survivors:* no star is explained or supported by its own share of random orders. That share is small for every selected star, also for those selected by chance.
 - *What order alone does not cover:* scan-angle effects, blends, spots and binaries can place faint visits next to each other. Only labels and inspection can tell these from dims.
 - *Checks for artefacts:* survivors by calendar time, scan angle, density and file; the same rule for brightenings, not subtracted.
@@ -85,7 +85,8 @@ Labels split the count; they do not change the limit. All that apply are given.
 
 ## 8. The number
 - *Headline:* 95 % Poisson upper bound for k survivors, divided by stars times completeness for dims fully inside the data, averaged over the uncertainty of both (bootstrap over files and hosts). Its sentence says: **a single dim of smooth shape, in stars with RUWE < 1.4 in the catalogue, averaged over a log-uniform mix of depths and durations in the headline range**; the limit for the least favourable cell stands in the same sentence. Of the two shapes, and of the two counts with and without missing RUWE, the weaker limit is quoted.
-- *Second:* events per star-year; the same limits for quiet stars and for FGK stars. If nothing is changed after the open files are read, also a limit from open and test files together, 3.7 million stars (cautious 3.2), marked as **not blind**: 1.0 (1.1) per million with no star left, 1.6 (1.8) with one [E].
+- *Second:* the same limit per star-year of time covered. If nothing is changed after the open files are read, also a limit from open and test files together, 3.7 million stars (cautious 3.2), marked as **not blind**: 1.0 (1.1) per million with no star left, 1.6 (1.8) with one [E].
+- *Table of the survivors* of open and test files with labels and, where they exist, light curves of other surveys.
 - *Rate:* only if the lower 95 % bound of the purity exceeds one half.
 
 Forecast for the test files, 1.37 million stars after the neighbour cut (cautious count 1.18), L >= 5, weaker shape [E]:
@@ -95,55 +96,49 @@ Forecast for the test files, 1.37 million stars after the neighbour cut (cautiou
 | Limit per million stars, average | 3 (3) | 4 (5) | 6 (6) | 8 (9) | 9 (11) |
 | The same, least favourable cell (fast fall, 0.2 mag, 300 d, 64 %) | 3 (4) | 5 (6) | 7 (8) | 10 (12) | 12 (14) |
 
-## 9. Comparison with the published limit
-The closest published number is a draft that is not peer reviewed ([repository](https://github.com/wintermute422/gaia-dr4-fgk-dimming-search), commit 9001ec8, read on 23 December 2026). It is read again before each use.
+## 9. Comparison with published work
+The reference is the search of ZTF light curves for dimming main-sequence stars (Tzanidakis et al. 2025, [arXiv:2508.03964](https://arxiv.org/abs/2508.03964)).
 
-| | Published | Here |
+| | ZTF search | Here |
 |---|---|---|
-| Stars | 21,187 **quiet** FGK stars, within 100 pc, G < 14; scatter <= 2 %; variables, binaries, neighbours < 5 arcsec removed | main-sequence stars, 14.5 <= G < 19, variable ones included |
-| Depth | peak 10-40 % in flux (0.11-0.55 mag) | headline range |
-| Duration | full width at half maximum of a Gaussian, **100-300 d** | headline range |
-| Position | centre anywhere inside the star's time span | fully inside; measured separately for the comparison |
-| Limit (95 %, zero events) | 0.019 % (earlier 0.018 %); 0.015-0.016 % at 300 d; 0.018-0.037 % at 500 d; 0.047-0.093 % at 700 d; at least ten times weaker at 1,000 d | section 8 |
+| Stars | 63 million FGK dwarfs, northern sky | main-sequence stars, 14.5 <= G < 19, whole sky, 10 % sample |
+| Result | 81 candidates, 3-2,000 d, mostly 10-50 % deep; no rate or limit is given | limit on the share of stars, with completeness |
+| Completeness | measured for the automatic score; not for the later cuts and the visual selection | measured for the whole selection |
+| Range covered (their Fig. 5, read by eye [E]) | efficiency near 1 above 40 % depth and 50 d; 0.5-0.7 at 24-30 %; 0.1-0.2 at 17 % and 100-300 d; the figure ends near 400 d | 17-37 % (0.2-0.5 mag), 300-1,200 d |
 
-- **The numbers can be compared at about 300 d and at peak depths of 0.2-0.5 mag only**, for FGK stars (BP-RP 0.5-1.5, corrected for extinction), quiet by the scatter outside the run, without a neighbour within 5 arcsec, both with the **centre inside the data**, counting all survivors of that subset. **One shape is used, the published Gaussian**; the weakest limit over peaks of 0.2-0.5 mag is quoted and decides. Reference: 0.015 %, the best published cell at 300 d.
-- Their removal by variability class is not copied (section 2), which makes our number the more cautious one. Brightness and distance do not overlap: this is another population, not a repetition with more stars. The published search counts any deep event, ours single dims only; beyond 300 d it loses sensitivity, and there the new content is the duration range, not a factor.
-- *Completeness (T020):* the Gaussian of 300 d, centre inside, is recovered in 73.7 % of the quiet sun-like stars at 0.2 mag, in 71.3 % at 0.3 mag and in 68.5 % at 0.5 mag, confirmed with independent code. **Ten times sharper means at most 15 per million.** The test files hold 0.66-0.75 million comparable stars (T017, T018).
-- *Limits with 0 / 1 / 2 / 3 comparable stars left in the test files [E]:* **6-7 / 9-10 / 12-14 / 15-17 per million at 0.5 mag, the weakest, which decides**; 5-6 / 9-10 / 11-13 / 14-16 at 0.2 mag.
-- The standard is met with at most two stars left; on the cautious star count (0.57-0.65 million) two stars give 14-16, so it is then met with one for certain and with two only on the upper half of that range. How many will be left is not known: the development cells give no bound after the rule on faint visits.
+- **What is new is the range:** shallow and long dims, where that search is insensitive or shows no efficiency.
+- *Same axes:* our recovery is shown against depth in flux and duration, beside the ranges of their figure.
+- *Same objects:* the recovery of dims with the depth and duration of their candidates in our range is given, and the number of such dims expected in our sample if they were found completely (a lower bound) [E]. About nine candidates are 17-37 % deep and last 300 d or longer (their Fig. 6, counted by eye), or 0.14 per million before any correction. The limit will therefore probably lie above the true share: it excludes a large hidden population and does not measure the population.
+- An unreviewed [draft](https://github.com/wintermute422/gaia-dr4-fgk-dimming-search) gives a limit of 0.019 % for 21,187 quiet nearby stars at 100-300 d. It is cited; no factor between the two numbers is claimed, since populations and selection differ. The plan before D014 required a factor of ten.
 
 ## 10. Steps
-Each step that reads data has its ledger entry before it runs. Times for one ordinary computer [E]. Dates are targets; the latest dates of D012 (20 January, 28 February) stay in force.
+Each step that reads data has its ledger entry before it runs. Steps 5 to 9 follow each other as fast as the computing and the reviews allow; the latest dates are those of section 11.
 
-| Step, by | Input | Output | What ends it | Reviewed before | Compute |
-|---|---|---|---|---|---|
-| 1, 2. Comparison subset and neighbour cut: done (T017, T018) | 950 population stars of T016, catalogue around them | 4.3 M stars left; 0.66-0.75 M comparable stars in the test files | fewer than 3 M, or fewer than 0.35 M comparable stars: not met | - | - |
-| **End point 1, 31 Dec** | steps 1, 2; section 9; new publications | one-page forecast | section 11 | - | - |
-| 3. Vetoes and Gaussian: done (T020, T021) | the 950 hosts of T016 | no veto; Gaussian 74-68 % at 300 d | - | reviewed | - |
-| 3b. Labels repaired and null tried out, 23 Dec (T022, T023) | S1 development cells, new hosts | which labels may explain a star; rate of selections from random order | nothing | colour code, null code | 3 h |
-| 4. Lock of the test files: done | list of file roles (D011) | loader that refuses every test file | - | lock code, two rounds | - |
-| 5. Visit series, catalogue values and noise widths of the open extension files, 1 Jan | open extension files | series and population table; report of noise widths by brightness, density and latitude | nothing: the statistic fits the scatter of each star | step 4 passed | 12 h |
-| 6. Settings committed, then completeness and number expected from order alone, 3 Jan | step 5 | completeness, both shapes, three conventions; loss for other shapes; expected number | one of the two shapes below 50 % | rules, grid, seeds | 6 h |
-| 7. Survivors opened, labels, blind inspection, 4 Jan | steps 5, 6 | survivors, unexplained stars, comparable stars left, purity | section 11 | labels, inspection protocol | 2 h |
-| **End point 2, 5 Jan (latest 20 Jan)** | steps 6, 7 | decision | section 11 | - | - |
-| 8. Pre-registration and rehearsal, 12 Jan | S1 validation cells | committed lock: code, thresholds, formula, wording of the result for zero, few and many survivors | chain does not run unchanged: repaired, reviewed again | pre-registration, two rounds | 1 h |
-| 9. Test files, opened once, 15 Jan | test files | **the number** | - | step 8 passed | 12 h |
-| 10. Draft with code and tables, 31 Jan (latest 28 Feb) | all | complete draft | no complete draft | every number against its file | - |
+| Step | Input | Output | What ends it | Reviewed before |
+|---|---|---|---|---|
+| 1-4: done | S1 development cells, catalogue | star counts (T017, T018), no veto (T021), labels (T023, T025), null (T022), lock of the test files | - | - |
+| 5. Visit series, catalogue values, noise widths | open extension files | series and population table; noise widths by brightness, density and latitude | nothing: the statistic fits the scatter of each star | passed |
+| 6. Completeness and number expected from order alone, settings committed | step 5 | completeness, both shapes, three conventions; expected number | one of the two shapes below 50 % | rules, grid, seeds |
+| 7. Survivors opened, labels, blind inspection | steps 5, 6 | survivors, unexplained stars, purity | section 11 | labels, inspection protocol |
+| **End point 2** | steps 6, 7 | decision | section 11 | - |
+| 8. Pre-registration and rehearsal | S1 validation cells | committed lock: code, thresholds, formula, wording of the result for zero, few and many survivors | chain does not run unchanged: repaired, reviewed again | pre-registration |
+| 9. Test files, opened once | test files | **the number** | - | step 8 passed |
+| 10. Draft with code and tables | all | complete draft | no complete draft | every number against its file |
 
 The order within steps 6 and 7 is fixed, and nothing is changed after the survivors have been seen. The level, the gap and the single-dim rule were chosen on the development cells; this biases the forecasts, not the final limit.
 
 ## 11. End points
-- **31 December:** fewer than 3 million population stars, or the number published by others. With 4.3 (3.7) million stars the first is not met. The project then passes provisionally; the limits for 0 to 3 stars left are those of section 9.
+- **31 December:** fewer than 3 million population stars, or the number published by others. With 4.3 (3.7) million stars the first is not met.
 - **End point 2 (latest 20 January), on the decision sample:**
   - recovery below 50 % at 0.3 mag and 300 d **for either of the two shapes, over all starts**, where recovered means *selected at any depth and duration*;
   - more than 5 unexplained stars per million as a plain count, at any measured depth and duration: **12 or more in 2.3 million** (11 in 2.0; fixed from the star count before the survivors are opened). At a true rate of 5.7 per million this ends the project with a chance of 66 %, at 2.8 with 3 %;
   - from five judged stars on, more than half judged artefacts (jump or flat); undecidable ones are not counted as judged. The condition can decide at 5 to 11 judged stars only; from 12 unexplained stars on the count ends the project anyway.
-  - an expected limit above 15 per million in the comparison of section 9: comparable stars left in the open files, scaled to the test files by the number of comparable stars, rounded to the nearest whole number, with the measured completeness of the Gaussian. As the numbers stand (test files 0.61 times the open ones), up to three stars left in the open files pass, four pass only if the test files hold about 0.62 million comparable stars or more, five do not [E].
-- **Which of these can happen:** recovery only if the completeness on the open files is clearly lower than in T016 (62 and 55 % at 0.3 mag and 300 d over all starts); purity only between 5 and 11 judged stars; the two counts on the open files are the real tests. Chance order alone hardly triggers them: more than three comparable stars in the open files with a probability of about 1 % (7 % at the upper end of the rate), 12 stars of all kinds practically never [E].
-- **Differences from D012:** recorded in D013. The comparison is like for like and stricter than all stars against 0.018 %. The 3 million include development and open files; the final number rests on 1.37 million (1.18) stars of the test files.
-- **28 February:** no complete draft. **At any time:** a calibrated rate for more than a million stars published by others.
+- **Which of these can happen:** recovery only if the completeness on the open files is clearly lower than in T016 (62 and 55 % at 0.3 mag and 300 d over all starts); purity only between 5 and 11 judged stars; the count of unexplained stars is the real test. Chance order alone practically never produces 12 stars [E].
+- **Differences from D012:** recorded in D013 and D014. The 3 million include development and open files; the final number rests on 1.37 million (1.18) stars of the test files.
+- **31 January:** no complete draft. **At any time:** a calibrated rate for more than a million stars published by others.
 - After step 9 nothing is tuned. An error found later is corrected, both numbers are given, and the result is no longer called independent.
 
 ## 12. Dropped, and why
+- *Limits for quiet stars and for FGK stars, the comparison by a factor of ten, further shapes, more work on labels:* D014.
 - *Search of the whole archive, other kinds of variability, brightenings as a target:* D012. *Dims of 100 d:* four visits rarely fall inside.
 - *A filter on the run against all visits:* keeps 4 % of dims of 0.3 mag and 1,200 d (simulated). *A count in the measured range:* depends on the shape. *24 groups with separate limits:* one level for all stars; the results are shown by brightness and density. *Scan-angle veto:* need not shown; added after the search it would be tuning. *Held-out sky:* the number of stars is not what limits the result.
