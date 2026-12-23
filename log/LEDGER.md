@@ -254,7 +254,12 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Condition for the use as a label that explains a star: colour applies to at most 1 % of the recovered grey and dust-like dims and to at least 90 % of the jumps, at 0.2-0.5 mag and 300-1,200 d, both shapes; shared epochs apply to at most 3 % of the recovered dims in every cell. Otherwise the label is a remark only.
 - Neither becomes a veto, whatever the result (T021).
 - Also: completeness for box, fast fall and Gaussian on the new stars against T016 and T020, as a check of the step from one draw of stars to another and of the neighbour cut.
-- Outcome: open.
+- Outcome (96d7167, ad82017; `experiments/T023/`): 1,105 stars drawn, 176 removed by the neighbour cut (15.9 %), 929 left. At L >= 5, over all starts, worst cell of each condition (95 % interval):
+  - **Colour, as run first: fails.** The visits were weighted with their own errors. The label applies to 2.1 % (1.8-2.5) of the dust-like dims with fast fall at 0.2 mag and 300 d; 8 of 36 cells are above 1 %. Jumps: 97.3 % or more, passed.
+  - Colour with the typical error of the band as the weight, the form in which the repair was first found: at most 0.80 % (0.60-1.02) of the dims, at least 96.8 % of the jumps. **This does not count as passed:** the form was put in after the result of the first had been seen, on the same stars. It is tested on a fresh draw (T025).
+  - **Shared epochs: passed, narrowly:** at most 2.96 % (1.85-4.24) of the recovered dims, 3 % allowed at the point estimate.
+- Completeness at 0.3 mag on the new stars against T016 and T020: box 61.9 and 62.3 % at 300 d, fast fall 54.4 and 55.2 %, Gaussian 68.2 and 67.1 %; differences up to 2.3 standard errors, 10 of 180 cells above 2. Neither the new draw nor the neighbour cut changes the completeness noticeably.
+- Not covered: no separate check of this run by a second code.
 
 ## T024: visit series, population and noise of the open extension files; search with a closed list (2026-12-23)
 - Question: how many population stars do the 1,818 open extension files hold after the neighbour cut, are their noise widths those of S1, and how many of them are selected by the fixed statistic (L >= 5, at most one faint visit outside the run)?
@@ -264,4 +269,11 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Order: the search writes its list and prints a hash only. The settings and results of the completeness and the number expected from random order are fixed and committed before the number of selected stars is read.
 - Reported: stars at each cut, noise widths by brightness, density and ecliptic latitude against S1, stars searched, expected number, then the survivors.
 - Already done when this was written: one file, the largest at hand, was turned into visit series as a test of the program; the search was not run on it.
+- Outcome: open.
+
+## T025: colour label with the typical error of the band, on a fresh draw (2026-12-23)
+- Reason: T023. The rule is fixed as it stands in the code of T023 (second form) and is not changed.
+- Test: about 950 population stars from the S1 development cells without those of T016 and T023, new seed, after the same neighbour cut; the same planted dims and jumps, box and fast fall, 0.2, 0.3 and 0.5 mag, 300, 600 and 1,200 d, L >= 5, all starts, point estimates.
+- Condition: the label applies to at most 1 % of the recovered grey and dust-like dims and to at least 90 % of the jumps in every cell. If it fails, colour is a remark only and explains no star; there is no further repair and no third draw.
+- This is the second attempt at the same condition, and is reported as such. The share for shared epochs is computed again and reported, but that label was judged in T023.
 - Outcome: open.
