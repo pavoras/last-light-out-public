@@ -276,4 +276,6 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Test: about 950 population stars from the S1 development cells without those of T016 and T023, new seed, after the same neighbour cut; the same planted dims and jumps, box and fast fall, 0.2, 0.3 and 0.5 mag, 300, 600 and 1,200 d, L >= 5, all starts, point estimates.
 - Condition: the label applies to at most 1 % of the recovered grey and dust-like dims and to at least 90 % of the jumps in every cell. If it fails, colour is a remark only and explains no star; there is no further repair and no third draw.
 - This is the second attempt at the same condition, and is reported as such. The share for shared epochs is computed again and reported, but that label was judged in T023.
-- Outcome: open.
+- Outcome (script and settings 2d8d926, before the run; results bfbf56c; `experiments/T025/`): 1,105 stars drawn, 171 removed by the neighbour cut (15.5 %), 934 left. **Passed in every cell.** The label applies to at most 0.75 % (95 % interval 0.56-0.94) of the recovered dims and to at least 97.5 % (96.9-98.1) of the jumps; both worst cells are fast fall, 0.2 mag, 300 d. Shared epochs: at most 2.7 % (1.7-3.9).
+- **Consequence:** both labels may explain a star, as planned: "jump in G alone" by the colour rule in this form, and "shared epochs". Passed at the second attempt.
+- Not covered: no check by a second code; real artefacts may look different from the planted jumps.
