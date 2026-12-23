@@ -119,7 +119,7 @@ def visit_files(chain, files, git, cfg, series=True, lock=None):
             if any(st["want"].get(k) != v for k, v in want.items()):
                 raise B.ChainError("x: visit series of other settings")
             if lock is not None and st.get("record", {}).get("lock_sha256") != lock.sha256:
-                raise B.ChainError("x: visit series of another lock")
+                raise B.ChainError("x: visit series of another lock (make them again: extension_series.py with this lock)")
         if m1["content_sha256"] != want["m1_sha256"]:
             raise B.ChainError("the settings are not those frozen on S1")
         shards = [{"name": f"{f}.parquet"} for f in files]
@@ -148,6 +148,7 @@ def start(chain, files, out, cfg, allow_dirty, series=True, lock=None):
     j2, salt = visit_files(chain, ranges, git, cfg, series, lock)
     P.lock(Path(out) / "catalogue", catalogue_lock(salt, cfg), create=not series)
     if series:
+        of_this_lock(out, lock)
         P.lock(out, {**settings(cfg), "code_sha256": git["code_sha256"], **LR.mark(lock)}, create=True)
     return git, ranges, j2, salt
 
@@ -162,16 +163,24 @@ def catalogue_lock(salt, cfg):
             "parts": cfg.get("parts", ["dev"]), "salt": salt, "code_sha256": hashlib.sha256((code + own).encode()).hexdigest()}
 
 
+def of_this_lock(out, lock):
+    """Refuse a folder that was begun with another lock, or without one."""
+    path = Path(out) / P.LOCK
+    if path.is_file() and json.loads(path.read_text(encoding="utf-8")).get("lock_sha256") != LR.mark(lock).get("lock_sha256"):
+        raise B.ChainError(f"the population table in {out} belongs to another lock, or to none. A new lock needs a new folder; only "
+                           "catalogue and catalogue_manifest.tsv may be copied to it")
+
+
 def made_with(out, cfg, ranges=(), lock=None):
     """Refuse a folder of other settings; its code may be older. Returns the sha256 of that code, if it is stated.
     The table of S1 files always is that of the development cells and has no settings of the extension, except in a rehearsal.
     A table made with a lock is used with that lock only, any other table without one."""
     if lock is None and ranges and not extension(ranges):
         cfg = {"population": cfg["population"]}
+    of_this_lock(out, lock)
     doc = json.loads((Path(out) / P.LOCK).read_text(encoding="utf-8"))
     code = doc.pop("code_sha256", None)
-    if doc.pop("lock_sha256", None) != LR.mark(lock).get("lock_sha256"):
-        raise B.ChainError("the population table belongs to another lock, or to none")
+    doc.pop("lock_sha256", None)
     if doc != settings(cfg):
         raise B.ChainError("the population table was made with other settings")
     return code

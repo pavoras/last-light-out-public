@@ -9,8 +9,8 @@ from the first step on, everything the last step needs:
     prereg/...final_limit...        the pre-registration
     the settings of T013 and T015, the noise model and the rule of the run statistic, which the chain reads
 
-For the test files also the other results of the open files and the settings of steps 7 and 9 (``FIXED``), the bootstrap
-values of the completeness, and the selected open stars with their inspection (``IF_THERE``) if such stars exist.
+For the test files also the other results of the open files and the settings of steps 7 and 9 (``FIXED``), and what the
+final limit reads of the open files by its configuration (``last_step``).
 
 All of them lie in the repository, so that one lock holds on every computer. The frozen settings of S1 (M1) and the
 list of cut cells lie outside; their hashes are in the configuration.
@@ -31,7 +31,7 @@ COMPLETENESS = ("completeness_settings", "completeness_results")
 PREREG = "final_limit"
 FIXED = ("experiments/S5/neighbours.json", "experiments/S5/expected.json", "experiments/S7/labels.json",
          "experiments/S7/inspection.json", "experiments/S9/config.json", "experiments/S9/ending.json")
-IF_THERE = ("experiments/S7/selected_open.json", "experiments/S7/inspection_open.json")
+LIMIT = "experiments/S9/config.json"
 LEFT_OUT = "experiments/S9/left_out.json"
 
 
@@ -54,14 +54,34 @@ def held(files, lock, config, used=()):
         if not isinstance(name, str):
             raise testlock.LockError(f"the settings of step 6 have no {k}")
         out.check(name)
-        if files_are_test and k == "completeness_results":
-            out.check(name.removesuffix(".json") + "_bootstrap.csv")
-    if files_are_test:
-        out.check(*FIXED, *(p for p in IF_THERE if (testlock.ROOT / p).exists()))
     if not any(p.startswith("prereg/") and PREREG in p for p in out.inputs):
         raise testlock.LockError("the pre-registration is not an input of the lock")
+    if files_are_test:
+        out.check(*FIXED)
+        last_step(out, step6)
     left_out(out)
     return out
+
+
+def last_step(lock, step6) -> None:
+    """The final limit (``s9_limit.py``) takes one lock file only, with all that its configuration names for the open
+    files as inputs, and their inspection if a star, missing RUWE allowed, was selected there."""
+    try:
+        cfg = json.loads(lock.read(LIMIT))
+        paths, name, gone = dict(cfg["inputs"]["open"]), cfg["lock"], cfg["left_out"]
+        lock.check(*paths.values())
+        n = json.loads(lock.read(paths["selected"]))["selected"]["missing RUWE allowed"]
+        if type(n) is not int or n < 0:
+            raise ValueError("number of selected stars")
+        if n:
+            lock.check(cfg["inputs"]["purity"])
+        results = paths["completeness"]
+    except (KeyError, TypeError, ValueError) as exc:
+        raise testlock.LockError(f"the final limit would refuse its configuration or the selected open stars: {exc}") from None
+    if step6["completeness_results"] != results:
+        raise testlock.LockError(f"completeness_results in the settings of step 6 is not {results}, which the final limit reads")
+    if (lock.path, LEFT_OUT) != (name, gone):
+        raise testlock.LockError(f"the final limit takes {name} as lock and {gone} as list of files left out, nothing else")
 
 
 def left_out(lock) -> dict:

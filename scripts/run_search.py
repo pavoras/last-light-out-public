@@ -29,8 +29,11 @@ check-s1  S1 only: the stars selected without the neighbour cut are those of T01
 ``--files test --lock PATH`` and ``--files rehearsal --lock PATH`` (all but check-s1): the test files, or the validation
 cells of S1, with a committed lock (``lockedrun``). ``reveal`` then also needs their expected number, committed as the
 file of ``NUMBERS``, and their completeness, committed as the file of ``COMPLETE``, both of the table that is opened, and
-search, table and expected number of the same lock. It opens the list once: the test files are
-written down in ``ONCE``, in the repository, and a second time is refused.
+search, table and expected number of the same lock. For the test files it also refuses what ``s9_limit.py limit`` would
+refuse afterwards (``last_step``). It opens the list once: the opening is written down, for the test files also in ``ONCE``
+in the repository, before any file with selected stars exists. Only an opening that was stopped before survivors.parquet
+was there can be completed, with the same lock and files; this adds a line with ``completion``. Every other call is refused,
+also when the record is gone from the disk but stands in the history of the repository.
 
 Both long steps go on where they were stopped, file by file. A folder belongs to one state of code and settings.
 """
@@ -39,6 +42,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
 from datetime import datetime, timezone
@@ -97,7 +101,7 @@ def same_settings(table, cfg, ranges=(), lock=None):
     if any(doc.get(k) != v for k, v in N.settings(cfg).items()):
         raise B.ChainError("the neighbours were made with other settings")
     if doc.get("lock_sha256") != LR.mark(lock).get("lock_sha256"):
-        raise B.ChainError("the neighbours belong to another lock, or to none")
+        raise B.ChainError("the neighbours belong to another lock, or to none; a new lock needs a new folder")
 
 
 def series_of(table, stem, lock=None):
@@ -301,7 +305,7 @@ def checked(table, files="open", held=None):
         if d.get("code_sha256") != git["code_sha256"]:
             raise testlock.LockError(f"{name}: computed with other code")
         if d.get("lock_sha256") != LR.mark(held).get("lock_sha256"):
-            raise testlock.LockError(f"{name}: of another lock, or of none")
+            raise testlock.LockError(f"{name}: of another lock, or of none; make it again with this lock")
     return cfg, git["commit"], {"settings": sha, **{k.removesuffix("_sha256"): v for k, v in shas.items()}, "population": pop,
                                   "code": git["code_sha256"], **LR.mark(held)}
 
@@ -322,27 +326,70 @@ def completeness_of(files, table, cfg, settings):
     return sha
 
 
-def opening(path, commit, shas, once=False):
-    """Write down an opening of the list; refused if it was opened before with other files or code, or at all."""
+def last_step(shas, held):
+    """Refuse what ``s9_limit.py limit`` would refuse after the opening: its own computation, with made-up numbers of
+    selected stars in place of those that are not known yet. Its code is fixed by the lock."""
+    import s9_limit as F
+    data, sha = committed(F.CONFIG, "configuration of the final limit")
+    cfg = json.loads(data)
+    made_up = cfg["inputs"]["test"]["selected"]
+    for k in (0, 1, 20):
+        doc = {"role": "test", "population_sha256": shas["population"], "search_sha256": shas["search"], **LR.mark(held),
+               "selected": {"RUWE given": k, "missing RUWE allowed": k}}
+
+        def read(path, name):
+            return (json.dumps(doc).encode(), "made up") if name == made_up else committed(path, name)
+        try:
+            F.result(cfg, "test", read, sha)
+        except (ValueError, KeyError, TypeError, RuntimeError) as exc:
+            raise testlock.LockError(f"the final limit would be refused after the opening: {type(exc).__name__}: {exc}") from None
+
+
+def history():
+    """All versions of ``ONCE`` in any commit of any local or remote-tracking branch or tag, as lists of lines."""
+    if testlock._git("rev-parse", "--is-shallow-repository").strip() != b"false":
+        raise testlock.LockError("the history of the repository is not complete: an earlier opening could not be seen")
+    rows = [x.split(" ", 1) for x in testlock._git("rev-list", "--objects", "--full-history", "--all", "HEAD", "--", ONCE).decode().splitlines()]
+    return [x.decode("utf-8").splitlines() for x in testlock._blobs(r[0] for r in rows if r[1:] == [ONCE])]
+
+
+def interrupted(table, records, shas, past):
+    """False if the list was never opened, True if an opening with the same lock and files stopped before the list was
+    there; all else is refused. ``past``: versions of the first record in the history of the repository."""
+    known, there = any(p.exists() for p in records), (Path(table) / "survivors.parquet").exists()
+    if not known and not past and not there:
+        return False
+    if there or not records[0].exists():
+        raise testlock.LockError("the list was opened before. It is opened once; see survivors.parquet and revealed.jsonl")
+    lines = {p: p.read_text(encoding="utf-8").splitlines() for p in records if p.exists()}
+    if any(json.loads(x)["sha256"] != shas for v in lines.values() for x in v) or any(not set(v) <= set(lines[records[0]]) for v in past):
+        raise testlock.LockError("the list was opened before with another lock, other files or code")
+    return True
+
+
+def opening(path, commit, shas, first=False, completion=False):
+    """Write down an opening of the list; refused if it was opened before with other files or code. ``first``: or at all."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    if once and path.exists():
-        raise testlock.LockError(f"the list was opened before: {path.name}. It is opened once; see survivors.parquet")
     if path.is_file() and any(json.loads(x)["sha256"] != shas for x in path.read_text(encoding="utf-8").splitlines()):
         raise testlock.LockError("the list was opened before with other files or code")
-    if once:
+    if first:
         path.touch(exist_ok=False)          # of two at the same time only one goes on
+    row = {"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "commit": commit, "sha256": shas}
     with open(path, "a", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "commit": commit, "sha256": shas}) + "\n")
+        f.write(json.dumps({**row, "completion": True} if completion else row) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
 
 
 def reveal(table, log=print, files="open", held=None):
     (cfg, commit, shas), path = checked(table, files, held), Path(table) / "search.parquet"
-    here = Path(table) / "revealed.jsonl"
-    records = [testlock.ROOT / ONCE, here] if files == "test" else [here]
-    if held is None:
-        opening(here, commit, shas)
-    elif any(p.exists() for p in records):
-        raise testlock.LockError("the list was opened before; it is opened once, see survivors.parquet")
+    records, again = [Path(table) / "revealed.jsonl"], False
+    if files == "test":
+        records.insert(0, testlock.ROOT / ONCE)
+    if held is not None:
+        again = interrupted(table, records, shas, history() if files == "test" else [])
+    if files == "test":
+        last_step(shas, held)
     d = sample.table(path, total=True, lock=held).to_pandas()
     d = d.merge(population(table, ["source_id", "file", *PLACE], held), "left", "source_id", validate="one_to_one")
     first = cfg["comparable"]["deciding"]
@@ -352,12 +399,13 @@ def reveal(table, log=print, files="open", held=None):
         d[k] = m
     s = d[d.selected]
     shown = s[["source_id", "file", "ruwe_given", *same, "L", "depth", "duration", "t_first", "t_last", "median"]].reset_index(drop=True)
+    for p in records:               # before anything of the list is written or printed
+        opening(p, commit, shas, held is not None and not again, again)
+    if again:
+        log("completion of an opening that was interrupted; recorded as such")
     tmp = B.tmp_path(Path(table) / "survivors.parquet")
     try:
         shown.to_parquet(tmp)
-        if held is not None:        # everything is computed and written: only the renaming can still fail
-            for p in records:
-                opening(p, commit, shas, once=True)
         tmp.replace(Path(table) / "survivors.parquet")
     finally:
         tmp.unlink(missing_ok=True)

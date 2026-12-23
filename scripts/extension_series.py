@@ -8,7 +8,7 @@ place of the stamps differ. M1 of S1 (``--m1``, checked against the configuratio
 series go to ROOT/j2: ROOT is then the ``--chain`` of ``population_table.py``. Files are taken by their role:
 only open ones; test files are never listed and are refused before a byte is read. Every reduced file must have
 the sha256 of its record. ``--partial``: go on although some open files are not there yet; the same command later
-adds them. Files that are complete are not computed again.
+adds them. Files that are complete are not computed again, except under another lock.
 
 ``--files test --lock PATH``: the test files instead of the open ones, with a committed lock (``lockedrun``). The
 series of S1 exist, so that a rehearsal starts with the next program.
@@ -84,7 +84,7 @@ def run(results, m1, out, cut_cells, *, only=None, partial=False, cfg=None, allo
     units = [{"name": stem, "stamp": B.stamp_name(stem, "J2"),
               "want": {"format": J2.FORMAT, "code_sha256": git["code_sha256"], "m1_sha256": st["content_sha256"],
                        "config_sha256": st["frozen_config_sha256"], "cut_cells_sha256": cuts_sha,
-                       "input_sha256": s["expected_sha256"], "shard": stem},
+                       "input_sha256": s["expected_sha256"], "shard": stem, **LR.mark(lock)},
               "job": {"compute": ("s2_j2", "compute"), "code_entry": ENTRY, "path": s["path"], "config": str(path),
                       "cut_cells": cuts.get(s["name"], [])}}
              for s in found for stem in [Path(s["name"]).stem]]
