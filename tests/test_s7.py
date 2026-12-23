@@ -173,7 +173,7 @@ def test_evaluate(tmp_path):
     d = I.evaluate(tmp_path, [a, a])
     assert d["end_point"]["judged"] == 5 and d["share_of_smooth_changes"]["survivor"]["judged"] == 6
     from s9_limit import inspected
-    assert inspected({**d, "role": "open"}, 6) == (0, 6)
+    assert inspected({**d, "role": "open"}, {"ruwe_given": 5, "missing_ruwe_allowed": 6}) == (0, 5)
     assert d["end_point"]["more_than_half_artefacts"] and d["share_of_smooth_changes"]["planted"]["purity"] == 1
     for bad in ([(n, "", "x") for n in stars], [(n, "flat", "") for n in stars], [("s0", "flat", "x")]):
         with pytest.raises(RuntimeError):
