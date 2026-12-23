@@ -280,3 +280,9 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Outcome (script and settings 2d8d926, before the run; results bfbf56c; `experiments/T025/`): 1,105 stars drawn, 171 removed by the neighbour cut (15.5 %), 934 left. **Passed in every cell.** The label applies to at most 0.75 % (95 % interval 0.56-0.94) of the recovered dims and to at least 97.5 % (96.9-98.1) of the jumps; both worst cells are fast fall, 0.2 mag, 300 d. Shared epochs: at most 2.7 % (1.7-3.9).
 - **Consequence:** both labels may explain a star, as planned: "jump in G alone" by the colour rule in this form, and "shared epochs". Passed at the second attempt.
 - Not covered: no check by a second code; real artefacts may look different from the planted jumps.
+
+## T026: completeness by the code of step 6, checked against T016, then measured on the open files (2026-12-23)
+- Reason: end point 2 and the final limit take their completeness from `scripts/s6_completeness.py`, not from the earlier test programs.
+- Check: the hosts, dims and error curve of T016 (settings `experiments/S6/check_t016.json`), S1 development cells. Condition: dims, weights, recovered dims and dims missed because of the median are equal to the stored counts of T016 for every star and cell, once the rule on faint visits, which T016 did not have, is set aside.
+- Check, outcome (code 823be23; `experiments/S6/completeness_t016_check.*`): **passed.** 950 stars, 263,380 values of each of the four kinds compared, none differs. The search of the same table selects the same stars as T015 and T019. Run on Linux with four processes, T016 on Windows; the result does not depend on either.
+- Measurement, not yet run: the same program with `experiments/S6/completeness.json` on the open extension files, after their search and before their list is opened. Its result is committed first; the condition of at least 50 % at 0.3 mag and 300 d for both shapes is judged on it (D012, D015).
