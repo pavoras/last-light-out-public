@@ -63,9 +63,13 @@ def held(files, lock, config, used=()):
     return out
 
 
+INSPECTED = "experiments/S7/inspection_open.json"
+
+
 def last_step(lock, step6) -> None:
     """The final limit (``s9_limit.py``) takes one lock file only, with all that its configuration names for the open
-    files as inputs, and their inspection if a star, missing RUWE allowed, was selected there."""
+    files as inputs. If a star, missing RUWE allowed, was selected there, their inspection is demanded as well: the limit does
+    not read it, but end point 2 rests on it."""
     try:
         cfg = json.loads(lock.read(LIMIT))
         paths, name, gone = dict(cfg["inputs"]["open"]), cfg["lock"], cfg["left_out"]
@@ -74,7 +78,7 @@ def last_step(lock, step6) -> None:
         if type(n) is not int or n < 0:
             raise ValueError("number of selected stars")
         if n:
-            lock.check(cfg["inputs"]["purity"])
+            lock.check(INSPECTED)
         results = paths["completeness"]
     except (KeyError, TypeError, ValueError) as exc:
         raise testlock.LockError(f"the final limit would refuse its configuration or the selected open stars: {exc}") from None

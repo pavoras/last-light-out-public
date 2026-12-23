@@ -27,17 +27,18 @@ from test_testlock import OPEN, S1, TEST, git, sha  # noqa: E402
 
 PREREG = "prereg/PR-9_final_limit.md"
 LOCK, OPEN_IN, TEST_IN = T9.CFG["lock"], T9.CFG["inputs"]["open"], T9.CFG["inputs"]["test"]
-BOOT, PURITY = OPEN_IN["bootstrap"], T9.CFG["inputs"]["purity"]
+BOOT, PURITY = OPEN_IN["bootstrap"], LR.INSPECTED
 S6 = ("experiments/S6/completeness.json", OPEN_IN["completeness"])
 # keys of the completeness that reveal compares
 CHECKED = ("format", "role", "population_sha256", "search_sha256", "completeness_settings", "search_settings", *Y.X.R15.settings())
 
 
 def made_up(role, k=(0, 0)):
-    """The made-up inputs of the final limit, the table with the line ends that ``s6_completeness.py`` writes."""
+    """The made-up inputs of the final limit, the tables with the line ends that ``s6_completeness.py`` writes."""
     d, p = T9.inputs(role, k), T9.CFG["inputs"][role]
-    d[p["bootstrap"]] = d[p["bootstrap"]].replace(b"\r\n", b"\n")
-    return T9.changed(d, role, "completeness", bootstrap_sha256=sha(d[p["bootstrap"]]))
+    for k in ("bootstrap", "table"):
+        d[p[k]] = d[p[k]].replace(b"\r\n", b"\n")
+    return T9.changed(d, role, "completeness", **{f"{k}_sha256": sha(d[p[k]]) for k in ("bootstrap", "table")})
 
 
 # an archive that answers from the synthetic catalogue; it stands in scripts/, so that a lock works below it
@@ -320,13 +321,14 @@ def completeness(files, table, out, result, lock="lock.json", role=None):
 def with_numbers(repo):
     """Two stars in one file do not give the final limit: the numbers that it reads, made up; all the rest is that of the run."""
     d, made = json.loads((repo.root / TEST_IN["completeness"]).read_text()), made_up("test")
-    m, table = json.loads(made[TEST_IN["completeness"]]), made[TEST_IN["bootstrap"]]
+    m = json.loads(made[TEST_IN["completeness"]])
     columns = lambda b: set(pd.read_csv(io.BytesIO(b), comment="#").columns)
-    assert columns(table) <= columns((repo.root / TEST_IN["bootstrap"]).read_bytes())
     for k in ("headline", "least_favourable"):
         assert set(m[k][0]) <= set(d[k][0]) and {x["shape"] for x in m[k]} <= {x["shape"] for x in d[k]}
-    repo.write(TEST_IN["bootstrap"], table)
-    repo.write(TEST_IN["completeness"], {**d, **{k: m[k] for k in ("headline", "least_favourable", "bootstrap_sha256")}})
+    for k in ("bootstrap", "table"):
+        assert columns(made[TEST_IN[k]]) <= columns((repo.root / TEST_IN[k]).read_bytes())
+        repo.write(TEST_IN[k], made[TEST_IN[k]])
+    repo.write(TEST_IN["completeness"], {**d, **{k: m[k] for k in ("headline", "least_favourable", "bootstrap_sha256", "table_sha256")}})
     repo.commit("experiments/S9")
 
 
@@ -424,7 +426,7 @@ def test_test_files(repo):
     keep = (repo.root / TEST_IN["bootstrap"]).read_bytes()
     repo.write(TEST_IN["bootstrap"], keep + b"\n")
     repo.commit(folder)
-    repo.refused("bootstrap values of another completeness", *show)
+    repo.refused("bootstrap values or table of another completeness", *show)
     repo.write(TEST_IN["bootstrap"], keep)
     repo.commit(folder)
     # an expected number of fewer files
@@ -488,7 +490,7 @@ def test_test_files(repo):
     assert "lost_own_run" in (t / "losses.csv").read_text()
     repo.refused("needs --lock", *losses[:-2])
     repo.refused("opened before", *show)
-    assert limit(repo, t)["purity_open_files"]["judged"] == 0
+    assert PURITY not in limit(repo, t)["inputs_sha256"]
     # as if it had not been opened, for a new lock at the same place: now two stars are selected in the open files
     once.unlink()
     (repo.root / TEST_IN["selected"]).unlink()
@@ -497,7 +499,7 @@ def test_test_files(repo):
     repo.commit()
     repo.lock(LOCK)
     repo.refused("inspection_open.json is not an input", *repo.series(*test))
-    repo.write(PURITY, T9.reader({}, (1, 0), without=(0, 1, 0))(T9.ROOT / PURITY, "")[0])
+    repo.write(PURITY, b"{}")
     repo.commit()
     repo.lock(LOCK)
     steps = repo.steps("x", "test", LOCK, t, folder)
@@ -524,8 +526,7 @@ def test_test_files(repo):
     repo.ok(*completeness("test", t2, new_c, result, LOCK))
     with_numbers(repo)
     repo.ok(*show)
-    d = limit(repo, t2)
-    assert d["purity_open_files"]["judged"] == 1 and PURITY in d["inputs_sha256"]
+    assert PURITY not in limit(repo, t2)["inputs_sha256"]             # demanded by the lock, not read by the limit
     # a committed record that is gone from the disk, or was changed there
     repo.commit(R.ONCE)
     keep = once.read_bytes()

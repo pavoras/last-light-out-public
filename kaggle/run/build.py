@@ -117,6 +117,8 @@ def folders(dist, name, inputs, commit, kernels, stage, after) -> None:
         raise SystemExit("template without one CONFIG line")
     print(f"commit {full}\nrun.bin {(data / 'run.bin').stat().st_size / 1e6:.1f} MB, sha256 {sha}")
     print(f'\npy -m kaggle datasets create -p "{data}"\n(wait: py -m kaggle datasets status {OWNER}/{slug})')
+    # a kernel must not have the title of a dataset
+    kernels = {suffix or "-run": settings for suffix, settings in kernels.items()}
     for suffix, settings in kernels.items():
         k = dist / f"kernel{suffix}"
         k.mkdir()
