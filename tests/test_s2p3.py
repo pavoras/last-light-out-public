@@ -13,6 +13,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts"), str(ROOT / "tests")]
 
+from samplenames import shard  # noqa: E402
 import s2_batch as B  # noqa: E402
 import s2_j1 as J  # noqa: E402
 import s2p1 as P  # noqa: E402
@@ -119,7 +120,7 @@ class Shards(unittest.TestCase):
             return base.set_column(i, base.schema.field(i), pa.array(sid))
 
         with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / "a.parquet"
+            p = Path(td) / shard(0)
             pq.write_table(pa.concat_tables([in_cell(c) for c in (T.DEV, T.HELD, T.VAL)]), p)
             want = {"input_sha256": J.sha256_file(p), "config_sha256": B.config_sha(P.CONFIG),
                     "set": "measure"}
@@ -171,7 +172,7 @@ class Driver(unittest.TestCase):
         self.root = p = Path(tmp.name)
         self.old, self.out = p / "s2p2", p / "s2p3"
         self.draw, self.cuts = p / "draw.csv", p / "cuts.csv"
-        table = [(f"a/{i}_{k}.parquet", f"B{i//3+1}D{i%3+1}") for i in range(15) for k in range(4)]
+        table = [(f"a/{shard(i, k)}", f"B{i//3+1}D{i%3+1}") for i in range(15) for k in range(4)]
         self.draw.write_text("path,stratum\n" + "".join(f"{a},{b}\n" for a, b in table))
         self.cuts.write_text("path,edge,cell\n")
         measure, used = S.select_files(table)

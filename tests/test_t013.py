@@ -10,6 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts"), str(ROOT / "tests")]
 
+from samplenames import stem as stem_  # noqa: E402
 import s2_batch as B  # noqa: E402
 import t013 as X  # noqa: E402
 import test_s2p1 as S1  # noqa: E402
@@ -171,7 +172,7 @@ def test_run_resume_outputs(tmp_path, context_with, capsys):
         X.run(tmp_path, ROOT / "experiments" / "x", **Q.KW)
     context_with(Q.chain(tmp_path / "c", [S1.DEV, S1.DEV]))
     c, out = tmp_path / "c", tmp_path / "out"
-    assert B.ok(X.run(c, out, only="EpochPhotometry_0", **Q.KW))
+    assert B.ok(X.run(c, out, only=stem_(0), **Q.KW))
     with pytest.raises((B.ChainError, OSError)):
         X.summary(c, out, allow_dirty=True)             # incomplete
     m = X.run(c, out, **Q.KW)

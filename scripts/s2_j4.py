@@ -111,7 +111,8 @@ def tail_arrays(S, grp, n_g, s3, stem):
 
 def compute(job: dict) -> dict:
     import numpy as np
-    from lastlightout import detect as D, vproduct as VP
+    from lastlightout import detect as D, testlock, vproduct as VP
+    testlock.require_open(job["unit"])
     w = job["want"]
     cfg = VP.load_config(job["config"])
     if VP.config_sha256(cfg) != w["config_sha256"]:

@@ -12,6 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts"), str(ROOT / "tests")]
 
+from samplenames import stem as stem_  # noqa: E402
 import s2_batch as B  # noqa: E402
 import t012 as X  # noqa: E402
 import test_s2p1 as S1  # noqa: E402
@@ -234,7 +235,7 @@ def chain(root, cells):
     for f in ("cn_table.json", "medvar_table.json"):
         shutil.copy(ROOT / "experiments" / "S2" / f, root / "m1")
     shutil.copy(ROOT / "experiments" / "S2" / "config.json", root / "m1" / "frozen.json")
-    stems = [f"EpochPhotometry_{i}" for i in range(len(cells))]
+    stems = [stem_(i) for i in range(len(cells))]
     m1 = stamp(root / "m1", "m1", "M1", [], {}, frozen_config_file="frozen.json",
                frozen_config_sha256=B.config_sha(root / "m1" / "frozen.json"),
                shards=[{"name": f"{s}.parquet", "input_sha256": s} for s in stems])
@@ -274,7 +275,7 @@ def test_run_resume_summary(tmp_path, context_with, capsys):
         X.run(tmp_path / "other", tmp_path / "o", **KW)
     context_with(chain(tmp_path / "c", [S1.DEV, S1.DEV]))
     out = tmp_path / "out"
-    first = X.run(tmp_path / "c", out, only="EpochPhotometry_0", **KW)
+    first = X.run(tmp_path / "c", out, only=stem_(0), **KW)
     assert B.ok(first), first["units"]
     with pytest.raises(B.ChainError):
         X.summary(tmp_path / "c", out, allow_dirty=True)            # incomplete
@@ -303,6 +304,6 @@ def test_val_and_held_out_refused(tmp_path, context_with, cell):
 
 def test_edited_scores_refused(tmp_path, context_with):
     context_with(chain(tmp_path / "c", [S1.DEV]))
-    f = tmp_path / "c" / "j4" / "EpochPhotometry_0.dev.b.parquet"
+    f = tmp_path / "c" / "j4" / f"{stem_(0)}.dev.b.parquet"
     f.write_bytes(f.read_bytes() + b"x")
     assert not B.ok(X.run(tmp_path / "c", tmp_path / "out", **KW))

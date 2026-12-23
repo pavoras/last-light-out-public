@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))      # spawned workers inherit sys.path
 
+from samplenames import shard  # noqa: E402
 import s2_batch as B  # noqa: E402
 import s2_chain as C  # noqa: E402
 import s2_j1 as J  # noqa: E402
@@ -28,7 +29,7 @@ import s2_m3 as M3  # noqa: E402
 from lastlightout import synth, vproduct as VP  # noqa: E402
 from lastlightout.holdout import cell_is_held_out, is_held_out  # noqa: E402
 
-PLANTED = "EpochPhotometry_0_1_000.parquet"
+PLANTED = shard(0, 1)
 
 
 def _held_cell(start=20_000):
@@ -69,7 +70,7 @@ def _results(root):
         d.mkdir(parents=True)
         files = {}
         for k in range(3 if j == 0 else 1):
-            name = f"EpochPhotometry_{j}_{k}_000.parquet"
+            name = shard(j, k)
             _write_shard(d / name, seed=300 + 10 * j + k, plant_held=(name == PLANTED))
             files[name] = {"size": (d / name).stat().st_size, "sha256": _sha(d / name)}
             names.append(name)
@@ -177,14 +178,14 @@ def test_m3_pools_by_verified_representative_before_chunking(tmp_path):
            "model_path": str(model_path), "model_sha256": _sha(model_path),
            "config": J.DEFAULT_CONFIG, "chain_config": config, "out_dir": tmp_path,
            "allow_dirty": False, "allow_no_cuts": False, "j3_dir": tmp_path,
-           "stems": ["a", "b"], "j3_files": {}}
+           "stems": [shard(k).removesuffix(".parquet") for k in (0, 1)], "j3_files": {}}
     for stem, left in zip(job["stems"], [1000, 2500]):
         h = np.zeros((3, 3, 3, 801), np.int64)
         ht = np.zeros((3, 3, 32, 22), np.int64)
         h[0, 0, 0, 380] = left
         h[2, 0, 0, 380] = 2500 - left
         h[2, 0, 1, 420] = 2500
-        h[1, 0, 0, 400] = 9998 if stem == "a" else 0
+        h[1, 0, 0, 400] = 9998 if stem == job["stems"][0] else 0
         ht[:, 0, 0, 10] = h[:, 0].sum(axis=(1, 2))
         name = J3.hz_name(stem, "dev")
         VP.save_npz_det(tmp_path / name, {"gid": np.arange(1, 4), "H_z": h, "H_zt": ht},
@@ -294,11 +295,11 @@ def test_planted_held_out_row_is_dropped_by_j2(tree, tmp_path):
     for plant in (False, True):
         d = tmp_path / str(plant)
         d.mkdir()
-        shard = d / "s.parquet"
-        _write_shard(shard, seed=4242, plant_held=plant)
-        job = {"want": {"input_sha256": _sha(shard), "config_sha256": m1["frozen_config_sha256"],
+        shard_ = d / shard(0)
+        _write_shard(shard_, seed=4242, plant_held=plant)
+        job = {"want": {"input_sha256": _sha(shard_), "config_sha256": m1["frozen_config_sha256"],
                         "code_sha256": "x", "cut_cells_sha256": "y", "m1_sha256": "z"},
-               "path": str(shard), "config": str(cfg), "cut_cells": [], "unit": "s",
+               "path": str(shard_), "config": str(cfg), "cut_cells": [], "unit": shard_.stem,
                "out_dir": str(d), "record": {}}
         res = J2.compute(job)
         out[plant] = ({n: _sha(t) for n, t in job["_tmp_files"].items() if n.endswith(".parquet")},

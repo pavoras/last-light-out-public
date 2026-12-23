@@ -44,7 +44,8 @@ def hz_name(stem: str, part: str) -> str:
 
 def compute(job: dict) -> dict:
     import numpy as np
-    from lastlightout import kernels as K, s2noise as S2, vproduct as VP
+    from lastlightout import kernels as K, s2noise as S2, testlock, vproduct as VP
+    testlock.require_open(job["unit"])
     w = job["want"]
     cfg = VP.load_config(job["config"])
     if VP.config_sha256(cfg) != w["config_sha256"]:

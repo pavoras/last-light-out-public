@@ -477,6 +477,9 @@ def discover(results, files_list=None, partial=False, no_files_check=False
                     "the finished jobs (use --partial to run on a subset)")
     if errs:
         raise DiscoveryError("input set: " + "; ".join(errs))
+    from lastlightout import testlock
+    for s in out:
+        testlock.require_open(s["name"])
     return out, rep
 
 
@@ -539,7 +542,8 @@ def pack(st: dict, cfg, counts: dict) -> dict:
 def load_j1(path) -> dict:
     """{space: (arrays, meta)} of one J1 output; each pair is a merge_acc input. Only the
     ``flags`` space is marked ``provisional`` (unit model); the others do not use the model."""
-    from lastlightout import vproduct as VP
+    from lastlightout import testlock, vproduct as VP
+    testlock.require_open(path)
     arrays, meta = VP.load_npz(path)
     if meta.get("format") != FORMAT:
         raise ValueError("not a J1 output of this format")
@@ -572,6 +576,8 @@ def output_meta_if_complete(path: Path, want: dict) -> dict | None:
     spaces, code, config, input, cut list, model, shard; not the commit), else None. A
     truncated or partly written file fails the zip open or CRC check; an unreadable one
     (e.g. a network error) counts as incomplete."""
+    from lastlightout import testlock
+    testlock.require_open(path)
     if not path.is_file():
         return None
     try:
@@ -634,6 +640,9 @@ def process_shard(job: dict) -> dict:
         avail = psutil.virtual_memory().available
         if avail < job["min_free_bytes"]:
             return {"status": "deferred", "free_bytes": int(avail)}
+        stage = "test lock"
+        from lastlightout import testlock
+        testlock.require_open(job["path"])
         stage = "read bytes"
         buf = read_bytes_retry(job["path"], job.get("read_retries", 5),
                                job.get("read_backoff_s", 2.0))

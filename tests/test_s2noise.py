@@ -8,6 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from samplenames import stem  # noqa: E402
 from lastlightout import kernels as K  # noqa: E402
 from lastlightout import s2noise as S2  # noqa: E402
 from lastlightout import synth  # noqa: E402
@@ -23,7 +24,7 @@ def outputs(tmp_path_factory):
     infos = []
     for i, seed in enumerate((21, 22, 23)):
         res = VP.encode_file(synth.make_table(n_sources=1500, seed=seed, n_cells=3, noise_bad=0.0), CFG)
-        infos.append(VP.write_outputs(res, d, f"f{i}", CFG))
+        infos.append(VP.write_outputs(res, d, stem(i), CFG))
     return d, infos
 
 
@@ -137,7 +138,7 @@ def _model(d, cfg=CFG, hc=True, files=3):
     acc, _ = S2.merge_acc(sorted(d.glob("*.dev.s2acc.npz"))[:files])
     model = S2.noise_model(acc, cfg, None)
     if hc:
-        fp = S2.floor_pass([VP.read_v(d, f"f{i}", "dev") for i in range(files)], cfg, model)
+        fp = S2.floor_pass([VP.read_v(d, stem(i), "dev") for i in range(files)], cfg, model)
         model = S2.noise_model(acc, cfg, hc=fp)
     return acc, model
 
@@ -152,8 +153,8 @@ def test_noise_model_on_white_noise(outputs):
     cfg = dict(CFG, groups=dict(CFG["groups"], min_dev_sources=300))
     acc, model = _model(d, cfg)
     assert np.all(model["cfloor"] == 0)                 # no excess, no floor
-    hz, _ = S2.residual_pass([VP.read_v(d, f"f{i}", "dev") for i in range(3)], cfg, model)
-    per_file = [S2.residual_pass([VP.read_v(d, f"f{i}", "dev")], cfg, model)[0] for i in range(3)]
+    hz, _ = S2.residual_pass([VP.read_v(d, stem(i), "dev") for i in range(3)], cfg, model)
+    per_file = [S2.residual_pass([VP.read_v(d, stem(i), "dev")], cfg, model)[0] for i in range(3)]
     rep = S2.exit_report(hz, cfg, per_file=per_file, n_boot=20)
     assert hz["H_zt"].sum() == hz["H_z"].sum()
     good = [r for r in rep if r["n"] > 2000 and r["gid"] is not None and "time_bin" not in r]
@@ -218,7 +219,7 @@ def floor_outputs(tmp_path_factory):
     for i, seed in enumerate((41, 42)):
         res = VP.encode_file(synth.make_table(n_sources=2500, seed=seed, n_cells=3, noise_bad=0.0,
                                               rows_per_source=30.0, visit_floor_mag=0.004), CFG)
-        VP.write_outputs(res, d, f"f{i}", CFG)
+        VP.write_outputs(res, d, stem(i), CFG)
     return d
 
 
@@ -232,7 +233,7 @@ def test_additive_floor_is_estimated_and_used(floor_outputs):
     assert bright and all(model["floor_used"][g] for g in bright)
     c = np.array([model["cfloor"][g, 0] for g in bright])
     assert np.median(c) == pytest.approx(0.004, rel=0.3)
-    items = [VP.read_v(d, f"f{i}", "dev") for i in range(2)]
+    items = [VP.read_v(d, stem(i), "dev") for i in range(2)]
     hz0, _ = S2.residual_pass(items, cfg, m0)
     hz1, _ = S2.residual_pass(items, cfg, model)
     w0 = {r["gid"]: r["width_nclass"] for r in S2.exit_report(hz0, cfg) if r["gid"] in bright and r["band"] == 0 and "time_bin" not in r}
@@ -248,10 +249,10 @@ def test_exit_report_shows_a_calibration_step(tmp_path):
     t0 = 1660.0 + 10 * 64.0
     tbl = synth.make_table(n_sources=3000, seed=51, n_cells=2, noise_bad=0.0, rows_per_source=30.0,
                            step=(t0, t0 + 64.0, 0.01, 17.0, 18.0))        # ~1-1.5 sigma
-    VP.write_outputs(VP.encode_file(tbl, CFG), tmp_path, "f0", CFG)
+    VP.write_outputs(VP.encode_file(tbl, CFG), tmp_path, stem(0), CFG)
     cfg = dict(CFG, groups=dict(CFG["groups"], min_dev_sources=1))
     acc, model = _model(tmp_path, cfg, files=1)
-    hz, _ = S2.residual_pass([VP.read_v(tmp_path, "f0", "dev")], cfg, model)
+    hz, _ = S2.residual_pass([VP.read_v(tmp_path, stem(0), "dev")], cfg, model)
     rep = S2.exit_report(hz, cfg)
     tb = [r for r in rep if "time_bin" in r and r["gid"] is not None and r["band"] == 0]
     flagged = {(VP.split_gid([r["gid"]])[0][0], r["time_bin"]) for r in tb if r["flag"]}
@@ -266,8 +267,8 @@ def test_exit_report_shows_a_calibration_step(tmp_path):
 def test_val_never_mixed(outputs):
     d, _ = outputs
     with pytest.raises(ValueError):
-        S2.merge_acc([d / "f0.dev.s2acc.npz", d / "f0.val.s2acc.npz"])
-    acc, meta = S2.merge_acc([d / "f0.val.s2acc.npz"], expect_part="val")
+        S2.merge_acc([d / f"{stem(0)}.dev.s2acc.npz", d / f"{stem(0)}.val.s2acc.npz"])
+    acc, meta = S2.merge_acc([d / f"{stem(0)}.val.s2acc.npz"], expect_part="val")
     assert meta["part"] == "val"
 
 

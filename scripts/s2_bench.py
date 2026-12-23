@@ -59,7 +59,7 @@ def cmd_run(out: Path, threads: int) -> dict:
     s2noise.transit_stats(small, cfg, s2noise.unit_model(cfg))
     base_rss = peak_rss_bytes()
     t0 = time.perf_counter()
-    rows = VP.read_rows(out / "synth.parquet")
+    rows = VP.read_table_rows(out / "synth.parquet")
     t_read = time.perf_counter() - t0
     peaks = {"after_read": peak_rss_bytes()}
     tm: dict = {}

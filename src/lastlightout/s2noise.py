@@ -29,6 +29,7 @@ import numpy as np
 from . import kernels as K
 from . import vproduct as VP
 from .detmath import det_log10
+from .testlock import require_open
 
 
 # ------------------------------------------------------------------ c(n)
@@ -131,7 +132,10 @@ def merge_acc(paths_or_dicts, expect_part="dev", allow_provisional=False, allow_
     provisional = False
     n_in = n_dirty = 0
     for item in paths_or_dicts:
-        arrays, meta = VP.load_npz(item) if isinstance(item, (str, Path)) else item
+        if isinstance(item, (str, Path)):
+            require_open(item)
+            item = VP.load_npz(item)
+        arrays, meta = item
         n_in += 1
         if meta.get("part") != expect_part:
             raise MergeError(f"accumulator of partition {meta.get('part')!r}, expected {expect_part!r}")

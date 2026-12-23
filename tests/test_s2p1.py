@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))      # spawned workers inherit sys.path
 
+from samplenames import shard  # noqa: E402
 import s2_batch as B  # noqa: E402
 import s2_j1 as J  # noqa: E402
 from lastlightout import s2p1 as S, synth, vproduct as VP  # noqa: E402
@@ -175,7 +176,7 @@ class Histograms(unittest.TestCase):
             return base.set_column(i, base.schema.field(i), pa.array(sid))
 
         with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / "a.parquet"
+            p = Path(td) / shard(0)
             pq.write_table(pa.concat_tables([in_cell(cell) for cell in (DEV, HELD, VAL)]), p)
             want = {"input_sha256": J.sha256_file(p), "config_sha256": B.config_sha(D.CONFIG)}
             job = {"path": p, "want": want, "cut_cells": [], "out_dir": td, "unit": "a"}
@@ -262,7 +263,7 @@ class Memory(unittest.TestCase):
         import pyarrow as pa
         import pyarrow.parquet as pq
         with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / "a.parquet"
+            p = Path(td) / shard(0)
             table = synth.make_table(n_sources=160_000, rows_per_source=50)
             sid = (DEV << 43) + table.column("source_id").to_numpy() % (1 << 43)
             i = table.column_names.index("source_id")
@@ -375,7 +376,7 @@ class Driver(unittest.TestCase):
         self.out = p = Path(tmp.name)
         self.draw, self.cuts = p / "draw.csv", p / "cuts.csv"
         self.draw.write_text("path,stratum\n" + "".join(
-            f"a/{i}_{k}.parquet,B{i//3+1}D{i%3+1}\n" for i in range(15) for k in range(3)))
+            f"a/{shard(i, k)},B{i//3+1}D{i%3+1}\n" for i in range(15) for k in range(3)))
         self.cuts.write_text("path,edge,cell\n")
         rows = [line.split(",") for line in self.draw.read_text().splitlines()[1:]]
         self.enterContext(patch.dict(S.LIST_SHA256, {

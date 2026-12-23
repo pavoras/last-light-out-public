@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))      # spawned workers inherit sys.path
 
+from samplenames import shard  # noqa: E402
 import s2_j1 as J  # noqa: E402
 from lastlightout import s2noise as S2  # noqa: E402
 from lastlightout import synth  # noqa: E402
@@ -53,7 +54,7 @@ def _sha(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
-RUNNING = "EpochPhotometry_9_9_000.parquet"
+RUNNING = shard(9, 9)
 # the real code hash: workers check the code on disk against it
 GIT = {"commit": "c" * 40, "dirty": False, "code_sha256": J.code_sha256()}
 
@@ -74,7 +75,7 @@ def _results(root, n=3, plant_in=None):
         d.mkdir(parents=True)
         files = {}
         for k in range(n if j == 0 else 1):
-            name = f"EpochPhotometry_{j}_{k}_000.parquet"
+            name = shard(j, k)
             _write_shard(d / name, seed=100 + 10 * j + k, plant_held=(plant_in == name))
             files[name] = {"size": (d / name).stat().st_size, "sha256": _sha(d / name)}
             names.append(name)
@@ -137,7 +138,7 @@ def test_input_set_must_match_files_list_and_result_json(tree, tmp_path):
         J.discover(r, fl2, partial=True)
     # (c) a parquet in a finished job that its result.json does not list: always an error
     r3 = _copy_results(root / "results", tmp_path / "c")
-    (r3 / "job_a" / names[0]).rename(r3 / "job_a" / "EpochPhotometry_7_7_000.parquet")
+    (r3 / "job_a" / names[0]).rename(r3 / "job_a" / shard(7, 7))
     with pytest.raises(J.DiscoveryError, match="not in their result.json"):
         J.discover(r3, r3 / "files.txt", partial=True)
     # (d) a listed shard missing from its job directory: error unless --partial
@@ -402,7 +403,7 @@ def test_output_from_other_config_or_input_is_redone(tree):
 def test_planted_held_out_row_is_dropped(tmp_path):
     clean, planted = tmp_path / "clean", tmp_path / "planted"
     _results(clean, n=1)
-    _results(planted, n=1, plant_in="EpochPhotometry_0_0_000.parquet")
+    _results(planted, n=1, plant_in=shard(0, 0))
     mc, _ = _run(clean, tmp_path / "oc")
     mp, lines = _run(planted, tmp_path / "op")
     _no_ids(lines)
@@ -484,7 +485,7 @@ def test_merge_refuses_provisional_duplicates_and_mixed_hashes(tree, tmp_path):
     # the same shard twice (e.g. done on two machines)
     with pytest.raises(S2.MergeError, match="twice"):
         J.merge_j1(paths + paths[:1], "beta", **kw)
-    dup = tmp_path / "dup.j1.npz"
+    dup = tmp_path / shard(8).replace(".parquet", ".dup.j1.npz")
     dup.write_bytes(paths[0].read_bytes())
     with pytest.raises(S2.MergeError, match="twice"):
         J.merge_j1(paths + [dup], "beta", **kw)
@@ -493,7 +494,7 @@ def test_merge_refuses_provisional_duplicates_and_mixed_hashes(tree, tmp_path):
     for key, val in (("cut_cells_sha256", "a" * 64), ("config_sha256", "b" * 64),
                      ("code_sha256", "c" * 64), ("model", "m2")):
         arrays, meta0 = VP.load_npz(paths[0])
-        other = tmp_path / f"{key}.j1.npz"
+        other = tmp_path / shard(8).replace(".parquet", f".{key}.j1.npz")
         VP.save_npz_det(other, arrays, {**meta0, key: val})
         with pytest.raises(S2.MergeError, match=key):
             J.merge_j1(paths[1:] + [other], "beta", **kw)
@@ -502,7 +503,7 @@ def test_merge_refuses_provisional_duplicates_and_mixed_hashes(tree, tmp_path):
         S2.merge_acc([a["beta"], J.load_j1(paths[1])["band"]], **kw)
     # another commit with the same code hash merges; the commits are recorded
     arrays, meta0 = VP.load_npz(paths[0])
-    other = tmp_path / "commit.j1.npz"
+    other = tmp_path / shard(8).replace(".parquet", ".commit.j1.npz")
     VP.save_npz_det(other, arrays, {**meta0, "commit": "e" * 40, "dirty": True})
     full, mfull = J.merge_j1(paths, "beta", **kw)
     m2, mm2 = J.merge_j1(paths[1:] + [other], "beta", **kw)
@@ -512,7 +513,7 @@ def test_merge_refuses_provisional_duplicates_and_mixed_hashes(tree, tmp_path):
     dirty = []
     for k, p in enumerate(paths):
         arrays, meta0 = VP.load_npz(p)
-        dirty.append(tmp_path / f"dirty{k}.j1.npz")
+        dirty.append(tmp_path / shard(8, k).replace(".parquet", ".j1.npz"))
         VP.save_npz_det(dirty[-1], arrays, {**meta0, "dirty": True})
     with pytest.raises(S2.MergeError, match="dirty"):
         J.merge_j1(dirty, "beta", **kw)
@@ -567,7 +568,7 @@ def test_missing_or_unmatched_cut_list(tmp_path):
     # a cut list from another draw: cells that occur in no input, and a shard not among them
     found, _ = J.discover(res, res / "files.txt")
     cut = _cut_list(tmp_path / "cut.csv", [(found[0]["name"], 1), (found[0]["name"], 2),
-                                           ("EpochPhotometry_5_5_000.parquet", 3)])
+                                           (shard(5, 5), 3)])
     m, lines = _run(res, tmp_path / "o", cut_cells=cut, no_cut_cells=False)
     assert m["totals"]["done"] == 2
     assert m["counts"]["cut_cells_listed"] == 2 and m["counts"]["cut_cells_matched"] == 0
@@ -641,20 +642,20 @@ def test_read_retries_os_errors_and_resumes_at_offset(tmp_path, monkeypatch):
 # module-level, so that spawned workers can import them
 def _kill_first(job):
     marker = Path(job["out"] + ".killed")
-    if job["name"] == "EpochPhotometry_0_1_000.parquet" and not marker.exists():
+    if job["name"] == shard(0, 1) and not marker.exists():
         marker.write_text("x", encoding="utf-8")
         os._exit(3)
     return J.process_shard(job)
 
 
 def _kill_always(job):
-    if job["name"] == "EpochPhotometry_0_1_000.parquet":
+    if job["name"] == shard(0, 1):
         os._exit(3)
     return J.process_shard(job)
 
 
 def _hang(job):
-    if job["name"] == "EpochPhotometry_0_1_000.parquet":
+    if job["name"] == shard(0, 1):
         time.sleep(300)
     return J.process_shard(job)
 
@@ -676,7 +677,7 @@ def test_killed_worker_is_retried_and_the_run_continues(tree, tmp_path):
     m, lines = _run(root / "results", tmp_path / "k2", workers=1, worker_fn=_kill_always,
                     max_retries=2)
     e = {x["name"]: x for x in m["shards"]}
-    bad = e["EpochPhotometry_0_1_000.parquet"]
+    bad = e[shard(0, 1)]
     assert bad["status"] == "failed" and bad["error"] == "worker process lost (retry limit)"
     assert bad["retries"] == 3
     assert m["totals"]["done"] == 3 and m["totals"]["failed"] == 1
@@ -690,7 +691,7 @@ def test_stalled_shard_times_out(tree, tmp_path):
                     shard_timeout_s=30.0, max_retries=0)
     assert time.monotonic() - t0 < 250
     e = {x["name"]: x for x in m["shards"]}
-    bad = e["EpochPhotometry_0_1_000.parquet"]
+    bad = e[shard(0, 1)]
     assert bad["status"] == "failed" and bad["error"] == "timeout (retry limit)"
     assert m["totals"]["done"] == 3 and m["totals"]["failed"] == 1
     # only the stalled shard's process was killed: the others were never lost or charged
@@ -769,7 +770,7 @@ def test_writes_retry_with_unique_temp_names(tmp_path, monkeypatch):
 
 
 def _bad_out(job):
-    if job["name"] == "EpochPhotometry_0_1_000.parquet":
+    if job["name"] == shard(0, 1):
         job = {**job, "out": str(Path(job["out"]).parent / "absent" / Path(job["out"]).name)}
     return J.process_shard(job)
 
@@ -779,7 +780,7 @@ def test_write_failure_fails_only_that_shard(tree, tmp_path):
     m, _ = _run(root / "results", tmp_path / "w", workers=2, worker_fn=_bad_out,
                 write_retries=2, write_backoff_s=0.0)
     e = {x["name"]: x for x in m["shards"]}
-    bad = e["EpochPhotometry_0_1_000.parquet"]
+    bad = e[shard(0, 1)]
     assert bad["status"] == "failed" and bad["error"] == "FileNotFoundError in write"
     assert m["totals"]["done"] == 3 and m["totals"]["failed"] == 1
     assert not list((tmp_path / "w").rglob("*.tmp"))

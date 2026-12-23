@@ -10,6 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from samplenames import shard, stem  # noqa: E402
 from lastlightout import kernels as K  # noqa: E402
 from lastlightout import synth  # noqa: E402
 from lastlightout import vproduct as VP  # noqa: E402
@@ -348,9 +349,9 @@ def test_accumulator_merge_order_independent(synth_res, tmp_path):
     from lastlightout import s2noise
     tbl2 = synth.make_table(n_sources=800, seed=12, n_cells=2)
     res2 = VP.encode_file(tbl2, CFG)
-    VP.write_outputs(synth_res, tmp_path, "a", CFG)
-    VP.write_outputs(res2, tmp_path, "b", CFG)
-    pa_, pb_ = tmp_path / "a.dev.s2acc.npz", tmp_path / "b.dev.s2acc.npz"
+    VP.write_outputs(synth_res, tmp_path, stem(0), CFG)
+    VP.write_outputs(res2, tmp_path, stem(1), CFG)
+    pa_, pb_ = tmp_path / f"{stem(0)}.dev.s2acc.npz", tmp_path / f"{stem(1)}.dev.s2acc.npz"
     m1, meta1 = s2noise.merge_acc([pa_, pb_])
     m2, meta2 = s2noise.merge_acc([pb_, pa_])
     VP.save_npz_det(tmp_path / "m1.npz", m1, meta1)
@@ -359,7 +360,7 @@ def test_accumulator_merge_order_independent(synth_res, tmp_path):
     a = synth_res.acc["dev"].arrays()
     assert m1["N"].sum() == a["N"].sum() + res2.acc["dev"].arrays()["N"].sum()
     with pytest.raises(ValueError):
-        s2noise.merge_acc([pa_, tmp_path / "a.val.s2acc.npz"])
+        s2noise.merge_acc([pa_, tmp_path / f"{stem(0)}.val.s2acc.npz"])
 
 
 def test_partition_by_cell(synth_res):
@@ -392,9 +393,9 @@ def test_skip_cells_produce_no_output(synth_table):
 
 # ----------------------------------------------------------------- misc
 def test_write_read_round_trip(synth_res, tmp_path):
-    info = VP.write_outputs(synth_res, tmp_path, "s", CFG)
+    info = VP.write_outputs(synth_res, tmp_path, stem(0), CFG)
     for p in VP.PARTS:
-        h, v = VP.read_v(tmp_path, "s", p)
+        h, v = VP.read_v(tmp_path, stem(0), p)
         for k in VP.HEADER_COLS:
             assert np.array_equal(h[k], synth_res.header[p][k]), k
         for k in VP.VISIT_COLS:
@@ -433,11 +434,11 @@ def test_config_hash_ignores_line_endings_and_layout(tmp_path):
 
 def test_read_rows_by_row_group(synth_table, tmp_path):
     import pyarrow.parquet as pq
-    p = tmp_path / "s.parquet"
+    p = tmp_path / shard(0)
     pq.write_table(synth_table, p, row_group_size=4000)
     assert pq.ParquetFile(p).num_row_groups > 2
     a, b = VP.read_rows(p), VP.extract_rows(synth_table)
     for k in ("sid", "tid", "t", "tb", "f", "e", "flags"):
         assert getattr(a, k).tobytes() == getattr(b, k).tobytes(), k
     info = VP.encode_paths([p], CFG, tmp_path / "o")
-    assert info[0]["stem"] == "s" and info[0]["rows"] == synth_table.num_rows
+    assert info[0]["stem"] == stem(0) and info[0]["rows"] == synth_table.num_rows

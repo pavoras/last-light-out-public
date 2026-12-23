@@ -52,8 +52,9 @@ def check_dev(sid, salt):
 
 def read_scores(folder, stem, files, salt):
     import numpy as np
-    from lastlightout import f3, t012 as T
+    from lastlightout import f3, t012 as T, testlock
     name = f"{stem}.dev.b.parquet"
+    testlock.require_open(name)
     if name not in files:
         raise B.ChainError("J4 stamp lacks the development scores")
     import pyarrow as pa
@@ -150,7 +151,7 @@ def run(chain, out, *, only=None, allow_dirty=False, **runner):
 
 def summary(chain, out, *, allow_dirty=False):
     import numpy as np
-    from lastlightout import t012 as T
+    from lastlightout import t012 as T, testlock
     git = B.git_state(ENTRY)
     B.check_dirty(git, False, allow_dirty, STEP)
     cfg, j2, j4, lineage, _ = context(chain, git)
@@ -163,6 +164,7 @@ def summary(chain, out, *, allow_dirty=False):
         if st["step"] != STEP or st["want"] != want_of(lineage, j2, j4, stem):
             raise B.ChainError("a stamp of another run")
         name = f"{stem}.counts.json"
+        testlock.require_open(name)
         doc = json.loads(bytes(B.read_verified(Path(out) / name, st["files"][name])))
         if doc["format"] != FORMAT:
             raise B.ChainError("counts of another format")

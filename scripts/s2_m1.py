@@ -227,7 +227,9 @@ def compute(job: dict) -> dict:
                 acc[s] = J.merge_j1([], s, allow_provisional=(s == "flags"), allow_dirty=True,
                                     allow_no_cuts=job["allow_no_cuts"], extra=extra)
                 pending[s] = []
+    from lastlightout import testlock
     for i, sh in enumerate(job["shards"]):
+        testlock.require_open(sh["j1_output"])
         buf = B.read_verified(Path(job["j1_dir"]) / sh["j1_output"], sh["j1_output_sha256"])
         arrays, meta = B.load_npz_bytes(buf)
         del buf

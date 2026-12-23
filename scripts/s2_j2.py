@@ -48,7 +48,8 @@ def acc_name(stem: str, part: str) -> str:
 
 def compute(job: dict) -> dict:
     import pyarrow as pa
-    from lastlightout import f3, vproduct as VP
+    from lastlightout import f3, testlock, vproduct as VP
+    testlock.require_open(job["path"])
     w = job["want"]
     buf = J.read_bytes_retry(job["path"], job.get("read_retries", 5),
                              job.get("read_backoff_s", 2.0))

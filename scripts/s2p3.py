@@ -38,7 +38,8 @@ ENTRY = B.entry_of("s2p3.py", "s2p2.py", "s2p1.py")
 def compute(job):
     """One fresh worker, loading as in s2p2.compute."""
     import pyarrow as pa
-    from lastlightout import f3, s2p3, vproduct as VP
+    from lastlightout import f3, s2p3, testlock, vproduct as VP
+    testlock.require_open(job["path"])
     w = job["want"]
     pa.set_cpu_count(1)
     pa.set_memory_pool(pa.system_memory_pool())

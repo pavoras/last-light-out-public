@@ -27,6 +27,7 @@ import numpy as np
 from . import kernels as K
 from .detmath import A_MAG, det_log
 from .holdout import is_held_out
+from .testlock import require_open
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = ROOT / "experiments" / "S2" / "config.json"
@@ -303,6 +304,12 @@ def extract_rows(table) -> Rows:
 
 
 def read_rows(path) -> Rows:
+    """``read_table_rows`` of a shard of the sample; a test file is refused (``testlock``)."""
+    require_open(path)
+    return read_table_rows(path)
+
+
+def read_table_rows(path) -> Rows:
     """Rows of one Parquet shard, read row group by row group into preallocated arrays
     (peak memory: the rows plus one decoded row group)."""
     import pyarrow.parquet as pq
@@ -614,6 +621,7 @@ def write_outputs(res: FileResult, out_dir, stem: str, cfg) -> dict:
 
 def read_v(out_dir, stem: str, part: str):
     import pyarrow.parquet as pq
+    require_open(stem)
     h = pq.read_table(Path(out_dir) / f"{stem}.{part}.src.parquet").to_pydict()
     h = {k: np.asarray(v, dtype=_EMPTY_DT[k]) for k, v in h.items()}
     v = pq.read_table(Path(out_dir) / f"{stem}.{part}.v.parquet")

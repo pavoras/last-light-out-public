@@ -35,7 +35,8 @@ ENTRY = B.entry_of("s2p2.py", "s2p1.py")
 def compute(job):
     """One fresh worker, loading as in s2p1.compute."""
     import pyarrow as pa
-    from lastlightout import f3, s2p2, vproduct as VP
+    from lastlightout import f3, s2p2, testlock, vproduct as VP
+    testlock.require_open(job["path"])
     w = job["want"]
     pa.set_cpu_count(1)
     pa.set_memory_pool(pa.system_memory_pool())
@@ -84,8 +85,10 @@ def read_stamps(folder, names, step, lineage):
 
 
 def read_histograms(folder, stamps, shapes):
+    from lastlightout import testlock
     for stem, st in stamps.items():
         npz = f"{stem}.npz"
+        testlock.require_open(npz)
         hist, meta = B.load_npz_bytes(B.read_verified(folder / npz, st["files"][npz]))
         if meta != st["want"] or {k: a.shape for k, a in hist.items()} != shapes:
             raise B.ChainError("histograms do not match stamp or format")

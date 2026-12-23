@@ -45,7 +45,7 @@ COUNT_KEYS = ("shards", "dev_gids", "dev_sources", "groups", "groups_small", "gr
 
 def merge_dev_acc(job: dict):
     """merge_acc of the dev s2acc files, folded in batches (bounded memory)."""
-    from lastlightout import s2noise as S2
+    from lastlightout import s2noise as S2, testlock
     acc, batch = None, []
 
     def fold(acc, batch):
@@ -53,6 +53,7 @@ def merge_dev_acc(job: dict):
                             allow_dirty=True, allow_no_cuts=job["allow_no_cuts"])
     for s in job["shards"]:
         name = J2.acc_name(s["stem"], "dev")
+        testlock.require_open(name)
         if name not in s["files"]:
             raise B.ChainError("J2 stamp lacks a dev accumulator")
         arrays, meta = B.load_npz_bytes(B.read_verified(Path(job["j2_dir"]) / name, s["files"][name]))

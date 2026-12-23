@@ -47,7 +47,9 @@ COUNT_KEYS = ("files", "group_bands", "group_bands_pass", "group_bands_fail",
 
 
 def _read(job, stem):
+    from lastlightout import testlock
     name = J3.hz_name(stem, "dev")
+    testlock.require_open(name)
     files = job["j3_files"][stem]
     if name not in files:
         raise B.ChainError("J3 stamp lacks a dev output")

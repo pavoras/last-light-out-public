@@ -190,9 +190,10 @@ def read_v_verified(folder, stem: str, part: str, files: dict):
     from the bytes read; the header must hold no held-out source (``f3.check_no_holdout``
     and ``vproduct.assert_open``; a V file is never filtered, it is refused)."""
     import numpy as np
-    from lastlightout import f3, vproduct as VP
+    from lastlightout import f3, testlock, vproduct as VP
     names = v_names(stem, part)
     for n in names:
+        testlock.require_open(n)
         if n not in files:
             raise ChainError("J2 stamp lacks a V file")
     ht = read_parquet_bytes(read_verified(Path(folder) / names[0], files[names[0]]))
@@ -598,8 +599,10 @@ def shard_stamps(folder, step: str, shards: list[dict], check=None) -> dict:
     """Verified stamps of a J step for every shard of the M1 shard list (stem -> stamp).
     ``check(stem, stamp)`` raises ChainError for a stamp of another lineage. A missing,
     edited, incomplete or foreign stamp is a refusal (counted by reason)."""
+    from lastlightout import testlock
     out, bad = {}, {}
     for s in shards:
+        testlock.require_open(s["name"])
         stem = Path(s["name"]).stem
         try:
             st = read_stamp(Path(folder) / stamp_name(stem, step))

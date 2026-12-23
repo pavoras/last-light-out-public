@@ -121,7 +121,7 @@ def draw(chain, out, *, allow_dirty=False, log=print):
     import pyarrow as pa
     import pyarrow.compute as pc
     import pyarrow.parquet as pq
-    from lastlightout import t016 as W
+    from lastlightout import t016 as W, testlock
     out, cfg = Path(out), load_config()
     git, lineage = start(out, allow_dirty)
     _, j2, l13, salt = Q.context(chain, git)
@@ -136,6 +136,7 @@ def draw(chain, out, *, allow_dirty=False, log=print):
     parts, t0, new = [], time.perf_counter(), 0
     for i, stem in enumerate(sorted(j2)):
         path = out / "parts" / f"{stem}.parquet"
+        testlock.require_open(path)
         parts.append(path)
         if path.is_file():
             continue
