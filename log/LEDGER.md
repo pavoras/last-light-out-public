@@ -176,3 +176,10 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - End condition (only if the comparison like for like is adopted): fewer than 0.35 million in the upper bound of the range (a)-(b).
 - Outcome (`experiments/T017/subset.json`): of 950 population stars 562 (59 %) have a sun-like colour as observed and 602-637 (63-67 %) after the correction for dust; 98-99 % of them are quiet (median scatter of the whole sample 4 mmag). This gives 0.75-0.85 million comparable stars in the test files; the end condition is not met.
 - Reading: at the completeness forecast for 300 d (57 % for the weaker shape, veto cost assumed) a limit of 15 per million allows at most two stars left in this subset (13-15 per million); with three it is 16-18. Not covered: the neighbour cut (0.8 assumed, not measured, and the published sample has a cut of 5 arcsec), the simple dust layer, and the number of stars that will be left.
+
+## T018: cost of a neighbour cut in stars (2026-12-23)
+- Question: which share of the population has a catalogued neighbour close enough to disturb its photometry, and how many stars remain after a cut?
+- Data: the 950 population stars of T016; catalogue positions and G of all sources in the sky pixels of 51 arcsec around them. No light curve. Neighbours in held-out cells are dropped on receipt and counted.
+- Cuts compared, fixed before the count: (a) any source within 2.5 arcsec, or one within 5 arcsec brighter than G + 1 (the cut planned for the population); (b) any source within 5 arcsec (as in the published comparison sample); (c) any within 2.5 arcsec, or one within 5 arcsec brighter than G + 2.5. Given in total, by G, and for the sun-like quiet stars of T017 (colour as observed).
+- End condition: fewer than 3 million population stars left in the open 10 % sample under cut (a), scaled from 5.0 million. For the comparison subset: fewer than 0.35 million left in the test files under cut (b).
+- Outcome: open.
