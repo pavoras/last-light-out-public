@@ -134,7 +134,7 @@ class Repo:
         inside = [p.relative_to(self.root).as_posix() for p in (self.root / "experiments").rglob("*.json")]
         inside = [p for p in inside if p not in (LOCK, *TEST_IN.values()) and "/S8/" not in p and not (
             p.startswith("experiments/S9/") and p not in LR.FIXED)]
-        hashes = {p: sha((self.root / p).read_bytes().replace(b"\r\n", b"\n")) for p in [*inside, PREREG, BOOT]}
+        hashes = {p: sha((self.root / p).read_bytes().replace(b"\r\n", b"\n")) for p in [*inside, PREREG, BOOT, OPEN_IN["table"]]}
         for name, gone in zip(names, leave_out or [None] * len(names)):
             assert gone is None or gone in hashes
             self.write(name, {"format": L.LOCK_FORMAT, "commit": commit, "code_sha256": self.code,
@@ -284,7 +284,7 @@ def test_refused_before_anything_is_opened(repo):
     shutil.copy(repo.root / "lock.json", repo.root / "new.json")
     repo.refused("not committed", *repo.series("--files", "test", "--lock", "new.json"))
     (repo.root / "new.json").unlink()
-    gone = (LR.CONFIG, LR.STEP6, *S6, PREREG, BOOT, *LR.FIXED, OPEN_IN["selected"], "experiments/T013/config.json",
+    gone = (LR.CONFIG, LR.STEP6, *S6, PREREG, BOOT, OPEN_IN["table"], *LR.FIXED, OPEN_IN["selected"], "experiments/T013/config.json",
             "experiments/S2P2/confirmation.json")
     names = [f"part{i}.json" for i in range(len(gone))]
     repo.lock(*names, leave_out=gone)
@@ -731,3 +731,28 @@ def test_single_stars_need_the_lock(monkeypatch, tmp_path):
     pd.DataFrame({"source_id": [closed]}).to_parquet(tmp_path / "s.parquet")
     with pytest.raises(L.LockedFile):
         f1fetch.run_fetch(str(tmp_path / "s.parquet"), str(tmp_path / "o"), fetch_fn=lambda *a: pytest.fail("sent"))
+
+
+def test_close_only_its_own_opening(tmp_path):
+    """The missing line is added for the same lock and search only, and never to a record that is cut off."""
+    record, row = tmp_path / "once.jsonl", {"time": "t", "commit": "c", "sha256": {"lock": "1"}}
+    good = json.dumps(row) + "\n"
+
+    def after(text, shas, there=True):
+        record.write_bytes(text.encode())
+        (tmp_path / "survivors.parquet").touch() if there else (tmp_path / "survivors.parquet").unlink(missing_ok=True)
+        R.close(tmp_path, record, shas)
+        return record.read_text(encoding="utf-8")
+    for text, shas, there in ((good, {"lock": "2"}, True), (good, {"lock": "1"}, False), (good[:-1], {"lock": "1"}, True),
+                              (good[:20], {"lock": "1"}, True), ("", {"lock": "1"}, True),
+                              (good + json.dumps({**row, "sha256": {"lock": "2"}}) + "\n", {"lock": "1"}, True)):
+        assert after(text, shas, there) == text
+    done = after(good, {"lock": "1"})
+    assert done.startswith(good) and json.loads(done.splitlines()[1])["finished"] is True
+    assert after(done, {"lock": "1"}) == done
+    record.write_text(good[:-1], encoding="utf-8")
+    (tmp_path / "survivors.parquet").unlink()
+    with pytest.raises(L.LockError, match="damaged"):
+        R.interrupted(tmp_path, [record], {"lock": "1"}, [])
+    record.write_text("", encoding="utf-8")
+    assert R.interrupted(tmp_path, [record], {"lock": "1"}, []) is True

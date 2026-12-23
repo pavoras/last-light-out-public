@@ -694,7 +694,11 @@ ALLOW = {
         """,
     "record of the openings of the list, and the lock that a folder belongs to": """
         scripts/run_search.py:interrupted read_text
+        scripts/run_search.py:close read_text
         scripts/population_table.py:of_this_lock read_text
+        """,
+    "the list just written, opened only to flush it to the disk; nothing is read": """
+        scripts/run_search.py:reveal open
         """,
 }
 

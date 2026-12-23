@@ -363,8 +363,11 @@ def interrupted(table, records, shas, past):
         return False
     if there or not records[0].exists():
         raise testlock.LockError("the list was opened before. It is opened once; see survivors.parquet and revealed.jsonl")
-    lines = {p: p.read_text(encoding="utf-8").splitlines() for p in records if p.exists()}
+    texts = {p: p.read_text(encoding="utf-8") for p in records if p.exists()}
+    lines = {p: x.splitlines() for p, x in texts.items()}
     try:
+        if any(x and not x.endswith("\n") for x in texts.values()):     # empty: a stop before the first line
+            raise ValueError("cut off")
         rows = {p: [json.loads(x) for x in v] for p, v in [*lines.items(), *((f"history {i}", v) for i, v in enumerate(past))]}
     except ValueError:
         raise testlock.LockError("a record of the opening is damaged, its last line perhaps cut off; how to go on needs a decision "
@@ -391,17 +394,18 @@ def opening(path, commit, shas, first=False, **more):
         os.fsync(f.fileno())
 
 
-def close(table, record) -> None:
+def close(table, record, shas) -> None:
     """Add the line with ``finished`` if a stop came between the writing of the list and that line; the opening then counts as
-    done for every folder. A damaged record is left to ``interrupted``."""
+    done for every folder. A record of another lock or search, or a damaged one, is left to ``interrupted``."""
     if not (Path(table) / "survivors.parquet").exists() or not record.exists():
         return
+    text = record.read_text(encoding="utf-8")
     try:
-        rows = [json.loads(x) for x in record.read_text(encoding="utf-8").splitlines()]
+        rows = [json.loads(x) for x in text.splitlines()]
     except ValueError:
         return
-    if rows and not any(r.get("finished") for r in rows):
-        opening(record, rows[-1]["commit"], rows[-1]["sha256"], finished=True)
+    if rows and text.endswith("\n") and all(r["sha256"] == shas and not r.get("finished") for r in rows):
+        opening(record, rows[-1]["commit"], shas, finished=True)
 
 
 def reveal(table, log=print, files="open", held=None):
@@ -411,7 +415,7 @@ def reveal(table, log=print, files="open", held=None):
         records.insert(0, testlock.ROOT / ONCE)
     if held is not None:
         if files == "test":
-            close(table, records[0])
+            close(table, records[0], shas)
         again = interrupted(table, records, shas, history() if files == "test" else [])
     if files == "test":
         last_step(shas, held)

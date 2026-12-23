@@ -56,6 +56,7 @@ def stored_series(n_src=20_000):
     return off, t, g, eg, kappa, cfloor
 
 
+@pytest.mark.skipif(not os.path.isfile(STORED), reason="stored results are not in the repository")
 def test_d123_equal_the_stored_results():
     """D1-D3 of the first implementation (direct sums, every median by sorting): baseline,
     scale and D3 to the bit, window scores to 1e-9, windows equal except for ties."""

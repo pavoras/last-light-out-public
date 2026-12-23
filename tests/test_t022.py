@@ -225,7 +225,7 @@ def test_a_file_without_stars_is_counted(tmp_path, monkeypatch):
     monkeypatch.setattr(Y.P, "check_dev", lambda *a: None)
     monkeypatch.setattr(Y.X, "model", lambda: None)
     for n, bad in ((0, False), (Y.MANY + 1, True)):
-        monkeypatch.setattr(Y.B, "read_v_verified", lambda *a: ({"source_id": np.arange(100, 100 + n)}, {}))
+        monkeypatch.setattr(Y.B, "read_v_verified", lambda *a, **k: ({"source_id": np.arange(100, 100 + n)}, {}))
         go = lambda: Y.stars(tmp_path, {a: (0, 9)}, {a: {"files": {}}}, "s", tmp_path, CFG, lambda s: None)
         if bad:
             with pytest.raises(B.ChainError):

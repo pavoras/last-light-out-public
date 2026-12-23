@@ -19,14 +19,15 @@ sys.path.insert(0, str(HERE))
 
 import common as C  # noqa: E402
 
-FORMAT, PYTEST = "llo-kaggle-tests/1", "pytest==9.2.0"
+FORMAT, PACKAGES = "llo-kaggle-tests/1", ("pytest==9.2.0", "matplotlib==3.11.2")
 
 
 def main(cfg) -> int:
     uv = shutil.which("uv")                 # an environment made by kernel.py has no pip
-    subprocess.run([uv, "pip", "install", "-q", "--python", sys.executable, PYTEST] if uv else
-                   [sys.executable, "-m", "pip", "install", "-q", PYTEST], check=True)
+    subprocess.run([uv, "pip", "install", "-q", "--python", sys.executable, *PACKAGES] if uv else
+                   [sys.executable, "-m", "pip", "install", "-q", *PACKAGES], check=True)
     who = {f"GIT_{a}_{b}": v for a in ("AUTHOR", "COMMITTER") for b, v in (("NAME", "tests"), ("EMAIL", "tests@localhost"))}
+    who |= {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "init.defaultBranch", "GIT_CONFIG_VALUE_0": "main", "PYTHONDONTWRITEBYTECODE": "1"}
     out = Path(cfg["output"]) / "tests"
     out.mkdir()
     names = cfg.get("tests") or sorted(p.name for p in (C.ROOT / "tests").glob("test_*.py"))
