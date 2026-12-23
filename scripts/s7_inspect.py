@@ -66,21 +66,30 @@ def candidates(table, files, max_faint, lock):
 
 def pick(survivors, cand, cfg):
     """([flat controls], [hosts of planted dims]) matched to the survivors ``(g, visits)`` in turn, each a dict with
-    source_id, file, slot, survivor (its number) and match_step. Hosts beyond the first of a slot are spares."""
+    source_id, file, slot, survivor (its number) and match_step. Hosts beyond the first of a slot are spares; they are chosen
+    after all slots are filled, by the match step of their slot, so that they take no close match from another slot."""
     cand = cand.assign(h=W.hashes(cfg["seed"], cand.source_id)).sort_values("h")
     used, flat, hosts = set(), [], []
-    for i in range(max(cfg["min_group"], len(survivors))):
+
+    def fitting(i, m):
         g, n = survivors[i % len(survivors)]
+        return cand[(abs(cand.g - g) <= m["dmag"]) & (abs(cand.visits - n) <= m["visits_rel"] * n) & ~cand.source_id.isin(used)]
+
+    def take(group, r, i, step):
+        group.append({"source_id": int(r.source_id), "file": r.file, "slot": i, "survivor": i % len(survivors), "match_step": step})
+        used.add(r.source_id)
+    for i in range(max(cfg["min_group"], len(survivors))):
         for step, m in enumerate(cfg["match"]):
-            q = cand[(abs(cand.g - g) <= m["dmag"]) & (abs(cand.visits - n) <= m["visits_rel"] * n) & ~cand.source_id.isin(used)]
+            q = fitting(i, m)
             if len(q) >= 2:
                 break
         else:
             raise B.ChainError("fewer than two unused stars in the files of the survivors")
-        for k, r in enumerate(q.head(2 + cfg["spare_hosts"]).itertuples()):
-            (hosts if k else flat).append({"source_id": int(r.source_id), "file": r.file, "slot": i, "survivor": i % len(survivors),
-                                           "match_step": step})
-            used.add(r.source_id)
+        for group, r in zip((flat, hosts), q.head(2).itertuples()):
+            take(group, r, i, step)
+    for h in list(hosts):
+        for r in fitting(h["slot"], cfg["match"][h["match_step"]]).head(cfg["spare_hosts"]).itertuples():
+            take(hosts, r, h["slot"], h["match_step"])
     return flat, hosts
 
 

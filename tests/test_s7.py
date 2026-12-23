@@ -93,6 +93,9 @@ def test_match_widens_and_groups_have_equal_numbers():
     assert {f["match_step"] for f in flat if f["survivor"] == 0} == {0} and {f["match_step"] for f in flat if f["survivor"]} == {2}
     ids = [s["source_id"] for s in flat + hosts]
     assert len(set(ids)) == len(ids)
+    few = 2 * cfg["min_group"]                                          # enough for the slots, none left for spares
+    flat, hosts = I.pick([(16.0, 50)], cand[:few], cfg)
+    assert len(flat) == len(hosts) == cfg["min_group"] and {s["match_step"] for s in flat + hosts} == {0}
     with pytest.raises(RuntimeError):
         I.pick([(16.0, 50)], cand[:3], cfg)
 
