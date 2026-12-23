@@ -5,8 +5,7 @@
  "n_hosts": 950,
  "shapes": [
   "box",
-  "fast_fall",
-  "gaussian"
+  "fast_fall"
  ],
  "headline_dims": 192,
  "depths_mag": [

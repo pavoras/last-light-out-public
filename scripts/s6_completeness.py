@@ -165,16 +165,16 @@ def part(job):
     return True
 
 
-def counts(out, n_hosts, cfg, lock=None):
-    """All parts one after the other."""
-    parts = [sample.arrays(part_path(out, i), total=True, lock=lock)[0] for i in range(-(-n_hosts // cfg["hosts_per_part"]))]
+def counts(out, numbers, lock=None):
+    """The parts of these numbers one after the other."""
+    parts = [sample.arrays(part_path(out, i), total=True, lock=lock)[0] for i in numbers]
     return {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
 
 
 def results(out, cfg, lock=None):
     """(host columns, offsets, series, rows of the table, replicates)."""
     d, off, vis = load_hosts(out, lock)
-    C = counts(out, len(d), cfg, lock)
+    C = counts(out, range(-(-len(d) // cfg["hosts_per_part"])), lock)
     if not np.array_equal(C.pop("source_id"), d.source_id):
         raise B.ChainError("parts of other hosts")
     sets = {"ruwe_given": d.ruwe_given.to_numpy(bool), "missing_ruwe_allowed": np.ones(len(d), bool)}
@@ -266,14 +266,17 @@ def losses(table, out, result, config=CONFIG, log=print):
 
 # ------------------------------------------------------------------ T016
 def check_t016(out, t016, log=print):
-    """Recovered dims, before and after the rule on faint visits, against the counts of T016 and T019."""
+    """Dims planted and recovered per star against the counts of T016, which had no rule on faint visits; the parts that are there."""
     cfg, c16 = Y.load_config(CHECK), X.load_config()
     d, _, _ = load_hosts(out)
-    C, old = counts(out, len(d), cfg), sample.arrays(Path(t016) / "host_counts.npz", total=True)[0]
+    old = sample.arrays(Path(t016) / "host_counts.npz", total=True)[0]
     look = sample.table(Path(t016) / "lookup.parquet", total=True).to_pandas()
     both = W.members(look, c16["population"])
     if not np.array_equal(look.source_id[both[1]], d.source_id) or not np.array_equal(old["first"], d.ruwe_given):
         raise B.ChainError("other hosts than in T016")
+    C = counts(out, [i for i in range(-(-len(d) // cfg["hosts_per_part"])) if part_path(out, i).is_file()])
+    old = {k: v[np.isin(d.source_id, C["source_id"])] for k, v in old.items()}
+    log(f"{len(C['source_id'])} of {len(d)} stars")
     level, conv, n = c16["levels"].index(5.0), [0, 2], 0
     new_cells = {(c["shape"], c["set"], c.get("depth_mag"), c.get("duration_d")): i for i, c in enumerate(C6.cells(cfg))}
     pairs = [(i, new_cells[c["shape"], *(("headline", None, None) if c["cell"] == "headline" else ("fixed", c["depth_mag"], c["duration_d"]))])
