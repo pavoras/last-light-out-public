@@ -49,6 +49,8 @@ SETTINGS_FORMAT = "llo-step6/1"
 ENTRY = B.entry_of("run_search.py", *(Path(p).name for p in Y.ENTRY))
 OWN = ("search", "orders", "comparable")
 NEEDED = ["source_id", "faint_all", "faint_others", "scatter_out"]
+FLAGS = ["source_id", "ruwe_given", "cut_neighbour", "any_5arcsec"]
+PLACE = ["ra", "dec", "bp_rp", "parallax"]
 
 
 def start(table, files, cfg, allow_dirty=False):
@@ -100,7 +102,6 @@ def search_file(job):
 
 
 def search(table, ranges, cfg, log=print, workers=1):
-    import pandas as pd
     import pyarrow as pa
     c, t0, new, out = cfg["search"], time.perf_counter(), 0, Path(table) / "search.parquet"
     if c["k_min"] != 4:
@@ -109,21 +110,24 @@ def search(table, ranges, cfg, log=print, workers=1):
         new += done
         if done and (new == 5 or new % 100 == 0):
             log(f"[{i + 1}/{len(ranges)}] {(time.perf_counter() - t0) / new:.1f} s per file")
-    parts = [sample.table(p).to_pandas() for p in (Path(table) / "search" / f"{s}.parquet" for s in ranges) if p.is_file()]
-    d = pd.concat(parts, ignore_index=True)
-    pop = population(table)
-    if len(d) != len(pop) or not np.array_equal(np.sort(d.source_id), np.sort(pop.source_id)):
+    d = pa.concat_tables([sample.table(p) for p in (Path(table) / "search" / f"{s}.parquet" for s in ranges) if p.is_file()])
+    pop = population(table, FLAGS).sort_values("source_id")
+    order = np.argsort(d.column("source_id").to_numpy())
+    if not np.array_equal(d.column("source_id").to_numpy()[order], pop.source_id):
         raise B.ChainError("search and population do not fit")
-    d = d.merge(pop[["source_id", "ruwe_given", "cut_neighbour", "any_5arcsec"]], "left", "source_id", validate="one_to_one")
-    d["selected"] = (d.L >= c["level"]) & (d.n_faint_out <= c["max_faint_out"]) & ~d.cut_neighbour
-    X.write_parquet(pa.Table.from_pandas(d.sort_values("source_id"), preserve_index=False), out)
+    d = d.take(pa.array(order))
+    for k in FLAGS[1:]:
+        d = d.append_column(k, pa.array(pop[k].to_numpy(bool)))
+    d = d.append_column("selected", pa.array((d.column("L").to_numpy() >= c["level"]) & ~pop.cut_neighbour.to_numpy(bool)
+                                             & (d.column("n_faint_out").to_numpy() <= c["max_faint_out"])))
+    X.write_parquet(d, out)
     sha = X.sha(out)
     log(f"search done, sha256 {sha}")
     return sha
 
 
-def population(table):
-    return sample.table(Path(table) / "population.parquet", total=True).to_pandas()
+def population(table, columns):
+    return sample.table(Path(table) / "population.parquet", total=True, columns=columns).to_pandas()
 
 
 # ------------------------------------------------------------------ expected number
@@ -174,7 +178,7 @@ def expected(table, ranges, cfg, result, log=print, workers=1):
     paths = [p for p in (Path(table) / "expected" / f"{s}.npz" for s in ranges) if p.is_file()]
     d = pd.concat([pd.DataFrame(sample.arrays(p)[0]) for p in paths], ignore_index=True)
     s = sample.table(Path(table) / "search.parquet", total=True, columns=NEEDED).to_pandas()
-    pop = population(table)
+    pop = population(table, [*FLAGS, *PLACE])
     d = d.merge(s, "left", "source_id", validate="one_to_one").merge(pop, "left", "source_id", validate="one_to_one")
     if len(d) != len(pop) or d.scatter_out.isna().any() or d.cut_neighbour.isna().any():
         raise B.ChainError("random orders and population do not fit")
@@ -213,7 +217,7 @@ def reveal(table, settings=SETTINGS, log=print):
     if want.get("search_sha256") != X.sha(path):
         raise testlock.LockError("the settings of step 6 were committed for another search")
     d = sample.table(path, total=True).to_pandas()
-    d = d.merge(population(table)[["source_id", "file", "ra", "dec", "bp_rp", "parallax"]], "left", "source_id")
+    d = d.merge(population(table, ["source_id", "file", *PLACE]), "left", "source_id")
     cfg = Y.load_config(CONFIG)
     same = S.comparable(d, cfg["comparable"])
     for k, m in same.items():

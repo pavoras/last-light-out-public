@@ -156,15 +156,18 @@ def test_long_replies_divide_the_range(monkeypatch):
     asked = []
 
     def ask(q, *a):
-        lo, hi = (int(x) for x in q.split("a.source_id BETWEEN ")[1].split(" AND ")[:2])
-        asked.append((lo, hi))
-        if (hi >> S.JOIN) - (lo >> S.JOIN) > 1:
+        own = q.split("WHERE (")[1].split(")")[0].split(" OR ")
+        lo, hi = (int(x) for x in own[0].split("BETWEEN ")[1].split(" AND "))
+        asked.append((lo, hi, len(own)))
+        if len(own) > 1 or (hi >> S.JOIN) - (lo >> S.JOIN) > 1:
             raise B.ChainError("reply at the row limit")
         return pd.DataFrame({"star": [lo]})
     monkeypatch.setattr(N.Y, "ask", ask)
     lo, hi = (40 << S.JOIN) + 3, (45 << S.JOIN) + 8
-    d = N.joined(lo, hi, None, CFG)
-    done = sorted(r for r in asked if (r[1] >> S.JOIN) - (r[0] >> S.JOIN) <= 1)
+    d = N.joined([(lo, hi), (90 << S.JOIN, (91 << S.JOIN) - 1), (95 << S.JOIN, (96 << S.JOIN) - 1)], None, CFG)
+    assert asked[0][2] == 3 and sorted(d.star)[-2:] == [90 << S.JOIN, 95 << S.JOIN]
+    asked, d = [r for r in asked if r[0] < 90 << S.JOIN], d[d.star < 90 << S.JOIN]
+    done = sorted(r for r in asked if r[2] == 1 and (r[1] >> S.JOIN) - (r[0] >> S.JOIN) <= 1)
     assert len(d) == len(done) and done[0][0] == lo and done[-1][1] == hi
     assert all(b[0] == a[1] + 1 and b[0] % (1 << S.JOIN) == 0 for a, b in zip(done, done[1:]))
 
