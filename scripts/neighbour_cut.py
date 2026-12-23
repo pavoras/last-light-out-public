@@ -36,7 +36,7 @@ from lastlightout import archive, holdout, sample, step5 as S  # noqa: E402
 CONFIG = ROOT / "experiments" / "S5" / "config.json"
 FORMAT = "llo-neighbours/1"
 JOINED = ["star", "apart", "source_id", "dist", "g"]
-SINGLE = ["source_id", "ra", "dec", "g"]
+SINGLE = ["source_id", "ra", "dec", "g", "apart"]
 RADIUS = 0.0015             # degrees
 RANGES = 400                # ranges of ids in one query
 
@@ -74,8 +74,8 @@ def sources(px, mark, manifest, cfg):
     for i in range(0, len(runs), RANGES):
         w = " OR ".join([f"source_id BETWEEN {a} AND {b}" for a, b in runs[i:i + RANGES]] + [f"source_id = {mark}"])
         for _ in range(3):
-            d = Y.ask("SELECT source_id, ra, dec, phot_g_mean_mag AS g FROM gaiadr4.gaia_source "
-                      f"WHERE {w} ORDER BY ABS(source_id - {mark}) DESC", manifest, cfg, SINGLE)
+            d = Y.ask("SELECT source_id, ra, dec, phot_g_mean_mag AS g, "
+                      f"ABS(source_id - {mark}) AS apart FROM gaiadr4.gaia_source WHERE {w} ORDER BY apart DESC", manifest, cfg, SINGLE)
             if len(d) and int(d.source_id.iloc[-1]) == mark:
                 break
         else:

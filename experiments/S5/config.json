@@ -17,7 +17,7 @@
  "limits": {"requests": 12000, "bytes": 3000000000},
  "neighbours": {"near_arcsec": 2.5, "far_arcsec": 5.0, "delta_mag": 1.0, "g_missing": 21.0},
  "search": {"k_min": 4, "level": 5.0, "max_faint_out": 1},
- "orders": {"seed": "LLO-S5-2026-12-23", "few": 2, "each": 2000, "share_others": 0.2, "each_other": 20, "block_gap_d": 30.0,
+ "orders": {"seed": "LLO-S5-2026-12-23", "few": 2, "each": 2000, "share_others": 0.2, "each_other": 200, "block_gap_d": 30.0,
             "min_flux": 0.01, "batch": 20000, "bootstrap": 2000, "confidence": 0.95},
  "comparable": {"bp_rp": [0.5, 1.5], "reddening_per_av": 0.42, "max_scatter_mag": 0.021714,
                 "av_per_kpc": {"observed": 0.0, "dust_0.4": 0.4, "dust_0.7": 0.7, "dust_1.0": 1.0}}
