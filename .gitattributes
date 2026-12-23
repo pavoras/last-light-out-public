@@ -1,2 +1,4 @@
 env-lock.json text eol=lf
 requirements-pool.txt text eol=lf
+experiments/S1/files.txt text eol=lf
+experiments/S1X/files.txt text eol=lf
