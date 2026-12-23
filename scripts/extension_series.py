@@ -20,11 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
-import population_table as Y  # noqa: E402
 import s2_batch as B  # noqa: E402
 import s2_j1 as J  # noqa: E402
 import s2_j2 as J2  # noqa: E402
-import t013 as Q  # noqa: E402
 from lastlightout import testlock  # noqa: E402
 
 CONFIG = ROOT / "experiments" / "S5" / "config.json"
@@ -48,8 +46,10 @@ def frozen(m1, out, cfg):
 
 
 def run(results, m1, out, cut_cells, *, only=None, partial=False, cfg=None, allow_dirty=False, log=print, **runner):
+    # not at the top: the worker processes import this file, and must not load compiled code before their cache is set
+    import population_table as Y
     cfg, out = cfg or Y.load_config(CONFIG), Path(out)
-    Q.outside_repo(out)
+    Y.Q.outside_repo(out)
     if only is not None:
         testlock.require_open(only)
         if testlock.role(only) != "open":
