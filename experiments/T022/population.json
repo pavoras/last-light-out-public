@@ -1,0 +1,42 @@
+{
+ "_note": "before the neighbour cut",
+ "bytes": 180462638,
+ "catalogue": {
+  "held_out": 299480,
+  "kept": 755544,
+  "rows": 1429110,
+  "validation": 374086
+ },
+ "code_sha256": "0c1bfd352047fae6ae20cad8ec60283a093e35f1e6cf77174ed8c94a34527e82",
+ "files": 348,
+ "files_sha256": "75180b0f091c7deeb0b367772d26fadb1c50dd3107507256acaf1253b9d67300",
+ "format": "llo-population/1",
+ "requests": 706,
+ "settings": {
+  "columns": "parallax_over_error AS snr, parallax, phot_g_mean_mag AS g_cat, bp_rp, ruwe, logg, ra, dec",
+  "config_sha256": "60bd4d780de22aac24f7ab5470942e4090b5fb3a962d913c3b88bfe4807ee51f",
+  "format": "llo-population/1",
+  "model_sha256": "de8eef45937b0892cf4edbca42fa0560792fe9a8df98a7ffb2ada9046d04b100",
+  "population": {
+   "max_ruwe": 1.4,
+   "min_snr": 10.0,
+   "min_visits": 32
+  },
+  "rule_sha256": "2111a4bc410b8279af5a632d625167f7df6c551c05bf4d6c527e778818465e93",
+  "t013_config_sha256": "0ed5a3be927757aca74a951ba3bd8ee1f63efa719c6c4a118bf775bfeafd8bc1"
+ },
+ "stars": {
+  "RUWE above": 6235,
+  "RUWE missing": 21549,
+  "and RUWE": 356020,
+  "and main sequence": 383804,
+  "and visits": 438943,
+  "files without a star": 59,
+  "in the visit file": 651185,
+  "of these evolved": 53681,
+  "of these no_colour": 1158,
+  "of these white_dwarf": 300,
+  "parallax ratio, counted by T015": 526080
+ },
+ "stars_sha256": "b52613eff4b2f909e6f8ec4e3eaac158336f402bae1b5456cdc410f5a6766c8b"
+}
