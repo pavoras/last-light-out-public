@@ -303,6 +303,6 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 
 ## T028: the final test on the 1,116 test files (2026-12-24)
 - Question: how many main-sequence stars with a reliable parallax show a single dim of 0.2-0.5 mag lasting 300-1,200 d? Answer as the 95 % upper limit of `prereg/PR-1_final_limit.md`, whatever the number of selected stars.
-- Data: the test files of the extension (`docs/TEST_FILES.md`), opened here for the first time as light curves, by the locked chain only; the list of selected stars is opened once.
+- Data: the test files of the extension (`docs/TEST_FILES.md`), whose light curves no program has evaluated before (those of two stars were transferred once, never looked at, see there); read by the locked chain only; the list of selected stars is opened once.
 - Settings and code: `experiments/S9/lock.json`, made on the commit of this line. Order, minimums, sentences and what is given beside the limit: `prereg/PR-1_final_limit.md`.
 - Written and committed before any test file is read.
