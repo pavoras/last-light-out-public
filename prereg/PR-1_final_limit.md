@@ -1,6 +1,6 @@
 # PR-1: the limit from the test files
 
-Fixed at two times, by commits that fill the places [ ] with values and hashes only. **Part A and the minimums before the list of selected stars of the open files is opened; part B, with everything else, before that of the test files**, by the lock `experiments/S9/lock.json`. Until then this is a draft.
+Fixed at two times, by commits that fill the places [ ] with values and hashes only; the places in the sentence at the end of part B are filled by the program after the opening. **Part A and the minimums before the list of selected stars of the open files is opened; part B, with everything else, before that of the test files**, by the lock `experiments/S9/lock.json`. 
 
 ## Question
 How large can the share of main-sequence stars be that had a single dim of 0.2-0.5 mag lasting 300-1,200 d within the 5.5 years of Gaia DR4 photometry, given the number found in stars not searched before? Any number, zero included, gives a result, provided the minimums below are met.
@@ -16,10 +16,10 @@ The test files are opened only if none of these holds. Stars with RUWE after the
 | Condition | Ends the project if | Value |
 |---|---|---|
 | recovery at 0.3 mag and 300 d over all starts, box; fast fall | below 50 % for either | 62.3 %; 54.8 % (`experiments/S6/completeness_open.json`): does not hold |
-| unexplained stars; a star that cannot be decided and has no explaining label counts | floor(5 N / 1,000,000) + 1 or more, N = 2,525,211 stars: 13 (`experiments/S9/ending.json`) | [ ]* |
-| judged stars; share judged artefacts | five or more judged, more than half artefacts | [ ]* [ ]* |
+| unexplained stars; a star that cannot be decided and has no explaining label counts | floor(5 N / 1,000,000) + 1 or more, N = 2,525,211 stars: 13 (`experiments/S9/ending.json`) | at most 6, the number of selected stars (`experiments/S7/selected_open.json`), whatever their labels: does not hold |
+| judged stars; share judged artefacts | five or more judged, more than half artefacts | 6 judged, none an artefact (`experiments/S7/inspection_open.json`): does not hold |
 
-\* filled with part B.
+The last two values were filled with part B.
 
 ## Minimums
 Fixed with part A. The test is run as planned only if all of these hold for the test files. Their values come from steps 1 and 2 of the chain, committed before the list is opened. They do not give the number of selected stars. (The number expected from random order is weakly related to it, since the selected stars are shuffled as well; no minimum uses its size.) The comparison is made by hand and not by the program: values and outcome are committed to the ledger before the opening, so that the order can be checked in the history. If a minimum is not met, the list stays closed and no limit from the test files is given; the ledger says why, and N, C, the expected numbers and the results of the open files are reported. No minimum is lowered afterwards.
@@ -48,23 +48,23 @@ Should N of either count exceed 2.5 million, or C exceed 0.9, the result says be
 
 No light curve of a star in a test file was looked at. No threshold was set on these files; thresholds come from S1. The test is blind to the result of the search, not to the choice of the question (T011 influenced it), and a few published events are known to lie in these files. If one is selected it counts like any star, which can only raise the limit; the table marks it.
 
-**Settings** (inputs of the lock, sha256)
+**Settings** (inputs of the lock; first 16 digits of the sha256, in full in the lock)
 
 | File | sha256 |
 |---|---|
-| `experiments/S5/config.json`, `neighbours.json`, `expected.json`, `noise_s1.json` | [ ] [ ] [ ] [ ] |
-| `experiments/S6/settings.json`; completeness settings, results, table by brightness and bootstrap values of the open files | [ ] [ ] [ ] [ ] [ ] |
-| `experiments/S7/labels.json`, `inspection.json`, `selected_open.json`; `inspection_open.json` as the evidence of end point 2, not read by the limit (absent if no star was selected) | [ ] [ ] [ ] [ ] |
-| `experiments/S9/config.json`, `ending.json`; `left_out.json` (only if a file cannot be read) | [ ] [ ] [ ] |
-| settings of T013 and T015, noise model and rule of the run statistic, as the chain names them | [ ] |
+| `experiments/S5/config.json`, `neighbours.json`, `expected.json`, `noise_s1.json` | `3583d116f23f4132` `234723515e54aea4` `2a5ee8d42c84a4ce` `86cabb5e352189d3` |
+| `experiments/S6/settings.json`; completeness settings, results, table by brightness and bootstrap values of the open files | `e0391ea471b09761` `6f5ee5ac638b90fe` `cf7547753d3f2854` `cfa140b536c7008b` `4e783e87b0571f3f` |
+| `experiments/S7/labels.json`, `inspection.json`, `selected_open.json`; `inspection_open.json` as the evidence of end point 2, not read by the limit | `3c4a89717626fb6a` `0a1048d378734e2b` `5508a7812f421f85` `25c49361e0ec24e3` |
+| `experiments/S9/config.json`, `ending.json`; `left_out.json` (only if a file cannot be read) | `bcef7f56c7838869` `ab6d3717b789663e`, none |
+| `experiments/T013/config.json`, `experiments/T015/config.json`; `experiments/S2P2/confirmation.json`; `experiments/S3/config.json`; `cn_table.json`, `medvar_table.json` of `experiments/S2/` | `d19932cef11747a0` `e4ba8841693a8fbd` `3fe3fd52cb6b2aeb` `a012ec23e994955d` `9c02615b73f3c07a` `4a512fb3db2997e2` |
 
 **Chain.** The commands of `docs/STEP5.md` with `--files test --lock experiments/S9/lock.json`, results in `experiments/S9/`:
 1. series, population table, noise widths, neighbour cut: N; `run_search.py search` (prints a hash only) and `expected`;
 2. `s6_completeness.py run --role test`: C. The first complete run counts; it is not repeated with another seed or number of hosts. All results so far are committed;
 3. `run_search.py reveal`, once; `s9_limit.py selected`: k;
-4. `s9_limit.py limit --group test`: the result; then labels and table of the selected stars.
+4. `s9_limit.py limit --group test`: the result; then labels, table and inspection of the selected stars, the inspection blind by two judges as for the open files. Labels and inspection take a lock of their own, `experiments/S9/labels_lock.json`, made after the result is committed: the settings above plus what only they read (`experiments/T025/config.json`, `experiments/T011/events.csv`, `experiments/S9/ztf_stars.csv`, `experiments/T021/config.json`, `docs/INSPECTION.md`, the frozen settings of S1). No limit and no sentence of the result reads them, so an error in their programs may be corrected then; it is reported.
 
-The lock is made only after steps 1 and 3 have run unchanged on the validation cells of S1 and step 4 on the open files: [ ] (date, commit).
+The lock is made only after steps 1 and 3 have run unchanged on the validation cells of S1 and step 4 on the open files, except for two parts that S1 cannot rehearse: the visit series, which exist for S1 and were computed for the open files by the same program at c6b4ef4, since when only the handling of the lock was added, and `s9_limit.py selected`, which ran on the open files. With a lock both have run in the tests of the program only. This was done on 2026-12-24, steps 1 and 3 with the results in 3f4020f and the outcome in 0d20acd (T027), step 4 in 6664ec8 (`experiments/S9/result_open.json`).
 
 **Formula.** C_b (b = 1 to 2,000) are the bootstrap values (files, then their stars) of the completeness of the test files for dims fully inside the data, averaged over depths and durations log-uniform in the range. The limit is the R that solves
 
