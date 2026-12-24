@@ -1,0 +1,320 @@
+{
+ "blind": false,
+ "config_sha256": "bcef7f56c783886915bff97407bb50b21c74b4227931bd3691efb7734c562539",
+ "expected_from_order": {
+  "missing_ruwe_allowed": {
+   "high": 7.183075466126981,
+   "low": 0.965537602814949,
+   "value": 2.5263057576371253
+  },
+  "ruwe_given": {
+   "high": 7.142441881746447,
+   "low": 0.9385315569467206,
+   "value": 2.4906106320696186
+  }
+ },
+ "files": 1818,
+ "files_left_out": {},
+ "format": "llo-limit/3",
+ "further_limits": {
+  "brightness_class": {
+   "class": "G18-19",
+   "classes_with_too_few_hosts": [],
+   "completeness": 0.70215,
+   "completeness_low": 0.68381,
+   "limit_per_million": 6.858141582047016,
+   "set": "ruwe_given",
+   "shape": "fast_fall"
+  },
+  "parallax_losses": {
+   "completeness": 0.84540234375,
+   "completeness_without_losses": 0.80965625,
+   "limit_per_million": 5.792152410589858,
+   "set": "ruwe_given",
+   "shape": "box"
+  }
+ },
+ "inputs_sha256": {
+  "experiments/S5/expected.json": "2a5ee8d42c84a4cec8cd8e5b6c4b40f6e045cfb20afe82884b9ce9167f29babe",
+  "experiments/S5/neighbours.json": "234723515e54aea4a9e74e2118ba2a39fbd470ca4ada6676a5589facfe3b50a5",
+  "experiments/S6/completeness_open.csv": "cfa140b536c7008bf30a6fdafbe6d226f743d1ea5152c4a0deea90963e658027",
+  "experiments/S6/completeness_open.json": "cf7547753d3f2854016b5d5e671c2afc1785e196615abd0e8257948f64051588",
+  "experiments/S6/completeness_open_bootstrap.csv": "4e783e87b0571f3f07125e0e09e0f9e9b3538393142c77a64448b79024248ca6",
+  "experiments/S7/selected_open.json": "5508a7812f421f85d66791d9f5e2dedaf079b1a037aacda5fb8f2c64199dc003"
+ },
+ "limits": [
+  {
+   "cell": "headline",
+   "completeness": 0.84541583,
+   "convention": "fully_inside",
+   "exposure": 2134853.35349013,
+   "limit_per_million": 5.547243197108353,
+   "selected": 6,
+   "set": "ruwe_given",
+   "shape": "box",
+   "stars": 2525211
+  },
+  {
+   "cell": "least_favourable",
+   "completeness": 0.7240463199999999,
+   "convention": "fully_inside",
+   "depth_mag": 0.5,
+   "duration_d": 1200.0,
+   "exposure": 1828369.73177352,
+   "limit_per_million": 6.477841735919671,
+   "selected": 6,
+   "set": "ruwe_given",
+   "shape": "box",
+   "stars": 2525211
+  },
+  {
+   "cell": "headline",
+   "completeness": 0.43558162,
+   "convention": "all_starts",
+   "exposure": 7993053.64489201,
+   "limit_per_million": 1.481616455875593,
+   "selected": 6,
+   "set": "ruwe_given",
+   "shape": "box",
+   "stars": 2525211
+  },
+  {
+   "cell": "least_favourable",
+   "completeness": 0.181971295,
+   "convention": "all_starts",
+   "depth_mag": 0.5,
+   "duration_d": 1200.0,
+   "exposure": 4032165.6678917874,
+   "limit_per_million": 2.9373474886717843,
+   "selected": 6,
+   "set": "ruwe_given",
+   "shape": "box",
+   "stars": 2525211
+  },
+  {
+   "cell": "headline",
+   "completeness": 0.83643491,
+   "convention": "fully_inside",
+   "exposure": 2112174.6355160098,
+   "limit_per_million": 5.606961775108169,
+   "selected": 6,
+   "set": "ruwe_given",
+   "shape": "fast_fall",
+   "stars": 2525211
+  },
+  {
+   "cell": "least_favourable",
+   "completeness": 0.6238306650000001,
+   "convention": "fully_inside",
+   "depth_mag": 0.2,
+   "duration_d": 300.0,
+   "exposure": 1575304.057395315,
+   "limit_per_million": 7.52373461380937,
+   "selected": 6,
+   "set": "ruwe_given",
+   "shape": "fast_fall",
+   "stars": 2525211
+  },
+  {
+   "cell": "headline",
+   "completeness": 0.45397937,
+   "convention": "all_starts",
+   "exposure": 8330657.8869978,
+   "limit_per_million": 1.4216154260061127,
+   "selected": 6,
+   "set": "ruwe_given",
+   "shape": "fast_fall",
+   "stars": 2525211
+  },
+  {
+   "cell": "least_favourable",
+   "completeness": 0.22741419000000002,
+   "convention": "all_starts",
+   "depth_mag": 0.5,
+   "duration_d": 1200.0,
+   "exposure": 5039100.751079558,
+   "limit_per_million": 2.3502967015818803,
+   "selected": 6,
+   "set": "ruwe_given",
+   "shape": "fast_fall",
+   "stars": 2525211
+  },
+  {
+   "cell": "headline",
+   "completeness": 0.8453667500000001,
+   "convention": "fully_inside",
+   "exposure": 2179631.91642725,
+   "limit_per_million": 5.433280603313733,
+   "selected": 6,
+   "set": "missing_ruwe_allowed",
+   "shape": "box",
+   "stars": 2578327
+  },
+  {
+   "cell": "least_favourable",
+   "completeness": 0.7250609950000001,
+   "convention": "fully_inside",
+   "depth_mag": 0.5,
+   "duration_d": 1200.0,
+   "exposure": 1869444.340055365,
+   "limit_per_million": 6.335498945723177,
+   "selected": 6,
+   "set": "missing_ruwe_allowed",
+   "shape": "box",
+   "stars": 2578327
+  },
+  {
+   "cell": "headline",
+   "completeness": 0.435696235,
+   "convention": "all_starts",
+   "exposure": 8163329.247816986,
+   "limit_per_million": 1.45071167447612,
+   "selected": 6,
+   "set": "missing_ruwe_allowed",
+   "shape": "box",
+   "stars": 2578327
+  },
+  {
+   "cell": "least_favourable",
+   "completeness": 0.18223548999999997,
+   "convention": "all_starts",
+   "depth_mag": 0.5,
+   "duration_d": 1200.0,
+   "exposure": 4122956.613119404,
+   "limit_per_million": 2.8726581092853585,
+   "selected": 6,
+   "set": "missing_ruwe_allowed",
+   "shape": "box",
+   "stars": 2578327
+  },
+  {
+   "cell": "headline",
+   "completeness": 0.83706286,
+   "convention": "fully_inside",
+   "exposure": 2158221.7726352196,
+   "limit_per_million": 5.487328699421034,
+   "selected": 6,
+   "set": "missing_ruwe_allowed",
+   "shape": "fast_fall",
+   "stars": 2578327
+  },
+  {
+   "cell": "least_favourable",
+   "completeness": 0.624128095,
+   "convention": "fully_inside",
+   "depth_mag": 0.2,
+   "duration_d": 300.0,
+   "exposure": 1609206.318797065,
+   "limit_per_million": 7.365142832667967,
+   "selected": 6,
+   "set": "missing_ruwe_allowed",
+   "shape": "fast_fall",
+   "stars": 2578327
+  },
+  {
+   "cell": "headline",
+   "completeness": 0.45435999000000005,
+   "convention": "all_starts",
+   "exposure": 8513018.69846278,
+   "limit_per_million": 1.3911612260077308,
+   "selected": 6,
+   "set": "missing_ruwe_allowed",
+   "shape": "fast_fall",
+   "stars": 2578327
+  },
+  {
+   "cell": "least_favourable",
+   "completeness": 0.227800645,
+   "convention": "all_starts",
+   "depth_mag": 0.5,
+   "duration_d": 1200.0,
+   "exposure": 5153837.903778324,
+   "limit_per_million": 2.2979688926007067,
+   "selected": 6,
+   "set": "missing_ruwe_allowed",
+   "shape": "fast_fall",
+   "stars": 2578327
+  }
+ ],
+ "more_than_order": {
+  "missing_ruwe_allowed": false,
+  "ruwe_given": false
+ },
+ "recovery_symmetric": {
+  "gaussian": 0.3840859375,
+  "gaussian_total": 0.83207421875
+ },
+ "role": "open",
+ "selected": {
+  "missing_ruwe_allowed": 6,
+  "ruwe_given": 6
+ },
+ "sentences": [
+  "This result is not blind: it comes from the open files, which decide whether the test files are opened.",
+  "Of 2.53 million main-sequence stars (median G 14.5-19, parallax over error above 10 and RUWE below 1.4 in the catalogue, at least 32 visits, no disturbing neighbour) 6 were selected; expected from random order of the measurements alone: 2.5 (0.9-7.1). With the stars that have no RUWE in the catalogue it is 6 of 2.58 million; expected from random order: 2.5 (1.0-7.2).",
+  "With 95 % confidence fewer than 5.7 in a million stars with these values in the catalogue had a single dim of 0.2-0.5 mag lasting 300-1,200 d that began and ended within the 5.5 years of data (July 2014 to January 2020), if depths and durations are spread evenly in their logarithms, and fewer than 7.6 in a million if all dims had the least favourable depth and duration tested. This holds if such dims are as frequent among the stars in which they are harder to find, the faint, the more variable and those with few visits, as among the others.",
+  "If all of them were in stars of G 18-19, the brightness class with the lowest assured recovery (70 %, at least 68 %), the limit is 6.9 in a million of all stars. If the dims that lower parallax over error to 10 or less count as not found, it is 5.8 in a million.",
+  "The limits hold for dims of two shapes: the star falls to its full depth at once, stays there and returns at once; or it falls during the first tenth of the duration and returns during the rest, both evenly in magnitude. The depth is the loss in G magnitude at the faintest moment, the duration the time from the first to the last moment below the normal level. The weaker limit of the two shapes, and of the counts with and without stars that have no RUWE, is given. The confidence covers chance in the number of selected stars and in the measured completeness, not errors in the way dims are planted.",
+  "A symmetric dim (Gaussian in flux) is recovered in 38 % of cases if its width at half depth is 300-1,200 d, and in 83 % if its total length is, taken as twice that width; the two shapes above in 85 and 84 %. The limits are not computed for it.",
+  "Per time covered the limit is 1.5 dims per million star-years (3 in the least favourable case).",
+  "The number is no larger than random order allows. None of the selected stars is claimed as a dim; all are listed."
+ ],
+ "stars": {
+  "missing_ruwe_allowed": 2578327,
+  "ruwe_given": 2525211
+ },
+ "weakest": {
+  "per star-year": {
+   "headline": {
+    "cell": "headline",
+    "completeness": 0.43558162,
+    "convention": "all_starts",
+    "exposure": 7993053.64489201,
+    "limit_per_million": 1.481616455875593,
+    "selected": 6,
+    "set": "ruwe_given",
+    "shape": "box",
+    "stars": 2525211
+   },
+   "least_favourable": {
+    "cell": "least_favourable",
+    "completeness": 0.181971295,
+    "convention": "all_starts",
+    "depth_mag": 0.5,
+    "duration_d": 1200.0,
+    "exposure": 4032165.6678917874,
+    "limit_per_million": 2.9373474886717843,
+    "selected": 6,
+    "set": "ruwe_given",
+    "shape": "box",
+    "stars": 2525211
+   }
+  },
+  "share of stars": {
+   "headline": {
+    "cell": "headline",
+    "completeness": 0.83643491,
+    "convention": "fully_inside",
+    "exposure": 2112174.6355160098,
+    "limit_per_million": 5.606961775108169,
+    "selected": 6,
+    "set": "ruwe_given",
+    "shape": "fast_fall",
+    "stars": 2525211
+   },
+   "least_favourable": {
+    "cell": "least_favourable",
+    "completeness": 0.6238306650000001,
+    "convention": "fully_inside",
+    "depth_mag": 0.2,
+    "duration_d": 300.0,
+    "exposure": 1575304.057395315,
+    "limit_per_million": 7.52373461380937,
+    "selected": 6,
+    "set": "ruwe_given",
+    "shape": "fast_fall",
+    "stars": 2525211
+   }
+  }
+ }
+}
