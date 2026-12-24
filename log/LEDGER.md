@@ -308,3 +308,4 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Data: the test files of the extension (`docs/TEST_FILES.md`), whose light curves no program has evaluated before (those of two stars were transferred once, never looked at, see there); read by the locked chain only; the list of selected stars is opened once.
 - Settings and code: `experiments/S9/lock.json`, made on the commit of this line. Order, minimums, sentences and what is given beside the limit: `prereg/PR-1_final_limit.md`.
 - Written and committed before any test file is read.
+- Course, series (2026-12-24, 05:12-06:39 UTC, code 5f5d240 under the lock): all 1,116 test files were turned into visit series in two sessions, none failed; one line per file in `experiments/S1X/openings.csv`. Nothing of their content was looked at.
