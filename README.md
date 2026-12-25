@@ -22,6 +22,7 @@ How often does an ordinary star become 17-37 % fainter for 300 to 1,200 days (ab
 ## Where things are
 | Path | Content |
 |---|---|
+| `catalogue/` | the 11 selected stars: positions, measured behaviour, light curves, figures |
 | `PLAN.md` | question, population, method, rules for stopping |
 | `prereg/PR-1_final_limit.md` | the final test as fixed before the sealed files were opened |
 | `log/LEDGER.md` | every test, with its outcome, the failed ones included |
@@ -34,13 +35,13 @@ How often does an ordinary star become 17-37 % fainter for 300 to 1,200 days (ab
 
 An e-mail address, a network address and one setup guide were removed from the history before publication, which changed all commit hashes. The logs and locks cite the old ones; `docs/COMMITS.csv` gives the present hash for each.
 
-Raw light curves are not included. `docs/DATA.md` says where to get them; `experiments/S1X/` lists the files used.
+Light curves are included only for the 11 selected stars, one value per visit; the raw data are not included. `docs/DATA.md` says where to get them; `experiments/S1X/` lists the files used.
 
 ## How the work was done
 An AI system planned and carried out the research: plan, code, runs and statistics. The author set the goal, asked for the independent review that reduced the project to one question, approved the cuts and decided to publish, and did not check the statistics personally. The reviews named in the log were made by separate instances of AI systems.
 
 ## Licence and credit
 - Code: MIT (`LICENSE`).
-- Tables and figures derived from Gaia data: CC BY-NC 3.0 IGO, credit ESA/Gaia/DPAC. The light curves were reduced to one value per visit and searched; the tables hold results derived from them.
+- Tables and figures derived from Gaia data: CC BY-NC 3.0 IGO, credit ESA/Gaia/DPAC. The light curves were reduced to one value per visit and searched; the tables hold results derived from them, and `catalogue/` the values per visit of the 11 selected stars.
 
 This work has made use of data from the European Space Agency (ESA) mission Gaia (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis Consortium (DPAC, https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement.

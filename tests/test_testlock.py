@@ -663,6 +663,9 @@ ALLOW = {
         scripts/s9_figures.py:recovery open DictReader
         scripts/s9_figures.py:main open
         """,
+    "catalogue: saved outputs of steps 7 and 9 on the 11 listed stars, written after the lists were opened": """
+        scripts/s9_catalogue.py:load open DictReader read_parquet
+        """,
     "step 9: published figure and list of another survey, named by sha256, and the two small tables made from them": """
         scripts/s9_compare_ztf.py:load read_bytes
         scripts/s9_compare_ztf.py:digitise open

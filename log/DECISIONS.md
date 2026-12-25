@@ -141,3 +141,7 @@ Taken after the search and the completeness of the open files, before their list
 - The result of T028 is published as it is. No second test on the part of the sky that was held out; it stays closed.
 - Reason: with no star selected such a test would give about 3.4 per million for the box shape, still far above the 0.14 per million counted in ZTF, and it would use up the last untouched data.
 - A limit counted in measured depth and duration, which would exclude all 11 selected stars, is not computed: it would be chosen after seeing them.
+
+## D021 (2026-12-25): the selected stars are published as a list
+- `catalogue/` gives identifiers, positions, measured behaviour, one value per visit and figures of the 11 selected stars of both searches, so that others can check or follow them. It is made from the saved outputs of T026, T028 and the labels; no file of the sample was opened for it.
+- It is a list of selected stars, not of detections. The result and the limit do not change.
