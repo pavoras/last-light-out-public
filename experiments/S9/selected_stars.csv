@@ -1,0 +1,13 @@
+# the 11 stars the search selected; days since J2010.0; L is the search statistic; verdict and labels by the registered rules; vsx looked up by hand on 2026-12-25. Selected does not mean that the star had a dim of the kind asked about.
+source_id,files,L,first_day,last_day,depth_mag,duration_d,g_median,verdict,labels,published,vsx
+254224547389430912,open,5.07,3010.3,3193.3,0.094,293.0,17.16,unexplained,active_not_explaining,,no entry
+2015036889636032128,open,6.24,1855.4,2027.3,0.225,218.0,18.71,explained,"young, active_not_explaining",,YSO
+2199393279881922304,open,8.98,2027.8,2170.5,0.083,209.0,16.62,unexplained,,,RS
+3081176144784466432,open,5.48,2687.2,3062.7,0.099,478.0,16.49,unexplained,active_not_explaining,,no entry
+5309016534966182656,open,6.28,2468.7,2717.3,0.108,313.0,16.49,unexplained,active_not_explaining,,no entry
+5525022019495435776,open,5.54,3163.1,3379.8,0.249,263.0,15.01,unexplained,active_not_explaining,,YSO
+345006167314358656,sealed,8.08,2915.9,3084.7,0.217,198.0,18.46,explained,eclipsing,,no entry
+733517432756388864,sealed,5.12,2002.5,2751.6,0.107,805.0,17.61,unexplained,active_not_explaining,,no entry
+3051567396162524928,sealed,5.46,1973.7,2307.5,0.11,445.0,16.06,unexplained,active_not_explaining,,RS
+5288693711775341312,sealed,5.76,1924.2,2207.6,1.342,331.0,14.85,unexplained,active_not_explaining,,"MASTER OT J072703.91-631952.8, NL/VY"
+5622056463272520064,sealed,7.22,1822.8,2266.9,0.1,497.0,16.77,unexplained,active_not_explaining,,no entry

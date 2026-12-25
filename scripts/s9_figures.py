@@ -65,7 +65,7 @@ def bounds(plt, test, opened, ztf, path_out):
     z = ztf["in_headline_range"]
     k = {n: d["selected"] if isinstance(d["selected"], int) else d["selected"]["ruwe_given"] for n, d in (("t", test), ("o", opened))}
     rows = [("Sealed files", f"{k['t']} stars selected, search fixed before", worst(test, "headline"), worst(test, "least_favourable")),
-            ("Open files", f"{k['o']} stars selected, search built on them", worst(opened, "headline"), worst(opened, "least_favourable"))]
+            ("Open files", f"{k['o']} stars selected, seen before going on", worst(opened, "headline"), worst(opened, "least_favourable"))]
     fig, ax = plt.subplots(figsize=(9, 3.4))
     axes_style(ax)
     blue, orange = "#257de0", "#f47230"
