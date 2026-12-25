@@ -600,6 +600,8 @@ ALLOW = {
         scripts/population_table.py:made_with read_text
         scripts/run_search.py:expected read_text
         scripts/run_search.py:same_settings read_text
+        scripts/t029_orders.py:load read_text
+        scripts/t029_orders.py:check_table read_text
         scripts/run_search.py:committed read_bytes
         scripts/run_search.py:checked read_text
         scripts/run_search.py:opening read_text
