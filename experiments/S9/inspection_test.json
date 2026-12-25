@@ -1,0 +1,144 @@
+{
+ "common": {
+  "flat": {
+   "flat": 10,
+   "jump": 0,
+   "jump or flat": 0,
+   "smooth change": 0,
+   "undecidable": 0
+  },
+  "planted": {
+   "flat": 0,
+   "jump": 0,
+   "jump or flat": 0,
+   "smooth change": 10,
+   "undecidable": 0
+  },
+  "survivor": {
+   "flat": 0,
+   "jump": 0,
+   "jump or flat": 0,
+   "smooth change": 5,
+   "undecidable": 0
+  },
+  "survivor_with_ruwe": {
+   "flat": 0,
+   "jump": 0,
+   "jump or flat": 0,
+   "smooth change": 5,
+   "undecidable": 0
+  }
+ },
+ "end_point": {
+  "applies": true,
+  "judged": 5,
+  "more_than_half_artefacts": false,
+  "stars": "survivor_with_ruwe"
+ },
+ "equal_judgements": 25,
+ "judge_1": {
+  "flat": {
+   "flat": 10,
+   "jump": 0,
+   "jump or flat": 0,
+   "smooth change": 0,
+   "undecidable": 0
+  },
+  "planted": {
+   "flat": 0,
+   "jump": 0,
+   "jump or flat": 0,
+   "smooth change": 10,
+   "undecidable": 0
+  },
+  "survivor": {
+   "flat": 0,
+   "jump": 0,
+   "jump or flat": 0,
+   "smooth change": 5,
+   "undecidable": 0
+  },
+  "survivor_with_ruwe": {
+   "flat": 0,
+   "jump": 0,
+   "jump or flat": 0,
+   "smooth change": 5,
+   "undecidable": 0
+  }
+ },
+ "judge_2": {
+  "flat": {
+   "flat": 10,
+   "jump": 0,
+   "jump or flat": 0,
+   "smooth change": 0,
+   "undecidable": 0
+  },
+  "planted": {
+   "flat": 0,
+   "jump": 0,
+   "jump or flat": 0,
+   "smooth change": 10,
+   "undecidable": 0
+  },
+  "survivor": {
+   "flat": 0,
+   "jump": 0,
+   "jump or flat": 0,
+   "smooth change": 5,
+   "undecidable": 0
+  },
+  "survivor_with_ruwe": {
+   "flat": 0,
+   "jump": 0,
+   "jump or flat": 0,
+   "smooth change": 5,
+   "undecidable": 0
+  }
+ },
+ "judges_sha256": [
+  "4a3af7e4020c85e1689ba9fbefb095fb4d6f66e980187c770f5f738e8f77894f",
+  "bc54349b8e57c91dfc827e026ca0d6f1aea40bd0479518ea3dda6d1f61932416"
+ ],
+ "key_sha256": "d2bcf541380756e7b8238b233501166e4422a5486a112eefb6df119d4635ab06",
+ "role": "test",
+ "share_of_smooth_changes": {
+  "flat": {
+   "artefacts": 10,
+   "high": 0.3084971078187608,
+   "judged": 10,
+   "low": 0.0,
+   "purity": 0.0,
+   "smooth": 0,
+   "undecidable": 0
+  },
+  "planted": {
+   "artefacts": 0,
+   "high": 1.0,
+   "judged": 10,
+   "low": 0.6915028921812392,
+   "purity": 1.0,
+   "smooth": 10,
+   "undecidable": 0
+  },
+  "survivor": {
+   "artefacts": 0,
+   "high": 1.0,
+   "judged": 5,
+   "low": 0.47817624989501856,
+   "purity": 1.0,
+   "smooth": 5,
+   "undecidable": 0
+  },
+  "survivor_with_ruwe": {
+   "artefacts": 0,
+   "high": 1.0,
+   "judged": 5,
+   "low": 0.47817624989501856,
+   "purity": 1.0,
+   "smooth": 5,
+   "undecidable": 0
+  }
+ },
+ "stars": 25
+}
