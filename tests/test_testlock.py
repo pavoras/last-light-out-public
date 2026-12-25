@@ -659,6 +659,10 @@ ALLOW = {
     "step 9: committed numbers and completeness of whole groups of files; no star, no light curve": """
         scripts/s9_limit.py:load read_csv
         """,
+    "figures of step 9: the committed tables of completeness and limits; no star, no light curve": """
+        scripts/s9_figures.py:recovery open DictReader
+        scripts/s9_figures.py:main open
+        """,
     "step 9: published figure and list of another survey, named by sha256, and the two small tables made from them": """
         scripts/s9_compare_ztf.py:load read_bytes
         scripts/s9_compare_ztf.py:digitise open
