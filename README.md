@@ -33,7 +33,7 @@ How often does an ordinary star become 17-37 % fainter for 300 to 1,200 days (ab
 | `docs/TEST_FILES.md` | how the sealed files were kept closed |
 | `src/`, `scripts/`, `tests/`, `kaggle/` | code; `kaggle/` holds the wrappers for batch runs |
 
-An e-mail address, a network address and one setup guide were removed from the history before publication, which changed all commit hashes. The logs and locks cite the old ones; `docs/COMMITS.csv` gives the present hash for each.
+An e-mail address, a network address, one setup guide, entries of the ignore list and working names of branches were removed from the history before publication, which changed all commit hashes. The logs and locks cite the old ones; `docs/COMMITS.csv` gives the present hash for each.
 
 Light curves are included only for the 11 selected stars, one value per visit; the raw data are not included. `docs/DATA.md` says where to get them; `experiments/S1X/` lists the files used.
 
