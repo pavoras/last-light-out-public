@@ -52,7 +52,7 @@ The full epoch photometry, one value per transit, is offered there through DataL
 Transits of a star less than two days apart are joined to one visit of at most four days. `day` is the mean time in days since J2010.0 and `bjd_tcb` the same as barycentric Julian date (TCB); both are rounded to 1/32 day, too coarse for periods of hours. For each band there are the weighted mean magnitude, its error and the number of transits used. The errors follow from the published flux errors alone and are too small, above all for bright stars. The number of transits is capped at 15. No transit was left out because of its warning flags. Empty: no measurement. `in_run` is 1 between the first and the last faint visit. Single points in BP and RP can be off by several tenths of a magnitude, in a few cases by one magnitude or more.
 
 ## Not checked
-SIMBAD could not be reached when the catalogue was made, so names and papers listed there are missing. No spectra were looked at and no other archive than VSX and ZTF was searched.
+SIMBAD was searched by position (5 arcsec) on 26 December 2026. It has entries for four of the stars: 5288693711775341312 (MASTER OT J072703.91-631952.8, candidate hot subdwarf there, 10 papers), 5525022019495435776 (2MASS J08440322-4152061, candidate young star, 2 papers), and 2015036889636032128 and 3051567396162524928 (listed only as stars, with 1 and 2 papers). These papers were not read. The other seven have no entry. No spectra were looked at and no other archive than VSX and ZTF was searched.
 
 ## Licence and credit
 Data derived from Gaia DR4: CC BY-NC 3.0 IGO, credit ESA/Gaia/DPAC. The visits are our own reduction of the epoch photometry. Please cite Gaia as described in `docs/DATA.md`, and this repository for the selection.
