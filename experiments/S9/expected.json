@@ -1,0 +1,117 @@
+{
+ "code_sha256": "0bd87d3428a1d4758e8c1b69b73952ac401f1992118248f65705e02a97ad3937",
+ "deciding": "comparable, dust_0.7",
+ "files": 1116,
+ "files_left_out": {},
+ "format": "llo-expected/1",
+ "lock_sha256": "7483e9068835cd43d61d46af4a615b1651f6335e4a61363f9335c373854f7e22",
+ "population_sha256": "cb0b4fb508fc955e573516a95efeea606b5eb3166419525a8153d8f0cf28cbe2",
+ "sets": {
+  "all": {
+   "expected": 1.21,
+   "from_others": 0.0,
+   "high": 1.8235874999999993,
+   "low": 0.7625000000000002,
+   "others_high": 0.09209833901777417,
+   "others_sampled": 292372,
+   "per_million": 0.82702922899004,
+   "series": 64810400,
+   "stars": 1463068,
+   "stars_all_in_random_order": 3168
+  },
+  "comparable, dust_0.4": {
+   "expected": 0.193,
+   "from_others": 0.0,
+   "high": 0.3245374999999998,
+   "low": 0.10550000000000001,
+   "others_high": 0.09237313423942194,
+   "others_sampled": 143994,
+   "per_million": 0.26747305867222493,
+   "series": 29634800,
+   "stars": 721568,
+   "stars_all_in_random_order": 418
+  },
+  "comparable, dust_0.7": {
+   "expected": 0.197,
+   "from_others": 0.0,
+   "high": 0.3270749999999996,
+   "low": 0.10900000000000001,
+   "others_high": 0.09232276176125692,
+   "others_sampled": 147701,
+   "per_million": 0.26631626475892295,
+   "series": 30360200,
+   "stars": 739722,
+   "stars_all_in_random_order": 410
+  },
+  "comparable, dust_1.0": {
+   "expected": 0.1905,
+   "from_others": 0.0,
+   "high": 0.3115249999999999,
+   "low": 0.10300000000000001,
+   "others_high": 0.09233861747962711,
+   "others_sampled": 149287,
+   "per_million": 0.25475305001584686,
+   "series": 30665400,
+   "stars": 747783,
+   "stars_all_in_random_order": 404
+  },
+  "comparable, observed": {
+   "expected": 0.1785,
+   "from_others": 0.0,
+   "high": 0.3055124999999999,
+   "low": 0.09100000000000001,
+   "others_high": 0.09248006547012882,
+   "others_sampled": 136218,
+   "per_million": 0.2611989985176774,
+   "series": 28025600,
+   "stars": 683387,
+   "stars_all_in_random_order": 391
+  },
+  "missing RUWE allowed": {
+   "expected": 1.225,
+   "from_others": 0.0,
+   "high": 1.8495874999999993,
+   "low": 0.7724500000000004,
+   "others_high": 0.09209249302295693,
+   "others_sampled": 298544,
+   "per_million": 0.8199782856362563,
+   "series": 66344800,
+   "stars": 1493942,
+   "stars_all_in_random_order": 3318
+  }
+ },
+ "settings": {
+  "comparable": {
+   "av_per_kpc": {
+    "dust_0.4": 0.4,
+    "dust_0.7": 0.7,
+    "dust_1.0": 1.0,
+    "observed": 0.0
+   },
+   "bp_rp": [
+    0.5,
+    1.5
+   ],
+   "deciding": "dust_0.7",
+   "max_scatter_mag": 0.021714,
+   "reddening_per_av": 0.42
+  },
+  "orders": {
+   "batch": 20000,
+   "block_gap_d": 30.0,
+   "bootstrap": 2000,
+   "confidence": 0.95,
+   "each": 2000,
+   "each_other": 200,
+   "few": 2,
+   "min_flux": 0.01,
+   "seed": "LLO-S5-2026-12-23",
+   "share_others": 0.2
+  },
+  "search": {
+   "k_min": 4,
+   "level": 5.0,
+   "max_faint_out": 1
+  }
+ }
+}

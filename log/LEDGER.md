@@ -310,3 +310,13 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
 - Settings and code: `experiments/S9/lock.json`, made on the commit of this line. Order, minimums, sentences and what is given beside the limit: `prereg/PR-1_final_limit.md`.
 - Written and committed before any test file is read.
 - Course, series (2026-12-24, 05:12-06:39 UTC, code 5f5d240 under the lock): all 1,116 test files were turned into visit series in two sessions, none failed; one line per file in `experiments/S1X/openings.csv`. Nothing of their content was looked at.
+- Course, steps 1 and 2 (24 Dec 05:12 UTC to 25 Dec; code of the lock unchanged, all records in `openings.csv`): catalogue values and neighbours from the archive (several interruptions by the archive, continued by the same program), star list, noise widths, search with closed list, expected number, completeness; 1,116 of 1,116 files in every step, none left out, one lock (7483e906). The first complete run of the completeness is the one used.
+- **Minimums, compared by hand before the opening** (`experiments/S9/{population,noise,neighbours,expected,completeness_test}.json`; the same script gives the known values for the open files):
+  - N, stars with a RUWE after the neighbour cut: 1,463,068 (minimum 1,000,000); 1,493,942 with a missing RUWE allowed;
+  - C, dims fully inside: box 84.0 % (83.6-84.4), fast fall 83.5 % (82.9-84.1) (minimum 60 %); with a missing RUWE allowed 84.1 % and 83.6 %;
+  - standard error of C: 0.002 and 0.003, at most 0.013 in the least favourable cell (maximum 0.03);
+  - recovery at 0.3 mag and 300 d over all starts: box 61.8 %, fast fall 54.1 % (minimum 50 %);
+  - hosts per brightness class: at least 570 in both counts (minimum 20);
+  - median noise width over that of S1: 0.988-1.003 in the nine classes (0.8-1.25);
+  - number expected from random order: present for both counts, 1.21 (0.76-1.82; upper end 1.92 with the stars that were not sampled) and 1.23.
+  **All are met; the test is run as planned.** N and C lie in the simulated range, so no remark on coverage is needed. The list of selected stars has not been opened at the commit of this line.

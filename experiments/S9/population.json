@@ -1,0 +1,50 @@
+{
+ "_note": "before the neighbour cut",
+ "bytes": 567502523,
+ "catalogue": {
+  "held_out": 939975,
+  "kept": 3754701,
+  "rows": 4694676,
+  "validation": 1244777
+ },
+ "code_sha256": "de7415550f311d82806458c7d79e67af25ca53bc8aaddc8be60ca7da4068c5bf",
+ "files": 1116,
+ "files_left_out": {},
+ "files_sha256": "9be47f31e54733aa69538f66a9796e6636f6f98067b71b39a50f7694890e0ddb",
+ "format": "llo-population/1",
+ "lock_sha256": "7483e9068835cd43d61d46af4a615b1651f6335e4a61363f9335c373854f7e22",
+ "requests": 2242,
+ "settings": {
+  "columns": "parallax_over_error AS snr, parallax, phot_g_mean_mag AS g_cat, bp_rp, ruwe, logg, ra, dec",
+  "config_sha256": "60bd4d780de22aac24f7ab5470942e4090b5fb3a962d913c3b88bfe4807ee51f",
+  "cut_cells_sha256": "034bc0dae0fad0123efc19e498c4c8d557be9649ff981f4103b9caf2e221a2d6",
+  "format": "llo-population/1",
+  "m1_sha256": "04dfec55b184695b018911821d4c030283d0b2382788c9cce89c42e9f67e4adc",
+  "model_sha256": "de8eef45937b0892cf4edbca42fa0560792fe9a8df98a7ffb2ada9046d04b100",
+  "parts": [
+   "dev",
+   "val"
+  ],
+  "population": {
+   "max_ruwe": 1.4,
+   "min_snr": 10.0,
+   "min_visits": 32
+  },
+  "rule_sha256": "2111a4bc410b8279af5a632d625167f7df6c551c05bf4d6c527e778818465e93",
+  "t013_config_sha256": "0ed5a3be927757aca74a951ba3bd8ee1f63efa719c6c4a118bf775bfeafd8bc1"
+ },
+ "stars": {
+  "RUWE above": 30903,
+  "RUWE missing": 102900,
+  "and RUWE": 1733197,
+  "and main sequence": 1867000,
+  "and visits": 2137027,
+  "files without a star": 98,
+  "in the visit file": 3204106,
+  "of these evolved": 262832,
+  "of these no_colour": 5612,
+  "of these white_dwarf": 1583,
+  "parallax ratio, counted by T015": 2579033
+ },
+ "stars_sha256": "bb85d8dac244d558b3f47432edb80372c8902259a1b9e73794e9b7d7a028eb7d"
+}
