@@ -15,6 +15,7 @@ How often does an ordinary star become 17-37 % fainter for one to three years an
 - An earlier search with planted dims, Drake & Cook (2003), was found only after the test (`log/DECISIONS.md`, D019).
 - The seal was not perfect: before it existed, data of two stars now in sealed files had been fetched but not decoded, a speed test had read 13 of the files and kept only row counts and timings, and summary values of some stars had been read.
 - The comparison with randomly ordered visits (T029) was designed after the counts were known.
+- The rules were fixed in dated commits, but the repository was private until publication, so nobody outside can confirm the dates.
 - The judges of the figures could not recognise a run that arose by chance.
 - The work was not checked by a specialist and is not peer reviewed.
 
@@ -30,6 +31,8 @@ How often does an ordinary star become 17-37 % fainter for one to three years an
 | `docs/DATA.md` | data, access, licence and citation |
 | `docs/TEST_FILES.md` | how the sealed files were kept closed |
 | `src/`, `scripts/`, `tests/`, `kaggle/` | code; `kaggle/` holds the wrappers for batch runs |
+
+An e-mail address, a network address and one setup guide were removed from the history before publication, which changed all commit hashes. The logs and locks cite the old ones; `docs/COMMITS.csv` gives the present hash for each.
 
 Raw light curves are not included. `docs/DATA.md` says where to get them; `experiments/S1X/` lists the files used.
 
