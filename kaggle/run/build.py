@@ -7,6 +7,7 @@
                                   --after KERNEL ... [--add NAME=PATH ...] [--role test --lock FILE]
     py kaggle/run/build.py chain  --name r1 --commit COMMIT --role s1 --lock FILE --series DIR --commands FILE.json
                                   [--after KERNEL] [--add NAME=PATH ...]
+    py kaggle/run/build.py orders --name o1 --commit COMMIT --after KERNEL ... [--role test --lock experiments/T029/lock.json]
     py kaggle/run/build.py tests  --name t1 --commit COMMIT [--tests test_s9.py ...] [--jobs 4]
 
 run.bin is a tar with the repository (git bundle with the history up to COMMIT), the inputs and a list of their
@@ -15,6 +16,9 @@ commands to upload them are printed; nothing is sent from here. ``--after``: ker
 attached; ``series`` leaves out the files they have done, ``chain`` works on them. The file of ``--commands`` is a
 list of lists (script and arguments, see chain.py); ``--add`` puts a further file or folder into run.bin as {run}/NAME; the folder NAME ``table`` goes
 into {table}, beside what an attached earlier chain run left there.
+
+``orders``: random orders of all stars (T029). ``--after`` names the chain run with the finished table and, to go on, an earlier
+run of this stage; run.bin holds the repository only.
 
 ``--lock``: a lock file of the repository, needed for test files (``--role test``) and for the rehearsal (``--role s1``)
 and refused for open files. It must be committed at COMMIT and fit the code and the inputs there; this is only an early
@@ -74,8 +78,9 @@ def manifest(queue, out, role="open") -> int:
     return 0
 
 
-def lock_settings(commit, lock, role) -> dict:
-    """Path and sha256 of a lock, after a comparison of the committed files with it. {} for open files, without lock."""
+def lock_settings(commit, lock, role, own=None) -> dict:
+    """Path and sha256 of a lock, after a comparison of the committed files with it. {} for open files, without lock.
+    ``own``: the lock of a follow-up on the test files, instead of that of the final limit."""
     if role == "open" or lock is None:
         if role != "open" or lock is not None:
             raise SystemExit("test files and the rehearsal need --lock, open files take none")
@@ -91,7 +96,10 @@ def lock_settings(commit, lock, role) -> dict:
     if Path(lock).is_absolute() or ".." in Path(lock).parts:
         raise SystemExit("--lock: path from the root of the repository")
     lock, commit = Path(lock).as_posix(), git("rev-parse", "--verify", f"{commit}^{{commit}}")
-    if (lock == json.loads(blob(commit, LR.LIMIT))["lock"]) != (role == "test"):
+    if own is not None:
+        if lock != own:
+            raise SystemExit(f"this stage takes the lock {own} only")
+    elif (lock == json.loads(blob(commit, LR.LIMIT))["lock"]) != (role == "test"):
         raise SystemExit("the test files take the lock of the final limit only, the rehearsal any other")
     data = blob(commit, lock)
     doc = json.loads(data)
@@ -179,6 +187,12 @@ def main(argv=None) -> int:
     m.add_argument("--out", type=Path, required=True)
     m.add_argument("--role", choices=("open", "test"), default="open")
     s, c, t = (sub.add_parser(n) for n in ("series", "chain", "tests"))
+    o = sub.add_parser("orders")
+    o.add_argument("--role", choices=("open", "test"), default="open")
+    o.add_argument("--lock", help="lock file, for --role test")
+    o.add_argument("--after", nargs="+", required=True)
+    o.add_argument("--workers", type=int, default=4)
+    o.add_argument("--stop-h", type=float, default=11.0)
     t.add_argument("--tests", nargs="*", default=[], help="files of tests/; default all")
     t.add_argument("--jobs", type=int, default=4)
     s.add_argument("--shards", type=int, default=2)
@@ -199,7 +213,7 @@ def main(argv=None) -> int:
         p.add_argument("--role", choices=("open", "test") if p is s else ("open", "test", "s1"), default="open")
         p.add_argument("--only", nargs="*", default=[])
         p.add_argument("--after", nargs="*", default=[])
-    for p in (s, c, t):
+    for p in (s, c, t, o):
         p.add_argument("--name", required=True)
         p.add_argument("--commit", default="HEAD")
         p.add_argument("--dist", type=Path)
@@ -208,6 +222,12 @@ def main(argv=None) -> int:
         return manifest(a.queue, a.out, a.role)
     if a.cmd == "tests":
         folders(a.dist, a.name, {}, a.commit, {"": {"tests": a.tests, "jobs": a.jobs}}, "tests", [])
+        return 0
+    if a.cmd == "orders":
+        import orders as O
+        O.check_lock(a.role, a.lock)
+        lock = lock_settings(a.commit, a.lock, a.role, a.lock)
+        folders(a.dist, a.name, {}, a.commit, {"": {"role": a.role, **lock, "workers": a.workers, "stop_h": a.stop_h}}, "orders", a.after)
         return 0
     import series as S
     lock = lock_settings(a.commit, a.lock, a.role)

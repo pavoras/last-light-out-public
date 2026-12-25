@@ -1,4 +1,4 @@
-"""Kernel of the long runs (stages ``series`` and ``chain``). Template: ``build.py`` fills in CONFIG.
+"""Kernel of the long runs (stages ``series``, ``chain`` and ``orders``). Template: ``build.py`` fills in CONFIG.
 
 Finds the attached run.bin, checks its sha256, unpacks it, clones the repository at the commit of the run from
 the git bundle in it, provides the pinned package versions, then starts ``kaggle/run/<stage>.py`` of that commit.
