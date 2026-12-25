@@ -72,7 +72,9 @@ Probe scripts: `scripts/phase0/`. Raw probe responses and a per-download manifes
 ## 6. Licence and citation
 
 - Gaia data are under CC BY-NC 3.0 IGO (<https://www.cosmos.esa.int/web/gaia-users/license>; the page states "Gaia data are distributed under the CC BY-NC 3.0 IGO license"). Commercial use is referred to the ESA space science archive terms.
-- Citation and acknowledgement: `_citation.txt` points to <https://www.cosmos.esa.int/web/gaia-users/credits>; the credits page itself shows no DR4 wording, only links to DR4 citation and acknowledgement pages and a DR4 DOI page. Exact required text: not read.
+- ESA's terms for its science archives (<https://www.cosmos.esa.int/web/esdc/terms-and-conditions>, read 2026-12-25) name the same licence for all data and data products in them, so for DR4 too. They ask for a request to ESA before any use with a financial gain, and forbid implying an endorsement by ESA. Neither page treats derived tables separately; tables and figures derived here are released under the same licence, with the credit below and a note of what was changed.
+- Credit for figures and tables: ESA/Gaia/DPAC. Acknowledgement asked for with DR4 (<https://gea.esac.esa.int/archive/documentation/GDR4/Miscellaneous/sec_credit_and_citation_instructions/>, read 2026-12-25): "This work has made use of data from the European Space Agency (ESA) mission Gaia (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis Consortium (DPAC, https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement."
+- To cite: Gaia Collaboration et al. (2016b), The Gaia mission; Gaia Collaboration et al. (2026b), Gaia Data Release 4: content and properties; as appropriate the papers on validation and on the epoch photometry.
 - Related paper found by search (not read): arXiv 2612.02808, "Gaia Data Release 4: The Gaia ESA archive".
 
 ## 7. Download speed
