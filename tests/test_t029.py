@@ -81,7 +81,7 @@ def own_lock(repo, leave_out=None):  # noqa: F811
     from test_testlock import git
     names = [T.CONFIG, T.RS.CONFIG, T.ROOT / CFG["before"]["test"], T.Q.CONFIG, T.X.R15.CONFIG, T.P.MODEL,
              *(p for p in T.VP.config_files(T.X.R15.RULE) if p.is_file())]
-    names = [p.relative_to(ROOT).as_posix() for p in names]
+    names = sorted({p.resolve().relative_to(ROOT).as_posix() for p in names})
     repo.write(CFG["lock"], {"format": L.LOCK_FORMAT, "commit": git(repo.root, "rev-parse", "HEAD"), "code_sha256": repo.code, "inputs": {
         p: sha((repo.root / p).read_bytes().replace(b"\r\n", b"\n")) for p in names if p != leave_out}})
     repo.commit(CFG["lock"])
