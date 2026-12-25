@@ -131,3 +131,8 @@ Taken after the search and the completeness of the open files, before their list
 - *Range of the simulation:* it covered 1.2-1.4 million stars and true shares up to 10 per million. In proportion to the open files the test files hold about 1.55 million stars, and with twelve selected stars the limit would be 15 per million, both outside. It now covers 1.0-2.5 million stars and shares up to 40 per million; the least coverage is 95.0 % (`experiments/S9/coverage.json`).
 - *What the test can decide* is stated: no limit below about 2 per million is possible, and the number found in ZTF, a lower bound of 0.14 per million, cannot be checked.
 - An independent review of the change found ten points, all in the rules and none in the numbers; all are included.
+
+## D019 (2026-12-25): prior work found after the test
+- Drake & Cook (2003, arXiv astro-ph/0301013) searched 48 million stars of the MACHO survey toward the Galactic bulge and the Magellanic Clouds for obscuration events deeper than 0.2 mag and longer than 10 d, with about 10 million artificial events, and report no evidence for a population of dark clouds. They give no limit per star and do not select main-sequence stars. The search was not in our notes when the test was planned.
+- Schmidt (2019) is quoted by Tzanidakis et al. (2025) with about 1 in a million for dimming main-sequence stars, from 2.3 million stars; the original was not read.
+- Consequence: the question, the test and the limit do not change. What is claimed as new is only a limit for main-sequence stars with reliable parallax in this range of depth and duration, not a first search for long dims with measured completeness.
