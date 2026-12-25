@@ -1,0 +1,12 @@
+{
+ "config_sha256": "bcef7f56c783886915bff97407bb50b21c74b4227931bd3691efb7734c562539",
+ "format": "llo-selected/1",
+ "lock_sha256": "7483e9068835cd43d61d46af4a615b1651f6335e4a61363f9335c373854f7e22",
+ "population_sha256": "cb0b4fb508fc955e573516a95efeea606b5eb3166419525a8153d8f0cf28cbe2",
+ "role": "test",
+ "search_sha256": "df48348fa355f511689b9e788f0c023a1461dd34eb538248350612f11d6fe8e0",
+ "selected": {
+  "RUWE given": 5,
+  "missing RUWE allowed": 5
+ }
+}
