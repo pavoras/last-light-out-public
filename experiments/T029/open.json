@@ -1,0 +1,145 @@
+{
+ "code_sha256": "c3a450757b954023545a0cc15beb5a0dba1465a02e23d36ac714f61d52a45b74",
+ "earlier_numbers_the_same": true,
+ "files": 1818,
+ "format": "llo-t029/1",
+ "population_sha256": "89db9e57a394571fe63cb5940054934f48b3a9544064503c134c94667a0efcd7",
+ "sets": {
+  "RUWE given": {
+   "expected": 2.2325,
+   "high": 2.4663127287463187,
+   "largest_shares": [
+    0.765,
+    0.27,
+    0.0985,
+    0.0545,
+    0.036,
+    0.035,
+    0.0325,
+    0.0305,
+    0.0285,
+    0.0215
+   ],
+   "low": 2.0193221947574576,
+   "orders": 514479600,
+   "over_stars_high": 4.242025000000002,
+   "over_stars_low": 1.0614374999999943,
+   "per_million": 0.884084537886141,
+   "probability": {
+    "5 or more": {
+     "at_expected": {
+      "bound_holds": true,
+      "exact": 0.045458438385322104,
+      "poisson": 0.07605785671380014
+     },
+     "at_high": {
+      "bound_holds": true,
+      "poisson": 0.10436701812066188
+     }
+    },
+    "6 or more": {
+     "at_expected": {
+      "bound_holds": true,
+      "exact": 0.011149756448415036,
+      "poisson": 0.02648845685365189
+     },
+     "at_high": {
+      "bound_holds": true,
+      "poisson": 0.03980851279683285
+     }
+    }
+   },
+   "stars": 2525211,
+   "stars_by_orders": {
+    "200": {
+     "expected": 1.12,
+     "hits": 224,
+     "stars": 2519968,
+     "with_hits": 9
+    },
+    "2000": {
+     "expected": 1.1125,
+     "hits": 2225,
+     "stars": 5243,
+     "with_hits": 343
+    }
+   },
+   "stars_with_hits": 352
+  },
+  "missing RUWE allowed": {
+   "expected": 2.2485,
+   "high": 2.482946636040211,
+   "largest_shares": [
+    0.765,
+    0.27,
+    0.0985,
+    0.0545,
+    0.036,
+    0.035,
+    0.0325,
+    0.0305,
+    0.0285,
+    0.0215
+   ],
+   "low": 2.034687422148119,
+   "orders": 525495200,
+   "over_stars_high": 4.165025,
+   "over_stars_low": 1.056424999999995,
+   "per_million": 0.8720771259813049,
+   "probability": {
+    "5 or more": {
+     "at_expected": {
+      "bound_holds": true,
+      "exact": 0.04712024379520786,
+      "poisson": 0.07784537672685302
+     },
+     "at_high": {
+      "bound_holds": true,
+      "poisson": 0.10655530634085408
+     }
+    },
+    "6 or more": {
+     "at_expected": {
+      "bound_holds": true,
+      "exact": 0.011705556816401093,
+      "poisson": 0.02728945056088783
+     },
+     "at_high": {
+      "bound_holds": true,
+      "poisson": 0.04089155961372166
+     }
+    }
+   },
+   "stars": 2578327,
+   "stars_by_orders": {
+    "200": {
+     "expected": 1.125,
+     "hits": 225,
+     "stars": 2572866,
+     "with_hits": 10
+    },
+    "2000": {
+     "expected": 1.1235,
+     "hits": 2247,
+     "stars": 5461,
+     "with_hits": 351
+    }
+   },
+   "stars_with_hits": 361
+  }
+ },
+ "settings": {
+  "at_least": [
+   5,
+   6
+  ],
+  "before": {
+   "open": "experiments/S5/expected.json",
+   "test": "experiments/S9/expected.json"
+  },
+  "format": "llo-t029/1",
+  "largest": 10,
+  "lock": "experiments/T029/lock.json",
+  "share_others": 1.0
+ }
+}

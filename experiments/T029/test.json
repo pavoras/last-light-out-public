@@ -1,0 +1,147 @@
+{
+ "code_sha256": "c3a450757b954023545a0cc15beb5a0dba1465a02e23d36ac714f61d52a45b74",
+ "earlier_numbers_the_same": true,
+ "files": 1116,
+ "files_left_out": {},
+ "format": "llo-t029/1",
+ "lock_sha256": "74a5d166cc4018c0093a0c0307d4521a70ed25ee358f3af9ad39a7da8eeef3d4",
+ "population_sha256": "cb0b4fb508fc955e573516a95efeea606b5eb3166419525a8153d8f0cf28cbe2",
+ "sets": {
+  "RUWE given": {
+   "expected": 1.2400000000000002,
+   "high": 1.337366829428124,
+   "largest_shares": [
+    0.202,
+    0.1065,
+    0.1,
+    0.047,
+    0.0315,
+    0.031,
+    0.025,
+    0.0225,
+    0.022,
+    0.019
+   ],
+   "low": 1.1649218535619978,
+   "orders": 298316000,
+   "over_stars_high": 1.8170499999999932,
+   "over_stars_low": 0.7684874999999969,
+   "per_million": 0.8475340859071487,
+   "probability": {
+    "5 or more": {
+     "at_expected": {
+      "bound_holds": true,
+      "exact": 0.006761746045751551,
+      "poisson": 0.008836026291916103
+     },
+     "at_high": {
+      "bound_holds": true,
+      "poisson": 0.011922500190261325
+     }
+    },
+    "6 or more": {
+     "at_expected": {
+      "bound_holds": true,
+      "exact": 0.0011445755531973526,
+      "poisson": 0.001766309408806557
+     },
+     "at_high": {
+      "bound_holds": true,
+      "poisson": 0.0025628319353219694
+     }
+    }
+   },
+   "stars": 1463068,
+   "stars_by_orders": {
+    "200": {
+     "expected": 0.030000000000000002,
+     "hits": 6,
+     "stars": 1459900,
+     "with_hits": 5
+    },
+    "2000": {
+     "expected": 1.21,
+     "hits": 2420,
+     "stars": 3168,
+     "with_hits": 232
+    }
+   },
+   "stars_with_hits": 237
+  },
+  "missing RUWE allowed": {
+   "expected": 1.255,
+   "high": 1.3527074373415422,
+   "largest_shares": [
+    0.202,
+    0.1065,
+    0.1,
+    0.047,
+    0.0315,
+    0.031,
+    0.025,
+    0.0225,
+    0.022,
+    0.019
+   ],
+   "low": 1.179581176303963,
+   "orders": 304760800,
+   "over_stars_high": 1.8576624999999929,
+   "over_stars_low": 0.8039249999999976,
+   "per_million": 0.8400593865089809,
+   "probability": {
+    "5 or more": {
+     "at_expected": {
+      "bound_holds": true,
+      "exact": 0.007154135191240006,
+      "poisson": 0.009270805957805533
+     },
+     "at_high": {
+      "bound_holds": true,
+      "poisson": 0.012467546492285804
+     }
+    },
+    "6 or more": {
+     "at_expected": {
+      "bound_holds": true,
+      "exact": 0.001230527510593078,
+      "poisson": 0.0018747905327366123
+     },
+     "at_high": {
+      "bound_holds": true,
+      "poisson": 0.0027094576581491226
+     }
+    }
+   },
+   "stars": 1493942,
+   "stars_by_orders": {
+    "200": {
+     "expected": 0.030000000000000002,
+     "hits": 6,
+     "stars": 1490624,
+     "with_hits": 5
+    },
+    "2000": {
+     "expected": 1.225,
+     "hits": 2450,
+     "stars": 3318,
+     "with_hits": 237
+    }
+   },
+   "stars_with_hits": 242
+  }
+ },
+ "settings": {
+  "at_least": [
+   5,
+   6
+  ],
+  "before": {
+   "open": "experiments/S5/expected.json",
+   "test": "experiments/S9/expected.json"
+  },
+  "format": "llo-t029/1",
+  "largest": 10,
+  "lock": "experiments/T029/lock.json",
+  "share_others": 1.0
+ }
+}
