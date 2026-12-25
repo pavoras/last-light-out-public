@@ -10,20 +10,21 @@ file with a list of open files.
 run      stars, series, statistic, blocks, number of orders and seed of every star are those of ``run_search.py expected``; only
          ``share_others`` is that of experiments/T029/config.json. All stars are computed again. The hits of those that had random
          orders before must be the same, else the run stops. OUT/FILE.npz: source_id, orders, hits. Goes on where it was stopped
-summary  for the stars with a RUWE and with a missing one allowed: expected number, interval, stars with hits, largest shares,
+summary  for the stars with a RUWE and with a missing one allowed: expected number, its limits, stars with hits, largest shares,
          probability of k or more selected stars. The numbers of the committed earlier result are first computed again from its
          part of the orders and must be the same
 
 The interval. The expected number is the sum over all stars of p, the share of its random orders in which a star is selected; hits
-divided by orders estimates it without bias. ``low`` and ``resampled_high`` come from resampling the stars. That is wider than the error of
-the sum for just these stars, which has only the finite number of orders as its source.
-Resampling gives a star without a hit no part in the upper end. Their part is bounded over stars. A star with share p stays without a hit
-in n orders with probability (1-p)^n and has exactly one hit with n p (1-p)^(n-1). So the sum of p over the stars without a hit is on
-average at most 1/n times the average number of stars with exactly one hit. That number counts stars, each once at most, however many
-orders it has, so that the exact Poisson limit holds for it, also with none (``unseen_high``; one limit for each number of orders).
-``high`` = ``resampled_high`` + ``unseen_high``, together at an error of at most 1 - confidence. It says nothing about stars that are not
-in the files. The probabilities take the number of selected stars as Poisson distributed, which is slightly too high for k above the
-expected number plus one, since every star counts once at most.
+divided by orders estimates it without bias. It is asked for exactly these stars, and all of them are put in random order, so that only
+the finite number of orders is uncertain. The stars with n orders each have H hits together. H is a sum of independent draws, yes or no,
+with unequal chances, which scatters no more than a Poisson number of the same mean. The exact Poisson limits of H, divided by n, are
+therefore limits of the sum of p, however unequal the stars are. With K numbers of orders each limit takes the K-th part of the error, and
+the limits are added up: ``low`` and ``high``.
+``over_stars_low`` and ``over_stars_high`` come from resampling the stars. They only describe how much a few stars carry; they are no
+limits and enter no probability.
+The probability of k or more selected stars is that of a Poisson number (``poisson``), at the expected number and at ``high``. It cannot be
+too small if k is at least that mean plus one (``bound_holds``), since every star counts once at most. ``exact`` beside it is the
+probability for unequal draws, one for each star with its share of hits as chance.
 
 The test files need the lock of T029. The guard of the final run (``lockedrun.held``) takes the lock of the final limit only and is not
 used here: the lock is opened by ``testlock``, and everything read is an input of it. The table keeps the lock it was made with; that one
@@ -157,24 +158,45 @@ def run(table, files, out, lock=None, workers=1, log=print, allow_dirty=False):
     return done
 
 
+def limits(hits, orders, confidence):
+    """Limits of the sum of the shares over the stars: exact Poisson limits for each number of orders, added up."""
+    from scipy import stats
+    kinds = np.unique(orders).tolist()
+    a, low, high = (1 - confidence) / 2 / len(kinds), 0.0, 0.0
+    for n in kinds:
+        h = int(hits[orders == n].sum())
+        low += float(stats.gamma.ppf(a, h)) / n if h else 0.0
+        high += float(stats.gamma.ppf(1 - a, h + 1)) / n
+    return low, high
+
+
+def at_least(k, p):
+    """Probability of k or more hits in independent draws with the chances ``p``."""
+    below, out = np.r_[1.0, np.zeros(k - 1)], 0.0       # probability of 0 ... k-1 hits so far, and of k or more
+    for x in p:
+        out += below[-1] * x
+        below = below * (1 - x) + np.r_[0.0, below[:-1]] * x
+    return float(out)
+
+
 def numbers(hits, orders, cfg, c, rng):
-    """Expected number of selected stars and its interval over stars; see the head of this file."""
+    """Expected number of selected stars, its limits and the probabilities; see the head of this file."""
     from scipy import stats
     a, share = (1 - c["confidence"]) / 2, hits / orders
-    seen, kinds = np.sort(share[hits > 0])[::-1], np.unique(orders).tolist()
-    low = high = 0.0
-    if seen.size:
-        draws = np.array([rng.poisson(1.0, seen.size) @ seen for _ in range(c["bootstrap"])])
-        low, high = map(float, np.quantile(draws, [a, 1 - a]))
-    single = {n: int(((orders == n) & (hits == 1)).sum()) for n in kinds}
-    unseen = float(sum(stats.gamma.ppf(1 - a / len(kinds), k + 1) / n for n, k in single.items()))
-    mean, top = float(seen.sum()), high + unseen
-    return {"stars": int(hits.size), "orders": int(orders.sum()), "expected": mean, "low": low, "high": top, "resampled_high": high,
-            "unseen_high": unseen, "per_million": 1e6 * mean / hits.size, "stars_with_hits": int(seen.size),
-            "stars_by_orders": {str(n): {"stars": int((orders == n).sum()), "with_hits": int(((orders == n) & (hits > 0)).sum()),
-                                         "with_one_hit": single[n], "expected": float(share[orders == n].sum())} for n in kinds},
+    seen, mean = np.sort(share[hits > 0])[::-1], float(share.sum())
+    low, high = limits(hits, orders, c["confidence"])
+    draws = np.array([rng.poisson(1.0, seen.size) @ seen for _ in range(c["bootstrap"])])       # a description only
+
+    def poisson(k, m):
+        return {"poisson": float(stats.poisson.sf(k - 1, m)), "bound_holds": bool(k >= m + 1)}
+    by = {str(n): (orders == n) for n in np.unique(orders).tolist()}
+    return {"stars": int(hits.size), "orders": int(orders.sum()), "expected": mean, "low": low, "high": high,
+            "over_stars_low": float(np.quantile(draws, a)), "over_stars_high": float(np.quantile(draws, 1 - a)),
+            "per_million": 1e6 * mean / hits.size, "stars_with_hits": int(seen.size),
+            "stars_by_orders": {n: {"stars": int(m.sum()), "hits": int(hits[m].sum()), "with_hits": int((hits[m] > 0).sum()),
+                                    "expected": float(share[m].sum())} for n, m in by.items()},
             "largest_shares": seen[:cfg["largest"]].tolist(),
-            "probability": {f"{k} or more": {"at_expected": float(stats.poisson.sf(k - 1, mean)), "at_high": float(stats.poisson.sf(k - 1, top))}
+            "probability": {f"{k} or more": {"at_expected": {**poisson(k, mean), "exact": at_least(k, seen)}, "at_high": poisson(k, high)}
                             for k in cfg["at_least"]}}
 
 

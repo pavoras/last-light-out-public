@@ -2,7 +2,7 @@
 
 Started by kernel.py. Exactly one attached output of stage ``chain`` must hold the table: complete, of the same role, and with
 the lock of the committed expected number (none for the open files). Only its table is unpacked. At most one output of an earlier
-run of this stage may be attached; the program goes on with its files and itself refuses those of other code, settings or lock.
+run of this stage may be attached; it must have had the same table. The program goes on with its files and itself refuses those of other code, settings or lock.
 ``run`` computes the files, ``summary`` follows when all are there. {orders} and {results} are packed in any case and listed with
 their sha256 in report.json; ``complete`` there says whether both ended with return code 0.
 The test files need the lock of T029; then the text of the program goes to details.txt and the log shows return codes only.
@@ -47,6 +47,14 @@ def the_table(cfg):
     return found[0]
 
 
+def check_earlier(doc, cfg, table) -> None:
+    """An earlier run is continued only with the same lock, files and table."""
+    if doc.get("lock_sha256") != cfg.get("lock_sha256") or doc["role"] != cfg["role"]:
+        raise SystemExit("the earlier run had another lock or other files")
+    if doc["table"]["sha256"] != table["sha256"]:
+        raise SystemExit("the earlier run had another table")
+
+
 def main(cfg) -> int:
     os.chdir(cfg["scratch"])
     scratch, out, lock = Path(cfg["scratch"]), Path(cfg["output"]), cfg.get("lock")
@@ -60,8 +68,7 @@ def main(cfg) -> int:
     if len(earlier) > 1:
         raise SystemExit("more than one earlier output of this stage")
     for f, doc in earlier:
-        if doc.get("lock_sha256") != cfg.get("lock_sha256") or doc["role"] != cfg["role"]:
-            raise SystemExit("the earlier run had another lock or other files")
+        check_earlier(doc, cfg, table["tars"]["table.tar"])
         if "orders.tar" in doc["tars"]:
             C.unpack(f / "orders.tar", doc["tars"]["orders.tar"], scratch)
     asked = commands(cfg["role"], lock, cfg["workers"])

@@ -26,27 +26,53 @@ def test_numbers():
     n, h = np.array([200] * 1000 + [2000] * 50), np.zeros(1050, int)
     h[[0, 1, 2, 1000]] = 100, 1, 1, 500
     r = T.numbers(h, n, CFG, SEARCH, np.random.default_rng(1))
+    g = stats.gamma.ppf
     assert r["expected"] == pytest.approx(.5 + .01 + .25) and r["stars_with_hits"] == 4
     assert r["largest_shares"] == [.5, .25, .005, .005]
-    assert r["unseen_high"] == pytest.approx(stats.gamma.ppf(.9875, 3) / 200 + stats.gamma.ppf(.9875, 1) / 2000)
-    assert r["low"] < r["expected"] < r["resampled_high"] and r["high"] == r["resampled_high"] + r["unseen_high"]
-    assert r["stars_by_orders"]["200"] == {"stars": 1000, "with_hits": 3, "with_one_hit": 2, "expected": pytest.approx(.51)}
-    lam = r["expected"]
-    assert r["probability"]["5 or more"]["at_expected"] == pytest.approx(1 - sum(np.exp(-lam) * lam ** k / [1, 1, 2, 6, 24][k] for k in range(5)))
-    assert r["probability"]["6 or more"]["at_high"] > r["probability"]["6 or more"]["at_expected"]
-    none = T.numbers(np.zeros(1000, int), n[:1000], CFG, SEARCH, np.random.default_rng(1))
-    assert none["expected"] == none["low"] == none["resampled_high"] == 0 and none["high"] == pytest.approx(3.689 / 200, rel=1e-3)
+    assert r["low"] == pytest.approx(g(.0125, 102) / 200 + g(.0125, 500) / 2000)
+    assert r["high"] == pytest.approx(g(.9875, 103) / 200 + g(.9875, 501) / 2000)
+    assert r["over_stars_low"] < r["low"] < r["expected"] < r["high"] < r["over_stars_high"]
+    assert r["stars_by_orders"]["200"] == {"stars": 1000, "hits": 102, "with_hits": 3, "expected": pytest.approx(.51)}
+    p, lam = r["probability"], r["expected"]
+    assert p["5 or more"]["at_expected"]["poisson"] == pytest.approx(1 - sum(np.exp(-lam) * lam ** k / [1, 1, 2, 6, 24][k] for k in range(5)))
+    assert p["6 or more"]["at_high"]["poisson"] > p["6 or more"]["at_expected"]["poisson"] and p["6 or more"]["at_high"]["bound_holds"]
+    assert p["5 or more"]["at_expected"]["exact"] == 0             # four stars cannot give five
+    many = T.numbers(np.full(45, 20), np.full(45, 200), CFG, SEARCH, np.random.default_rng(1))["probability"]     # 4.5 expected
+    assert not many["5 or more"]["at_expected"]["bound_holds"] and many["6 or more"]["at_expected"]["bound_holds"]
+    assert many["6 or more"]["at_expected"]["exact"] == pytest.approx(stats.binom.sf(5, 45, .1))
+    assert many["6 or more"]["at_expected"]["exact"] < many["6 or more"]["at_expected"]["poisson"]
 
 
-@pytest.mark.parametrize("p", [[.3] + [1e-3] * 200 + [0] * 5000, [2e-3] * 300 + [1e-5] * 10000, [.9, .5, .02, .01] + [1e-6] * 10000])
-def test_upper_end_covers_the_sum_over_the_stars(p):
-    p, rng = np.array(p), np.random.default_rng(3)
-    n = np.full(p.size, 200)
-    runs = [T.numbers(rng.binomial(n, p), n, CFG, {**SEARCH, "bootstrap": 200}, rng) for _ in range(200)]
-    assert np.mean([r["high"] >= p.sum() for r in runs]) >= .97
-    # what the stars without a hit hold is below its limit
-    seen = [rng.binomial(n, p) for _ in range(200)]
-    assert np.mean([p[h == 0].sum() <= T.numbers(h, n, CFG, {**SEARCH, "bootstrap": 2}, rng)["unseen_high"] for h in seen]) >= .95
+@pytest.mark.parametrize("kinds", [(200,), (200, 2000)])
+def test_no_hit_at_all(kinds):
+    n = np.repeat(kinds, 500)
+    r = T.numbers(np.zeros(n.size, int), n, CFG, SEARCH, np.random.default_rng(1))
+    assert r["expected"] == r["low"] == r["over_stars_low"] == r["over_stars_high"] == 0 and r["stars_with_hits"] == 0
+    assert r["high"] == pytest.approx(sum(-np.log(.025 / len(kinds)) / k for k in kinds))
+    assert r["probability"]["5 or more"]["at_expected"] == {"poisson": 0, "bound_holds": True, "exact": 0}
+
+
+def test_exact_probability():
+    p = [.9, .5, .2]
+    assert [T.at_least(k, p) for k in (1, 2, 3, 4)] == pytest.approx([.96, .55, .09, 0])
+
+
+@pytest.mark.parametrize("p,p_many", [([.3, .27] + [1e-6] * 20000, []), ([1e-6] * 20000, [.9, .1] + [1e-5] * 1000),
+                                      ([2e-3] * 300 + [1e-5] * 10000, [.02] * 100), ([1e-7] * 20000, [])])
+def test_the_limits_cover_the_sum_over_the_stars(p, p_many):
+    """A few strong stars and many with very rare hits: each end fails in 2.5 % of the cases at most."""
+    n, p, rng = np.r_[np.full(len(p), 200), np.full(len(p_many), 2000)].astype(int), np.r_[p, p_many], np.random.default_rng(3)
+    ends = np.array([T.limits(rng.binomial(n, p), n, .95) for _ in range(1500)])
+    # three standard errors of 1,500 cases on top
+    assert (ends[:, 0] > p.sum()).mean() <= .037 and (ends[:, 1] < p.sum()).mean() <= .037
+
+
+def test_an_earlier_run_has_the_same_table_lock_and_files():
+    doc = {"role": "test", "lock_sha256": "l", "table": {"sha256": "t"}}
+    O.check_earlier(doc, {"role": "test", "lock_sha256": "l"}, {"sha256": "t"})
+    for change in ({"role": "open"}, {"lock_sha256": "x"}, {"table": {"sha256": "x"}}):
+        with pytest.raises(SystemExit, match="another"):
+            O.check_earlier({**doc, **change}, {"role": "test", "lock_sha256": "l"}, {"sha256": "t"})
 
 
 def test_any_difference_to_the_earlier_hits_is_refused():
@@ -142,6 +168,12 @@ def test_the_test_file_at_home_and_in_a_session(repo):  # noqa: F811
     assert {x[1] for x in openings(one)} == {TEST} and {x[2] for x in openings(one)} == {key}
     two, _ = s.run("orders", *args, after=[good, one])
     assert C.read_json(two / C.REPORT)["earlier"][0]["complete"] and C.read_json(s.base / "got2/results/experiments/T029/test.json") == doc
+    # the earlier run had another table
+    old = shutil.copytree(one, s.base / "changed")
+    d = C.read_json(old / C.REPORT)
+    C.write_json(old / C.REPORT, {**d, "table": {**d["table"], "sha256": "0" * 64}})
+    bad, _ = s.run("orders", *args, after=[good, old], code=4)
+    assert "had another table" in (bad / C.DETAILS).read_text() and openings(bad) == []
     # a table of another lock
     bad = as_chain(s.base / "other", t, "test", "0" * 64)
     three, log = s.run("orders", *args, after=[bad], code=4)
