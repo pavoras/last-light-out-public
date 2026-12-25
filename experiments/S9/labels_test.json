@@ -1,0 +1,58 @@
+{
+ "config_sha256": "56a693df709af0350caca089cfbd8a6c5c4f8cf5216ffa7d91a1a89e19caa2e1",
+ "groups": {
+  "survivor": {
+   "all": {
+    "labels, all that apply": {
+     "active": 0,
+     "active_not_explaining": 4,
+     "angle_not_covered": 0,
+     "be": 0,
+     "cataclysmic": 0,
+     "eclipsing": 1,
+     "jump_in_g": 0,
+     "long_period": 0,
+     "no_colour": 0,
+     "scan_angle": 0,
+     "shared_epochs": 0,
+     "shared_epochs_not_explaining": 0,
+     "young": 0
+    },
+    "published events": 0,
+    "stars": 5,
+    "unexplained at the end points": 4,
+    "unexplained at the end points, rules before D016": 0,
+    "verdicts": {
+     "explained": 1,
+     "unexplained": 4
+    }
+   },
+   "with RUWE (decides)": {
+    "labels, all that apply": {
+     "active": 0,
+     "active_not_explaining": 4,
+     "angle_not_covered": 0,
+     "be": 0,
+     "cataclysmic": 0,
+     "eclipsing": 1,
+     "jump_in_g": 0,
+     "long_period": 0,
+     "no_colour": 0,
+     "scan_angle": 0,
+     "shared_epochs": 0,
+     "shared_epochs_not_explaining": 0,
+     "young": 0
+    },
+    "published events": 0,
+    "stars": 5,
+    "unexplained at the end points": 4,
+    "unexplained at the end points, rules before D016": 0,
+    "verdicts": {
+     "explained": 1,
+     "unexplained": 4
+    }
+   }
+  }
+ },
+ "role": "test"
+}
