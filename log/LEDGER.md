@@ -332,6 +332,7 @@ Every test or search tried, numbered T001…, written before it runs: hypothesis
   - *Open files beside it:* 6 selected, 2.5 (0.9-7.1) expected, not above. Both groups together: 11 against 3.7, with the upper ends added 9.0, not above; described after the fact, not registered, and no joint limit is given.
   - *Least favourable case.* The 12 per million is an average over brightness. For the fast fall of 0.2 mag and 1,200 d at G 18-19 the recovery is 33 % (at least 30 %); if all dims were of this kind the limit would be about 24 per million (not registered).
   - *Order of the steps.* The minimums were on the server of the repository at 04:33:53 UTC, the list was opened at 04:43 UTC.
+- Outcome, inspection (2026-12-25, `experiments/S9/inspection_test.json`): two judges, working apart, agree on all 25 figures: **all 5 selected stars are judged a smooth change of the star itself** (share 100 %, 95 % interval 48-100 %), all 10 stars without a run flat, all 10 planted dims a smooth change. As with the open files the controls had no run by chance, so the judges' verdict does not tell a real dim from a run by chance, and no star is claimed as a dim of the kind asked about.
 
 ## T029: random order for all stars, open and test files (2026-12-25)
 - Question: how many stars does random order select if every star is put in random order, instead of a fifth of those with fewer than two faint visits? Reason: review of T028.
