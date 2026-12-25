@@ -136,6 +136,7 @@ Taken after the search and the completeness of the open files, before their list
 - Drake & Cook (2003, arXiv astro-ph/0301013) searched 48 million stars of the MACHO survey toward the Galactic bulge and the Magellanic Clouds for obscuration events deeper than 0.2 mag and longer than 10 d, with about 10 million artificial events, and report no evidence for a population of dark clouds. They give no limit per star and do not select main-sequence stars. The search was not in our notes when the test was planned.
 - Schmidt (2019) is quoted by Tzanidakis et al. (2025) with about 1 in a million for dimming main-sequence stars, from 2.3 million stars; the original was not read.
 - Consequence: the question, the test and the limit do not change. What is claimed as new is only a limit for main-sequence stars with reliable parallax in this range of depth and duration, not a first search for long dims with measured completeness.
+- Note, 2026-12-26: both papers have now been read. Drake & Cook planted about 10 million events for each of three directions, not in total; 12 light curves passed their cuts, and they think most, if not all, are variable stars. The figure of 1 in a million is not in Schmidt (2019): that paper has 21 candidates among 2.3 million stars, no completeness, and rejects dips wider than a few days. The conclusion above stands.
 
 ## D020 (2026-12-25): the measurement ends here
 - The result of T028 is published as it is. No second test on the part of the sky that was held out; it stays closed.
@@ -145,3 +146,4 @@ Taken after the search and the completeness of the open files, before their list
 ## D021 (2026-12-25): the selected stars are published as a list
 - `catalogue/` gives identifiers, positions, measured behaviour, one value per visit and figures of the 11 selected stars of both searches, so that others can check or follow them. It is made from the saved outputs of T026, T028 and the labels; no file of the sample was opened for it.
 - It is a list of selected stars, not of detections. The result and the limit do not change.
+- Note, 2026-12-26: the papers on four of the stars were looked up. The dim of 5288693711775341312 was reported in October 2015 (ATel 8190, 8191), and the catalogue now says so. The labels and the limit do not change.

@@ -35,7 +35,7 @@ NOTES = {
     3051567396162524928: "Fainter by 0.06-0.16 mag from day 1,974 to 2,510, back by day 2,660. Classified as a solar-like variable in DR4 "
                          "and as RS CVn type in VSX, so star spots are a possible cause.",
     5288693711775341312: "Drops within 32 days by about 1.8 mag and stays 0.9-2.2 mag fainter from day 1,924 to 2,208, back by day 2,270. "
-                         "Known cataclysmic star of VY Scl type (VSX), a class known for such low states.",
+                         "Known cataclysmic star of VY Scl type (VSX); this low state was reported in October 2015 (ATel 8190, 8191).",
     5622056463272520064: "Already fading at the first visit (day 1,768), 0.14 mag fainter at days 1,886-1,932, then recovers gradually until "
                          "about day 2,520. The beginning is not in the data. Classified as a solar-like variable.",
 }

@@ -12,7 +12,7 @@ How often does an ordinary star become 17-37 % fainter for 300 to 1,200 days (ab
 - The cause: dims by star spots are included.
 
 ## Known weaknesses
-- An earlier search with planted dims, Drake & Cook (2003), was found only after the test (`log/DECISIONS.md`, D019). So was the figure of about 1 in a million quoted from Schmidt (2019) for dimming main-sequence stars, lower than our limit; we did not read the original.
+- An earlier search with planted dims, Drake & Cook (2003), was found only after the test (`log/DECISIONS.md`, D019). It covers our range of durations but gives no limit per star. Schmidt (2019), also read only afterwards, found 21 candidates among 2.3 million stars, but for dips of at most a few days; longer ones were rejected, so it does not bear on our range.
 - The seal was not perfect: before it existed, data of two stars now in sealed files had been fetched but not decoded, a speed test had read 13 of the files and kept only row counts and timings, and summary values of some stars had been read. Those values influenced which question was asked.
 - Five selected stars are more than visits in random order would give (1.2 expected; probability about 1 %, T029). This does not show that any of them is a dim of the kind sought, and the comparison was designed after the counts were known.
 - The rules were fixed in dated commits, but the repository was private until publication, so nobody outside can confirm the dates.

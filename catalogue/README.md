@@ -2,7 +2,7 @@
 
 This folder describes the stars that the two searches of this project selected, so that others can find them, check them or observe them. Six come from the files that were open while the method was made, five from the files that stayed sealed until the final test.
 
-**Selected does not mean detected.** The search marked stars with a run of faint visits. It looked for single dims of 0.2-0.5 mag lasting 300-1,200 days, and none of the 11 has both a measured depth and a measured duration in that range. One is an eclipsing binary caught in eclipse by chance, one is a known cataclysmic star in a low state, two are listed as young stars. For most of the others star spots are a plausible cause that we did not test. The light curves were judged by eye and compared with a few catalogues; nobody has studied the stars themselves any further.
+**Selected does not mean detected.** The search marked stars with a run of faint visits. It looked for single dims of 0.2-0.5 mag lasting 300-1,200 days, and none of the 11 has both a measured depth and a measured duration in that range. One is an eclipsing binary caught in eclipse by chance, one is a known cataclysmic star in a low state, two are listed as young stars. For most of the others star spots are a plausible cause that we did not test. We judged the light curves by eye, compared them with a few catalogues and did not study the stars any further. The dim of the cataclysmic star was already known: it was reported in October 2015 ([ATel 8190](https://www.astronomerstelegram.org/?read=8190), [ATel 8191](https://www.astronomerstelegram.org/?read=8191)), and [Li et al. (2026)](https://arxiv.org/abs/2608.27878) study the star.
 
 ![G band light curves of the 11 stars](figures/overview.png)
 
@@ -51,8 +51,13 @@ The full epoch photometry, one value per transit, is offered there through DataL
 ## Columns of `light_curves.csv`
 Transits of a star less than two days apart are joined to one visit of at most four days. `day` is the mean time in days since J2010.0 and `bjd_tcb` the same as barycentric Julian date (TCB); both are rounded to 1/32 day, too coarse for periods of hours. For each band there are the weighted mean magnitude, its error and the number of transits used. The errors follow from the published flux errors alone and are too small, above all for bright stars. The number of transits is capped at 15. No transit was left out because of its warning flags. Empty: no measurement. `in_run` is 1 between the first and the last faint visit. Single points in BP and RP can be off by several tenths of a magnitude, in a few cases by one magnitude or more.
 
-## Not checked
-SIMBAD was searched by position (5 arcsec) on 26 December 2026. It has entries for four of the stars: 5288693711775341312 (MASTER OT J072703.91-631952.8, candidate hot subdwarf there, 10 papers), 5525022019495435776 (2MASS J08440322-4152061, candidate young star, 2 papers), and 2015036889636032128 and 3051567396162524928 (listed only as stars, with 1 and 2 papers). These papers were not read. The other seven have no entry. No spectra were looked at and no other archive than VSX and ZTF was searched.
+## Other catalogues and papers
+SIMBAD was searched by position (5 arcsec) on 26 December 2026. It has entries for four of the stars: 5288693711775341312 (MASTER OT J072703.91-631952.8, candidate hot subdwarf there, 10 papers), 5525022019495435776 (2MASS J08440322-4152061, candidate young star, 2 papers), and 2015036889636032128 and 3051567396162524928 (listed only as stars, with 1 and 2 papers). We looked up what these papers say about the stars, for most of them only the passages or table rows concerned.
+- The first is a cataclysmic variable of VY Scl type with an orbital period of 3.1 hours. Its low state of April 2015 to January 2016 is the dim selected here; it had others around 2005-06 and from 2021 on (Li et al. 2026).
+- The second has an infrared excess, a sign of a dusty disk ([Kuhn et al. 2021](https://arxiv.org/abs/2011.12961), [Prisinzano et al. 2018](https://arxiv.org/abs/1806.06625)).
+- 2015036889636032128 is listed in a star cluster about 7 million years old, 3051567396162524928 in groups of roughly 90 to 220 million years ([Hunt & Reffert 2024](https://arxiv.org/abs/2403.05143), [Kounkel & Covey 2019](https://arxiv.org/abs/1907.07709)).
+
+For the last three we found no earlier report of a dim. The other seven stars have no entry in SIMBAD. No spectra were looked at and no other archive than VSX and ZTF was searched.
 
 ## Licence and credit
 Data derived from Gaia DR4: CC BY-NC 3.0 IGO, credit ESA/Gaia/DPAC. The visits are our own reduction of the epoch photometry. Please cite Gaia as described in `docs/DATA.md`, and this repository for the selection.
