@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 import s9_compare_ztf as Z  # noqa: E402
 import s9_limit as L  # noqa: E402
-from lastlightout import s9  # noqa: E402
+from lastlightout import s9, testlock  # noqa: E402
 
 ORDER = {"expected": 0.9, "low": 0.3, "high": 1.5, "others_high": 0.1}
 CFG = {**json.loads((ROOT / "experiments" / "S9" / "config.json").read_text(encoding="utf-8")), "bootstrap": 200}
@@ -294,8 +294,14 @@ def test_selected_stars_are_counted(tmp_path):
         L.selected(tmp_path, "test")
 
 
-def test_uncommitted_input_is_refused(capsys):
-    assert L.main(["limit", "--group", "test"]) == 2 and "refused" in capsys.readouterr().err
+def test_uncommitted_input_is_refused(capsys, monkeypatch, tmp_path):
+    blobs = testlock._blobs
+    monkeypatch.setattr(testlock, "_blobs", lambda names: [
+        b"another version" if n.endswith("selected_test.json") else x for n, x in zip(names, blobs(names))])
+    monkeypatch.setattr(L, "HERE", tmp_path)
+    assert L.main(["limit", "--group", "test"]) == 2
+    err = capsys.readouterr().err
+    assert "refused" in err and "selected_test.json: not committed" in err and not list(tmp_path.iterdir())
 
 
 # ------------------------------------------------------------------ ZTF
