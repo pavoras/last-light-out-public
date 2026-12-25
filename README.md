@@ -1,20 +1,20 @@
 # Last Light Out
 
-How often does an ordinary star become 17-37 % fainter for one to three years and then recover? This repository holds the code, the settings, the rules fixed beforehand and the full record of tests behind an upper limit from the epoch photometry of Gaia DR4.
+How often does an ordinary star become 17-37 % fainter for 300 to 1,200 days (about ten months to three years) and then recover? This repository holds the code, the settings, the rules fixed beforehand and the full record of tests behind an upper limit from the epoch photometry of Gaia DR4.
 
-**Result.** With 95 % confidence, fewer than **8.7 in a million** main-sequence stars with a reliable parallax (14.5 <= G < 19) had a single dim of 0.2-0.5 mag that lasted 300-1,200 days and began and ended within the data (July 2014 to January 2020). If all dims had the depth and duration that are hardest to find, the figure is 12. It rests on 1,463,068 stars from files that stayed sealed until the method was fixed; five stars were selected. **It is an upper limit, not a rate, and none of the selected stars is claimed as a detection.**
+**Result.** With 95 % confidence, fewer than **8.7 in a million** main-sequence stars with a reliable parallax (14.5 <= G < 19) had a single dim of 0.2-0.5 mag that lasted 300-1,200 days and began and ended within the data (July 2014 to January 2020). This holds for two shapes, a box and a fast fall with a steady recovery, for depths and durations spread evenly in their logarithms, and if dims are as common among the stars where they are harder to find. The figure is 12 if all dims had the depth and duration that are hardest to find, 11 if all were in the faintest stars (G 18-19), and about 24 if both were true for fast falls; the last was computed afterwards. It rests on 1,463,068 stars from files that stayed sealed until the method was fixed; five stars were selected. **It is an upper limit, not a rate, and none of the selected stars is claimed as a detection.**
 
 ![Upper limits and an earlier count](figures/limits.png)
 
 ## What the limit does not cover
 - Smooth, symmetric dims (38 % recovered if the width at half depth is 300-1,200 days), repeated dims, dims cut by the ends of the data.
-- Stars with close neighbours, a high or missing RUWE, or no reliable parallax.
+- Stars off the main sequence, outside 14.5 <= G < 19, with close neighbours, a high or missing RUWE, no colour, no reliable parallax or fewer than 32 usable visits, and dims that push a star out of these cuts.
 - The cause: dims by star spots are included.
 
 ## Known weaknesses
-- An earlier search with planted dims, Drake & Cook (2003), was found only after the test (`log/DECISIONS.md`, D019).
-- The seal was not perfect: before it existed, data of two stars now in sealed files had been fetched but not decoded, a speed test had read 13 of the files and kept only row counts and timings, and summary values of some stars had been read.
-- The comparison with randomly ordered visits (T029) was designed after the counts were known.
+- An earlier search with planted dims, Drake & Cook (2003), was found only after the test (`log/DECISIONS.md`, D019). So was the figure of about 1 in a million quoted from Schmidt (2019) for dimming main-sequence stars, lower than our limit; we did not read the original.
+- The seal was not perfect: before it existed, data of two stars now in sealed files had been fetched but not decoded, a speed test had read 13 of the files and kept only row counts and timings, and summary values of some stars had been read. Those values influenced which question was asked.
+- Five selected stars are more than visits in random order would give (1.2 expected; probability about 1 %, T029). This does not show that any of them is a dim of the kind sought, and the comparison was designed after the counts were known.
 - The rules were fixed in dated commits, but the repository was private until publication, so nobody outside can confirm the dates.
 - The judges of the figures could not recognise a run that arose by chance.
 - The work was not checked by a specialist and is not peer reviewed.
