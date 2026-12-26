@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "Last Light Out: an upper limit on single dimming events of 300-1,200 days in main-sequence stars from Gaia DR4 epoch photometry"
+type: dataset
+authors:
+  - family-names: Kemper
+    given-names: Marvin
+    alias: Pavoras
+    orcid: "https://orcid.org/0009-0003-7769-2658"
+version: "1.0"
+date-released: 2026-12-26
+doi: 10.5281/zenodo.25658096
+repository-code: "https://github.com/pavoras/last-light-out-public"
